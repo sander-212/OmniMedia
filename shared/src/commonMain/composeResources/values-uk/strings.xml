@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Omni</string>
+    <string name="continue_with_google">Продовжити з Google</string>
+    <string name="continue_with_email">Продовжити через Email</string>
+    <string name="track_everything_discover_anything">Відстежуй усе. Дізнавайся про все.</string>
+    <string name="terms_prefix">Продовжуючи, ви приймаєте </string>
+    <string name="terms_of_service">Умови використання</string>
+    <string name="terms_middle"> та </string>
+    <string name="privacy_policy">Політику конфіденційності</string>
+    <string name="terms_suffix">.</string>
+    <string name="welcome_back">З поверненням</string>
+    <string name="sign_in_to_continue">Увійдіть, щоб продовжити в Omni</string>
+    <string name="email_address">Електронна пошта</string>
+    <string name="email_placeholder">hello@example.com</string>
+    <string name="password">Пароль</string>
+    <string name="password_placeholder">••••••••</string>
+    <string name="forgot_password">Забули пароль?</string>
+    <string name="sign_in">Увійти</string>
+    <string name="dont_have_account">Немає акаунту? </string>
+    <string name="sign_up">Зареєструватися</string>
+</resources>
