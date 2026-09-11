@@ -19,4 +19,12 @@
     <string name="sign_in">Увійти</string>
     <string name="dont_have_account">Немає акаунту? </string>
     <string name="sign_up">Зареєструватися</string>
+    <string name="create_account">Створити акаунт</string>
+    <string name="start_tracking_movies">Почніть відстежувати свої фільми, серіали та аніме</string>
+    <string name="username">Ім\'я користувача</string>
+    <string name="username_placeholder">sander-212</string>
+    <string name="email_placeholder_example">hello@example.com</string>
+    <string name="complete_password">Підтвердіть пароль</string>
+    <string name="already_have_account">Вже є акаунт? </string>
+    <string name="sign_in_link">Увійти</string>
 </resources>

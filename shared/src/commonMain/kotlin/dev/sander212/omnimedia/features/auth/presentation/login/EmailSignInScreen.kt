@@ -44,9 +44,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import dev.sander212.omnimedia.core.ui.theme.PrimaryAccent
-import dev.sander212.omnimedia.core.ui.theme.SecondaryGray
-import dev.sander212.omnimedia.core.ui.theme.SurfaceDark
+import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -60,7 +58,13 @@ class EmailSignInScreen : Screen {
 
         EmailSignInContent(
             state = state,
-            onEvent = { screenModel.onEvent(it) },
+            onEvent = {
+                if (it is EmailSignInEvent.OnSignUpClicked) {
+                    navigator.push(SignUpScreen())
+                } else {
+                    screenModel.onEvent(it)
+                }
+            },
             onBackClick = { navigator.pop() }
         )
     }
@@ -82,7 +86,7 @@ private fun EmailSignInContent(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(SurfaceDark)
+                .background(MaterialTheme.colorScheme.surface)
                 .clickable { onBackClick() },
             contentAlignment = Alignment.Center
         ) {
@@ -93,7 +97,7 @@ private fun EmailSignInContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(64.dp))
+        Spacer(modifier = Modifier.height(84.dp))
 
         Text(
             text = stringResource(Res.string.welcome_back),
@@ -107,7 +111,7 @@ private fun EmailSignInContent(
         Text(
             text = stringResource(Res.string.sign_in_to_continue),
             style = MaterialTheme.typography.bodyLarge,
-            color = SecondaryGray
+            color = MaterialTheme.colorScheme.secondary
         )
 
         Spacer(modifier = Modifier.height(40.dp))
@@ -122,17 +126,17 @@ private fun EmailSignInContent(
             value = state.email,
             onValueChange = { onEvent(EmailSignInEvent.OnEmailChanged(it)) },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(text = stringResource(Res.string.email_placeholder), color = SecondaryGray) },
+            placeholder = { Text(text = stringResource(Res.string.email_placeholder), color = MaterialTheme.colorScheme.secondary) },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = SurfaceDark,
-                unfocusedContainerColor = SurfaceDark,
-                focusedBorderColor = PrimaryAccent,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = Color.Transparent,
                 focusedTextColor = MaterialTheme.colorScheme.onBackground,
                 unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                cursorColor = PrimaryAccent
+                cursorColor = MaterialTheme.colorScheme.primary
             )
         )
 
@@ -148,7 +152,7 @@ private fun EmailSignInContent(
             value = state.password,
             onValueChange = { onEvent(EmailSignInEvent.OnPasswordChanged(it)) },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(text = stringResource(Res.string.password_placeholder), color = SecondaryGray) },
+            placeholder = { Text(text = stringResource(Res.string.password_placeholder), color = MaterialTheme.colorScheme.secondary) },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             visualTransformation = if (state.isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -157,18 +161,18 @@ private fun EmailSignInContent(
                     Icon(
                         imageVector = if (state.isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                         contentDescription = "Toggle Password",
-                        tint = SecondaryGray
+                        tint = MaterialTheme.colorScheme.secondary
                     )
                 }
             },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = SurfaceDark,
-                unfocusedContainerColor = SurfaceDark,
-                focusedBorderColor = PrimaryAccent,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = Color.Transparent,
                 focusedTextColor = MaterialTheme.colorScheme.onBackground,
                 unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                cursorColor = PrimaryAccent
+                cursorColor = MaterialTheme.colorScheme.primary
             )
         )
 
@@ -177,7 +181,7 @@ private fun EmailSignInContent(
         Text(
             text = stringResource(Res.string.forgot_password),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = PrimaryAccent,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .align(Alignment.End)
                 .clickable { onEvent(EmailSignInEvent.OnForgotPasswordClicked) }
@@ -195,7 +199,10 @@ private fun EmailSignInContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 shape = RoundedCornerShape(50)
             ) {
                 Text(text = stringResource(Res.string.sign_in), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -203,7 +210,7 @@ private fun EmailSignInContent(
 
             val signUpText = buildAnnotatedString {
                 append(stringResource(Res.string.dont_have_account))
-                withStyle(style = SpanStyle(color = PrimaryAccent, fontWeight = FontWeight.SemiBold)) {
+                withStyle(style = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)) {
                     append(stringResource(Res.string.sign_up))
                 }
             }
@@ -211,7 +218,7 @@ private fun EmailSignInContent(
             Text(
                 text = signUpText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = SecondaryGray,
+                color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.clickable { onEvent(EmailSignInEvent.OnSignUpClicked) }
             )
         }

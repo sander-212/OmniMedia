@@ -40,9 +40,6 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import dev.sander212.omnimedia.core.ui.theme.PrimaryAccent
-import dev.sander212.omnimedia.core.ui.theme.SecondaryGray
-import dev.sander212.omnimedia.core.ui.theme.SurfaceDark
 import dev.sander212.omnimedia.features.auth.presentation.login.EmailSignInScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.app_name
@@ -63,6 +60,8 @@ class WelcomeScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val primaryColor = MaterialTheme.colorScheme.primary
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -71,7 +70,7 @@ class WelcomeScreen : Screen {
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                PrimaryAccent.copy(alpha = 0.75f),
+                                primaryColor.copy(alpha = 0.75f),
                                 Color.Transparent
                             ),
                             center = Offset(size.width / 2f, 0f),
@@ -97,8 +96,8 @@ class WelcomeScreen : Screen {
                         )
                         .border(
                             width = 2.dp,
-                            color = PrimaryAccent.copy(alpha = 0.8f),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                            shape = RoundedCornerShape(24.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -126,7 +125,7 @@ class WelcomeScreen : Screen {
                 Text(
                     text = stringResource(Res.string.track_everything_discover_anything),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = SecondaryGray
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
 
@@ -145,10 +144,11 @@ class WelcomeScreen : Screen {
                         .fillMaxWidth()
                         .height(56.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color.Black
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                 ) {
                     Row(
                         modifier = Modifier.width(240.dp),
@@ -158,7 +158,7 @@ class WelcomeScreen : Screen {
                             painter = painterResource(Res.drawable.ic_google),
                             contentDescription = "Google Icon",
                             modifier = Modifier.size(20.dp),
-                            tint = Color.Unspecified
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
@@ -177,11 +177,11 @@ class WelcomeScreen : Screen {
                         .fillMaxWidth()
                         .height(56.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = SurfaceDark,
-                        contentColor = MaterialTheme.colorScheme.onBackground
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, Color(0xFF333333))
+                    border = null
                 ) {
                     Row(
                         modifier = Modifier.width(240.dp),
@@ -219,7 +219,7 @@ class WelcomeScreen : Screen {
 
                 Text(
                     text = termsText,
-                    color = SecondaryGray,
+                    color = MaterialTheme.colorScheme.secondary,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 11.sp,
                         letterSpacing = 0.2.sp

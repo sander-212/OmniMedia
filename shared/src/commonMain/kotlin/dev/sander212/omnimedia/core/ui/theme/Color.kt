@@ -2,8 +2,14 @@ package dev.sander212.omnimedia.core.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+val PrimaryAccent = Color(0xFF5A75A6)
 val BackgroundDark = Color(0xFF121212)
-val PrimaryAccent = Color(0xFF4A60A1)
-val SecondaryGray = Color(0xFF8E8E93)
+val SurfaceDark = Color(0xFF1E1E1E)
 val TextWhite = Color(0xFFFFFFFF)
-val SurfaceDark = Color(0xFF1E1E1E) // Чуть светлее фона для карточек и полей ввода
+
+val SecondaryGrayDark = Color(0xFFAAAAAA)
+val SecondaryGrayLight = Color(0xFF5F6368)
+
+val BackgroundLight = Color(0xFFF8F9FA)
+val SurfaceLight = Color(0xFFFFFFFF)
+val TextBlack = Color(0xFF1A1A1A)

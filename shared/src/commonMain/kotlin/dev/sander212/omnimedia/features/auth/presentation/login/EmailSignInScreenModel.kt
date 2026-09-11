@@ -17,7 +17,6 @@ class EmailSignInScreenModel : StateScreenModel<EmailSignInState>(EmailSignInSta
                 mutableState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
             }
             EmailSignInEvent.OnSignInClicked -> {
-                // TODO: Вызов UseCase для Firebase авторизации
                 // screenModelScope.launch { ... }
             }
             EmailSignInEvent.OnSignUpClicked -> {
