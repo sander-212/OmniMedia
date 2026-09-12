@@ -1,0 +1,10 @@
+package dev.sander212.omnimedia.features.auth.domain.repository
+
+interface AuthRepository {
+    suspend fun signUpWithEmail(email: String, password: String): Result<Unit>
+    suspend fun sendEmailVerification(): Result<Unit>
+    suspend fun checkEmailVerified(): Result<Boolean>
+    suspend fun signInWithEmail(email: String, password: String): Result<Unit>
+
+    suspend fun signOut()
+}

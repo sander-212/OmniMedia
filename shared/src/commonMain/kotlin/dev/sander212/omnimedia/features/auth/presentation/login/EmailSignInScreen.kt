@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,6 +46,7 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpScreen
+import dev.sander212.omnimedia.features.home.presentation.HomeScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -55,6 +57,12 @@ class EmailSignInScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = getScreenModel<EmailSignInScreenModel>()
         val state by screenModel.state.collectAsState()
+
+        LaunchedEffect(state.isSignInSuccessful) {
+            if (state.isSignInSuccessful) {
+                navigator.replaceAll(HomeScreen())
+            }
+        }
 
         EmailSignInContent(
             state = state,
@@ -222,5 +230,14 @@ private fun EmailSignInContent(
                 modifier = Modifier.clickable { onEvent(EmailSignInEvent.OnSignUpClicked) }
             )
         }
+    }
+
+    if (state.error != null) {
+        dev.sander212.omnimedia.core.ui.components.OmniMediaErrorDialog(
+            title = stringResource(Res.string.error_title),
+            message = state.error,
+            buttonText = stringResource(Res.string.try_again),
+            onDismiss = { onEvent(EmailSignInEvent.OnClearError) }
+        )
     }
 }

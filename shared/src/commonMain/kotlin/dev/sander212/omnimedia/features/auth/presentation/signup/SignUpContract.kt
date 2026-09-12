@@ -8,7 +8,8 @@ data class SignUpState(
     val isPasswordVisible: Boolean = false,
     val isCompletePasswordVisible: Boolean = false,
     val isLoading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val isSignUpSuccessful: Boolean = false
 )
 
 sealed interface SignUpEvent {
@@ -20,4 +21,6 @@ sealed interface SignUpEvent {
     data object OnToggleCompletePasswordVisibility : SignUpEvent
     data object OnSignUpClicked : SignUpEvent
     data object OnSignInClicked : SignUpEvent
+
+    data object OnClearError : SignUpEvent
 }

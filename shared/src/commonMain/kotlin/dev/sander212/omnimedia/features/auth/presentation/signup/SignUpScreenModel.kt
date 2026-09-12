@@ -1,9 +1,14 @@
 package dev.sander212.omnimedia.features.auth.presentation.signup
 
 import cafe.adriel.voyager.core.model.StateScreenModel
+import cafe.adriel.voyager.core.model.screenModelScope
+import dev.sander212.omnimedia.features.auth.domain.usecase.SignUpUseCase
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-class SignUpScreenModel : StateScreenModel<SignUpState>(SignUpState()) {
+class SignUpScreenModel(
+    private val signUpUseCase: SignUpUseCase
+) : StateScreenModel<SignUpState>(SignUpState()) {
 
     fun onEvent(event: SignUpEvent) {
         when (event) {
@@ -13,7 +18,27 @@ class SignUpScreenModel : StateScreenModel<SignUpState>(SignUpState()) {
             is SignUpEvent.OnCompletePasswordChanged -> mutableState.update { it.copy(completePassword = event.password) }
             SignUpEvent.OnTogglePasswordVisibility -> mutableState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
             SignUpEvent.OnToggleCompletePasswordVisibility -> mutableState.update { it.copy(isCompletePasswordVisible = !it.isCompletePasswordVisible) }
+            SignUpEvent.OnClearError -> mutableState.update { it.copy(error = null) }
+
             SignUpEvent.OnSignUpClicked -> {
+                screenModelScope.launch {
+                    mutableState.update { it.copy(isLoading = true, error = null) }
+
+                    val result = signUpUseCase(
+                        email = state.value.email,
+                        password = state.value.password,
+                        completePassword = state.value.completePassword
+                    )
+
+                    result.fold(
+                        onSuccess = {
+                            mutableState.update { it.copy(isLoading = false, isSignUpSuccessful = true) }
+                        },
+                        onFailure = { error ->
+                            mutableState.update { it.copy(isLoading = false, error = error.message) }
+                        }
+                    )
+                }
             }
             SignUpEvent.OnSignInClicked -> {
             }

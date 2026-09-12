@@ -6,7 +6,8 @@ data class EmailSignInState(
     val password: String = "",
     val isPasswordVisible: Boolean = false,
     val isLoading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val isSignInSuccessful: Boolean = false
 )
 
 sealed interface EmailSignInEvent {
@@ -16,4 +17,6 @@ sealed interface EmailSignInEvent {
     data object OnSignInClicked : EmailSignInEvent
     data object OnSignUpClicked : EmailSignInEvent
     data object OnForgotPasswordClicked : EmailSignInEvent
+
+    data object OnClearError : EmailSignInEvent
 }

@@ -1,0 +1,52 @@
+package dev.sander212.omnimedia.features.auth.data.repository
+
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
+
+class AuthRepositoryImpl : AuthRepository {
+    override suspend fun signUpWithEmail(email: String, password: String): Result<Unit> {
+        return try {
+            Firebase.auth.createUserWithEmailAndPassword(email, password)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun sendEmailVerification(): Result<Unit> {
+        return try {
+            Firebase.auth.currentUser?.sendEmailVerification()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun checkEmailVerified(): Result<Boolean> {
+        return try {
+            val user = Firebase.auth.currentUser
+            user?.reload()
+            Result.success(user?.isEmailVerified == true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun signInWithEmail(email: String, password: String): Result<Unit> {
+        return try {
+            val authResult = Firebase.auth.signInWithEmailAndPassword(email, password)
+            if (authResult.user?.isEmailVerified == true) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception("Please verify your email address first."))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun signOut() {
+        Firebase.auth.signOut()
+    }
+}

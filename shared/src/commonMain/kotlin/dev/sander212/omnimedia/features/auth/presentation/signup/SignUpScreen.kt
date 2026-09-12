@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,8 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.sander212.omnimedia.core.ui.components.OmniMediaErrorDialog
+import dev.sander212.omnimedia.features.auth.presentation.verification.EmailVerificationScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -54,6 +57,12 @@ class SignUpScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = getScreenModel<SignUpScreenModel>()
         val state by screenModel.state.collectAsState()
+
+        LaunchedEffect(state.isSignUpSuccessful) {
+            if (state.isSignUpSuccessful) {
+                navigator.push(EmailVerificationScreen())
+            }
+        }
 
         SignUpContent(
             state = state,
@@ -264,5 +273,13 @@ private fun SignUpContent(
                 modifier = Modifier.clickable { onSignInClick() }
             )
         }
+    }
+    if (state.error != null) {
+        OmniMediaErrorDialog(
+            title = stringResource(Res.string.error_title),
+            message = state.error,
+            buttonText = stringResource(Res.string.try_again),
+            onDismiss = { onEvent(SignUpEvent.OnClearError) }
+        )
     }
 }

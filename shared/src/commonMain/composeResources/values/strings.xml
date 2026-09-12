@@ -27,4 +27,6 @@
     <string name="complete_password">Complete password</string>
     <string name="already_have_account">Already have an account? </string>
     <string name="sign_in_link">Sign in</string>
+    <string name="error_title">Authentication Error</string>
+    <string name="try_again">Try Again</string>
 </resources>
