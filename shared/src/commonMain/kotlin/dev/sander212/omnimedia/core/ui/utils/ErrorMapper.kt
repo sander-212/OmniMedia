@@ -1,0 +1,45 @@
+package dev.sander212.omnimedia.core.ui.utils
+
+import androidx.compose.runtime.Composable
+import org.jetbrains.compose.resources.stringResource
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.*
+
+@Composable
+fun mapErrorMessage(rawMessage: String?): String {
+    if (rawMessage == null) return ""
+
+    return when (rawMessage) {
+        "Invalid email format" -> stringResource(Res.string.error_invalid_email)
+        "Passwords do not match" -> stringResource(Res.string.error_passwords_mismatch)
+        "Password must be at least 6 characters" -> stringResource(Res.string.error_password_length)
+        "Password must start with an uppercase letter" -> stringResource(Res.string.error_password_uppercase)
+        "Password must contain at least one digit" -> stringResource(Res.string.error_password_digit)
+        "Fields cannot be empty" -> stringResource(Res.string.error_empty_fields)
+        "Please verify your email address first." -> "Будь ласка, спочатку підтвердіть свій email."
+        else -> {
+            val lower = rawMessage.lowercase()
+            when {
+                lower.contains("already in use") || lower.contains("email-already-in-use") ->
+                    stringResource(Res.string.error_email_in_use)
+
+                lower.contains("invalid credential") || lower.contains("invalid-credential") ||
+                        lower.contains("wrong password") || lower.contains("user not found") ||
+                        lower.contains("user-not-found") || lower.contains("auth credential is incorrect") ||
+                        lower.contains("malformed or has expired") ->
+                    stringResource(Res.string.error_invalid_credentials)
+
+                lower.contains("badly formatted") || lower.contains("invalid-email") ->
+                    stringResource(Res.string.error_invalid_email)
+
+                lower.contains("network") || lower.contains("timeout") || lower.contains("offline") ->
+                    stringResource(Res.string.error_network)
+
+                else -> {
+                    println("OMNIMEDIA_AUTH_ERROR: $rawMessage")
+                    stringResource(Res.string.error_unknown)
+                }
+            }
+        }
+    }
+}

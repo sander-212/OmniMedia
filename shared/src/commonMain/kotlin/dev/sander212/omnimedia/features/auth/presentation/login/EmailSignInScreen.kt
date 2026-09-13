@@ -45,6 +45,9 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.sander212.omnimedia.core.ui.components.OmniMediaErrorDialog
+import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
+import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpEvent
 import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpScreen
 import dev.sander212.omnimedia.features.home.presentation.HomeScreen
 import omnimedia.shared.generated.resources.Res
@@ -233,9 +236,9 @@ private fun EmailSignInContent(
     }
 
     if (state.error != null) {
-        dev.sander212.omnimedia.core.ui.components.OmniMediaErrorDialog(
+        OmniMediaErrorDialog(
             title = stringResource(Res.string.error_title),
-            message = state.error,
+            message = mapErrorMessage(rawMessage = state.error),
             buttonText = stringResource(Res.string.try_again),
             onDismiss = { onEvent(EmailSignInEvent.OnClearError) }
         )

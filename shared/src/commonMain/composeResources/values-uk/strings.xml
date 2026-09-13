@@ -29,4 +29,14 @@
     <string name="sign_in_link">Увійти</string>
     <string name="error_title">Помилка авторизації</string>
     <string name="try_again">Спробувати ще раз</string>
+    <string name="error_email_in_use">Цей email вже зареєстровано. Будь ласка, увійдіть в акаунт або використайте інший.</string>
+    <string name="error_invalid_credentials">Неправильний email або пароль. Перевірте дані та спробуйте ще раз.</string>
+    <string name="error_invalid_email">Неправильний формат email адреси.</string>
+    <string name="error_passwords_mismatch">Паролі не збігаються.</string>
+    <string name="error_password_length">Пароль має містити щонайменше 6 символів.</string>
+    <string name="error_password_uppercase">Пароль має починатися з великої літери.</string>
+    <string name="error_password_digit">Пароль має містити хоча б одну цифру.</string>
+    <string name="error_empty_fields">Поля не можуть бути порожніми.</string>
+    <string name="error_network">Помилка мережі. Перевірте підключення до інтернету.</string>
+    <string name="error_unknown">Сталася невідома помилка. Спробуйте пізніше.</string>
 </resources>

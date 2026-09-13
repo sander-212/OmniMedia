@@ -46,6 +46,7 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.components.OmniMediaErrorDialog
+import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 import dev.sander212.omnimedia.features.auth.presentation.verification.EmailVerificationScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
@@ -277,7 +278,7 @@ private fun SignUpContent(
     if (state.error != null) {
         OmniMediaErrorDialog(
             title = stringResource(Res.string.error_title),
-            message = state.error,
+            message = mapErrorMessage(rawMessage = state.error),
             buttonText = stringResource(Res.string.try_again),
             onDismiss = { onEvent(SignUpEvent.OnClearError) }
         )
