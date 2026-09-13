@@ -47,6 +47,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.components.OmniMediaErrorDialog
 import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
+import dev.sander212.omnimedia.features.auth.presentation.forgot_password.ForgotPasswordScreen
 import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpEvent
 import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpScreen
 import dev.sander212.omnimedia.features.home.presentation.HomeScreen
@@ -70,10 +71,12 @@ class EmailSignInScreen : Screen {
         EmailSignInContent(
             state = state,
             onEvent = {
-                if (it is EmailSignInEvent.OnSignUpClicked) {
-                    navigator.push(SignUpScreen())
-                } else {
-                    screenModel.onEvent(it)
+                when (it) {
+                    is EmailSignInEvent.OnSignUpClicked -> navigator.push(SignUpScreen())
+                    is EmailSignInEvent.OnForgotPasswordClicked -> navigator.push(
+                        ForgotPasswordScreen()
+                    )
+                    else -> screenModel.onEvent(it)
                 }
             },
             onBackClick = { navigator.pop() }

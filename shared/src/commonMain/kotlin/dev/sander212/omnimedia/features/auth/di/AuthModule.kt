@@ -3,9 +3,11 @@ package dev.sander212.omnimedia.features.auth.di
 import dev.sander212.omnimedia.features.auth.data.repository.AuthRepositoryImpl
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
 import dev.sander212.omnimedia.features.auth.domain.usecase.CheckEmailVerificationUseCase
+import dev.sander212.omnimedia.features.auth.domain.usecase.SendPasswordResetEmailUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignInUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignOutUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignUpUseCase
+import dev.sander212.omnimedia.features.auth.presentation.forgot_password.ForgotPasswordScreenModel
 import dev.sander212.omnimedia.features.auth.presentation.login.EmailSignInScreenModel
 import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpScreenModel
 import dev.sander212.omnimedia.features.auth.presentation.verification.EmailVerificationScreenModel
@@ -24,4 +26,7 @@ val authModule = module {
     factory { SignUpScreenModel(get()) }
     factory { EmailVerificationScreenModel(get(), get()) }
     factory { HomeScreenModel(get()) }
+
+    factory { SendPasswordResetEmailUseCase(get()) }
+    factory { ForgotPasswordScreenModel(get()) }
 }

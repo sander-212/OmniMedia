@@ -39,4 +39,10 @@
     <string name="error_empty_fields">Fields cannot be empty.</string>
     <string name="error_network">Network error. Please check your internet connection.</string>
     <string name="error_unknown">An unexpected error occurred. Please try again later.</string>
+    <string name="reset_password">Reset Password</string>
+    <string name="reset_password_desc">Enter the email associated with your account and we\'ll send an email with instructions to reset your password.</string>
+    <string name="check_your_email">Check your email</string>
+    <string name="send_instructions">Send Instructions</string>
+    <string name="reset_link_sent">We have sent a password reset link to your email.</string>
+    <string name="back_to_sign_in">Back to Sign In</string>
 </resources>

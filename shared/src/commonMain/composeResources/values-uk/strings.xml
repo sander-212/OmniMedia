@@ -39,4 +39,10 @@
     <string name="error_empty_fields">Поля не можуть бути порожніми.</string>
     <string name="error_network">Помилка мережі. Перевірте підключення до інтернету.</string>
     <string name="error_unknown">Сталася невідома помилка. Спробуйте пізніше.</string>
+    <string name="reset_password">Скинути пароль</string>
+    <string name="reset_password_desc">Введіть адресу електронної пошти, пов’язану з вашим обліковим записом, і ми надішлемо вам листа з інструкціями щодо зміни пароля.</string>
+    <string name="check_your_email">Перевірте свою електронну пошту</string>
+    <string name="send_instructions">Надіслати інструкції</string>
+    <string name="reset_link_sent">Ми надіслали посилання для зміни пароля на вашу електронну адресу.</string>
+    <string name="back_to_sign_in">Назад до входу</string>
 </resources>

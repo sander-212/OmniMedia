@@ -5,6 +5,6 @@ interface AuthRepository {
     suspend fun sendEmailVerification(): Result<Unit>
     suspend fun checkEmailVerified(): Result<Boolean>
     suspend fun signInWithEmail(email: String, password: String): Result<Unit>
-
     suspend fun signOut()
+    suspend fun sendPasswordResetEmail(email: String): Result<Unit>
 }
