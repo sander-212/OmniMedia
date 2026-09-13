@@ -3,6 +3,7 @@ package dev.sander212.omnimedia.features.auth.di
 import dev.sander212.omnimedia.features.auth.data.repository.AuthRepositoryImpl
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
 import dev.sander212.omnimedia.features.auth.domain.usecase.CheckEmailVerificationUseCase
+import dev.sander212.omnimedia.features.auth.domain.usecase.GoogleSignInUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SendPasswordResetEmailUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignInUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignOutUseCase
@@ -11,6 +12,7 @@ import dev.sander212.omnimedia.features.auth.presentation.forgot_password.Forgot
 import dev.sander212.omnimedia.features.auth.presentation.login.EmailSignInScreenModel
 import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpScreenModel
 import dev.sander212.omnimedia.features.auth.presentation.verification.EmailVerificationScreenModel
+import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreenModel
 import dev.sander212.omnimedia.features.home.presentation.HomeScreenModel
 import dev.sander212.omnimedia.features.user.data.repository.UserRepositoryImpl
 import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
@@ -32,4 +34,7 @@ val authModule = module {
 
     factory { SendPasswordResetEmailUseCase(get()) }
     factory { ForgotPasswordScreenModel(get()) }
+
+    factory { GoogleSignInUseCase(get(), get()) }
+    factory { WelcomeScreenModel(get()) }
 }

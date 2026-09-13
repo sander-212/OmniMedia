@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.features.auth.data.repository
 
 import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
 
@@ -51,6 +52,20 @@ class AuthRepositoryImpl : AuthRepository {
         return try {
             Firebase.auth.sendPasswordResetEmail(email)
             Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun signInWithGoogle(idToken: String): Result<String> {
+        return try {
+
+            val credential = GoogleAuthProvider.credential(idToken, accessToken = null)
+
+            val authResult = Firebase.auth.signInWithCredential(credential)
+            val uid = authResult.user?.uid ?: throw Exception("User ID is null")
+
+            Result.success(uid)
         } catch (e: Exception) {
             Result.failure(e)
         }

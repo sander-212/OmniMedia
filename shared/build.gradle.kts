@@ -17,12 +17,12 @@ kotlin {
             isStatic = true
         }
     }
-    
+
     android {
        namespace = "dev.sander212.omnimedia.shared"
        compileSdk = libs.versions.android.compileSdk.get().toInt()
        minSdk = libs.versions.android.minSdk.get().toInt()
-    
+
        compilerOptions {
            jvmTarget = JvmTarget.JVM_17
        }
@@ -38,11 +38,12 @@ kotlin {
            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
        }
     }
-    
+
     sourceSets {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+            implementation(libs.play.services.auth)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -62,6 +63,8 @@ kotlin {
             implementation(libs.material.icons.extended)
             implementation(libs.firebase.auth)
             implementation(libs.firebase.firestore)
+            implementation(libs.kmpauth.google)
+            implementation(libs.kmpauth.uihelper)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -72,3 +75,4 @@ kotlin {
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
+

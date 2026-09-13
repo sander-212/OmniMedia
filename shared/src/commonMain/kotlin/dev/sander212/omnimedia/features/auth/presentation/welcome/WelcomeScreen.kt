@@ -23,6 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -38,13 +41,23 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+
+// ПРАВИЛЬНІ ІМПОРТИ ДЛЯ ВЕРСІЇ 2.0.0+
+import com.mmk.kmpauth.google.GoogleButtonUiContainer
+import com.mmk.kmpauth.google.GoogleUser
+
+import dev.sander212.omnimedia.core.ui.components.OmniMediaErrorDialog
+import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 import dev.sander212.omnimedia.features.auth.presentation.login.EmailSignInScreen
+import dev.sander212.omnimedia.features.home.presentation.HomeScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.app_name
 import omnimedia.shared.generated.resources.continue_with_email
 import omnimedia.shared.generated.resources.continue_with_google
+import omnimedia.shared.generated.resources.error_title
 import omnimedia.shared.generated.resources.ic_google
 import omnimedia.shared.generated.resources.privacy_policy
 import omnimedia.shared.generated.resources.terms_middle
@@ -52,6 +65,7 @@ import omnimedia.shared.generated.resources.terms_of_service
 import omnimedia.shared.generated.resources.terms_prefix
 import omnimedia.shared.generated.resources.terms_suffix
 import omnimedia.shared.generated.resources.track_everything_discover_anything
+import omnimedia.shared.generated.resources.try_again
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -60,7 +74,15 @@ class WelcomeScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val screenModel = getScreenModel<WelcomeScreenModel>()
+        val state by screenModel.state.collectAsState()
         val primaryColor = MaterialTheme.colorScheme.primary
+
+        LaunchedEffect(state.isGoogleAuthSuccessful) {
+            if (state.isGoogleAuthSuccessful) {
+                navigator.replaceAll(HomeScreen())
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -138,36 +160,52 @@ class WelcomeScreen : Screen {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Button(
-                    onClick = { /* TODO: Google Auth */ },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+
+                GoogleButtonUiContainer(
+                    onGoogleSignInResult = { googleUser: GoogleUser? ->
+                        if (googleUser != null) {
+                            val token = googleUser.idToken ?: ""
+                            val name = googleUser.displayName ?: "Unknown"
+                            val email = ""
+
+                            screenModel.onEvent(WelcomeEvent.OnGoogleAuthResult(token, email, name))
+                        } else {
+                            screenModel.onEvent(WelcomeEvent.OnGoogleAuthError("Sign-in cancelled or failed"))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.width(240.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Button(
+                        onClick = { this.onClick() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                     ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_google),
-                            contentDescription = "Google Icon",
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = stringResource(Res.string.continue_with_google),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Start,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier.width(240.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_google),
+                                contentDescription = "Google Icon",
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Text(
+                                text = stringResource(Res.string.continue_with_google),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -229,6 +267,14 @@ class WelcomeScreen : Screen {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+        if (state.error != null) {
+            OmniMediaErrorDialog(
+                title = stringResource(Res.string.error_title),
+                message = mapErrorMessage(rawMessage = state.error),
+                buttonText = stringResource(Res.string.try_again),
+                onDismiss = { screenModel.onEvent(WelcomeEvent.OnClearError) }
+            )
         }
     }
 }

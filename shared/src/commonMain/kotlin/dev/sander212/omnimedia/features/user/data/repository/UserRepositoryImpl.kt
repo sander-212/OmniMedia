@@ -18,7 +18,7 @@ class UserRepositoryImpl : UserRepository {
             Firebase.firestore
                 .collection("users")
                 .document(uid)
-                .set(userData)
+                .set(userData, merge = true)
 
             Result.success(Unit)
         } catch (e: Exception) {
