@@ -5,10 +5,11 @@ import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
 
 class AuthRepositoryImpl : AuthRepository {
-    override suspend fun signUpWithEmail(email: String, password: String): Result<Unit> {
+    override suspend fun signUpWithEmail(email: String, password: String): Result<String> {
         return try {
-            Firebase.auth.createUserWithEmailAndPassword(email, password)
-            Result.success(Unit)
+            val authResult = Firebase.auth.createUserWithEmailAndPassword(email, password)
+            val uid = authResult.user?.uid ?: throw Exception("User ID is null")
+            Result.success(uid)
         } catch (e: Exception) {
             Result.failure(e)
         }

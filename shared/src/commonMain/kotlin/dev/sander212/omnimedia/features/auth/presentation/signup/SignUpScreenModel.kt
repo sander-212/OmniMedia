@@ -25,6 +25,7 @@ class SignUpScreenModel(
                     mutableState.update { it.copy(isLoading = true, error = null) }
 
                     val result = signUpUseCase(
+                        username = state.value.username,
                         email = state.value.email,
                         password = state.value.password,
                         completePassword = state.value.completePassword

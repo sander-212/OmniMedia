@@ -15,6 +15,7 @@ kotlin = "2.4.10"
 material3 = "1.11.0-alpha07"
 koin = "3.5.6"
 koinCompose = "1.1.2"
+materialIconsExtended = "1.7.3"
 voyager = "1.0.0"
 firebaseKmp = "3.0.0-alpha02"
 googleServices = "4.4.2"
@@ -40,12 +41,14 @@ compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-previ
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koinCompose" }
 
+material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "materialIconsExtended" }
 voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.ref = "voyager" }
 voyager-screenmodel = { module = "cafe.adriel.voyager:voyager-screenmodel", version.ref = "voyager" }
 voyager-transitions = { module = "cafe.adriel.voyager:voyager-transitions", version.ref = "voyager" }
 voyager-koin = { module = "cafe.adriel.voyager:voyager-koin", version.ref = "voyager" }
 
 firebase-auth = { module = "dev.gitlive:firebase-auth", version.ref = "firebaseKmp" }
+firebase-firestore = { module = "dev.gitlive:firebase-firestore", version.ref = "firebaseKmp" }
 
 
 [plugins]

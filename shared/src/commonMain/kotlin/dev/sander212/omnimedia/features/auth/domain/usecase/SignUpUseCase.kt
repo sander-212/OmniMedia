@@ -1,24 +1,29 @@
 package dev.sander212.omnimedia.features.auth.domain.usecase
 
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
+import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
 
 class SignUpUseCase(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val userRepository: UserRepository
 ) {
     private val emailRegex = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]+$".toRegex()
 
-    suspend operator fun invoke(email: String, password: String, completePassword: String): Result<Unit> {
-        // Валідація Email
+    suspend operator fun invoke(
+        username: String,
+        email: String,
+        password: String,
+        completePassword: String
+    ): Result<Unit> {
+        if (username.isBlank()) {
+            return Result.failure(IllegalArgumentException("Fields cannot be empty"))
+        }
         if (!email.matches(emailRegex)) {
             return Result.failure(IllegalArgumentException("Invalid email format"))
         }
-
-        // Валідація збігу паролів
         if (password != completePassword) {
             return Result.failure(IllegalArgumentException("Passwords do not match"))
         }
-
-        // Валідація пароля
         if (password.length < 6) {
             return Result.failure(IllegalArgumentException("Password must be at least 6 characters"))
         }
@@ -29,9 +34,17 @@ class SignUpUseCase(
             return Result.failure(IllegalArgumentException("Password must contain at least one digit"))
         }
 
-        // Реєстрація та відправка листа
-        return authRepository.signUpWithEmail(email, password).onSuccess {
-            authRepository.sendEmailVerification()
-        }
+        return authRepository.signUpWithEmail(email, password).fold(
+            onSuccess = { uid ->
+                userRepository.createUserProfile(uid, username, email).fold(
+                    onSuccess = {
+                        authRepository.sendEmailVerification()
+                        Result.success(Unit)
+                    },
+                    onFailure = { error -> Result.failure(error) }
+                )
+            },
+            onFailure = { error -> Result.failure(error) }
+        )
     }
 }

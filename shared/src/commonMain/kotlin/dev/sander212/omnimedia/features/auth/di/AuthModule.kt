@@ -12,12 +12,15 @@ import dev.sander212.omnimedia.features.auth.presentation.login.EmailSignInScree
 import dev.sander212.omnimedia.features.auth.presentation.signup.SignUpScreenModel
 import dev.sander212.omnimedia.features.auth.presentation.verification.EmailVerificationScreenModel
 import dev.sander212.omnimedia.features.home.presentation.HomeScreenModel
+import dev.sander212.omnimedia.features.user.data.repository.UserRepositoryImpl
+import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
 import org.koin.dsl.module
 
 val authModule = module {
     single<AuthRepository> { AuthRepositoryImpl() }
+    single<UserRepository> { UserRepositoryImpl() }
 
-    factory { SignUpUseCase(get()) }
+    factory { SignUpUseCase(get(), get()) }
     factory { CheckEmailVerificationUseCase(get()) }
     factory { SignInUseCase(get()) }
     factory { SignOutUseCase(get()) }
