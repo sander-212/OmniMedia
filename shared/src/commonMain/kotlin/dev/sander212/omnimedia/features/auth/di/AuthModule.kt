@@ -30,7 +30,6 @@ val authModule = module {
     factory { EmailSignInScreenModel(get()) }
     factory { SignUpScreenModel(get()) }
     factory { EmailVerificationScreenModel(get(), get()) }
-    factory { HomeScreenModel(get()) }
 
     factory { SendPasswordResetEmailUseCase(get()) }
     factory { ForgotPasswordScreenModel(get()) }
