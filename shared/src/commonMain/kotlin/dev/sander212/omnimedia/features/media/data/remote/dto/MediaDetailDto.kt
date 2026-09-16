@@ -8,7 +8,8 @@ data class MediaDetailDto(
     val id: Int,
     val overview: String? = null,
     val genres: List<GenreDto>? = null,
-    val credits: CreditsDto? = null
+    val credits: CreditsDto? = null,
+    val videos: VideosDto? = null
 )
 
 @Serializable
@@ -26,4 +27,14 @@ data class CastDto(
     val name: String,
     val character: String? = null,
     @SerialName("profile_path") val profilePath: String? = null
+)
+
+@Serializable
+data class VideosDto(val results: List<VideoDto>? = null)
+
+@Serializable
+data class VideoDto(
+    val site: String,
+    val type: String,
+    val key: String
 )

@@ -39,6 +39,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
+import androidx.compose.ui.platform.LocalUriHandler
 
 data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
     @Composable
@@ -69,7 +70,10 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                ActionButtonsSection(screenModel)
+                ActionButtonsSection(
+                    screenModel = screenModel,
+                    trailerKey = state.detail?.trailerKey
+                )
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -178,9 +182,11 @@ fun HeaderSection(item: MediaPreview, bgColor: Color, onBackClick: () -> Unit) {
 }
 
 @Composable
-fun ActionButtonsSection(screenModel: MediaDetailScreenModel) {
+fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String?) {
     val surfaceColor = if (isSystemInDarkTheme()) Color(0xFF2A2A35) else Color(0xFFE5E5EA)
     val onSurfaceColor = if (isSystemInDarkTheme()) Color.White else Color.Black
+
+    val uriHandler = LocalUriHandler.current
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Row(
@@ -195,15 +201,21 @@ fun ActionButtonsSection(screenModel: MediaDetailScreenModel) {
             ) {
                 Text("+ Add to List", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onPrimary)
             }
+
             Button(
-                onClick = { screenModel.onEvent(MediaDetailEvent.OnTrailerClicked) },
+                onClick = {
+                    if (trailerKey != null) {
+                        uriHandler.openUri("https://www.youtube.com/watch?v=$trailerKey")
+                    }
+                },
                 modifier = Modifier.weight(1f).height(50.dp),
                 shape = RoundedCornerShape(25.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = surfaceColor)
+                colors = ButtonDefaults.buttonColors(containerColor = surfaceColor),
+                enabled = trailerKey != null
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = onSurfaceColor)
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (trailerKey != null) onSurfaceColor else Color.Gray)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Trailer", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = onSurfaceColor)
+                Text("Trailer", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (trailerKey != null) onSurfaceColor else Color.Gray)
             }
         }
 

@@ -81,7 +81,7 @@ class MediaRepositoryImpl(
         return try {
             val path = if (isMovie) "movie/$id" else "tv/$id"
             val response = httpClient.get(path) {
-                parameter("append_to_response", "credits")
+                parameter("append_to_response", "credits,videos")
             }.body<MediaDetailDto>()
 
             Result.success(response.toDomain())
