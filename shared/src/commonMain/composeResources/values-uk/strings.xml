@@ -45,4 +45,20 @@
     <string name="send_instructions">Надіслати інструкції</string>
     <string name="reset_link_sent">Ми надіслали посилання для зміни пароля на вашу електронну адресу.</string>
     <string name="back_to_sign_in">Назад до входу</string>
+    <string name="home_movie">Фільми</string>
+    <string name="home_serial">Серіали</string>
+    <string name="home_anime">Аніме</string>
+    <string name="see_all">Всі ></string>
+    <string name="error_loading">Помилка завантаження</string>
+    <string name="add_to_list">+ В список</string>
+    <string name="trailer">Трейлер</string>
+    <string name="write_review">Написати відгук</string>
+    <string name="synopsis">Опис</string>
+    <string name="cast">Актори</string>
+    <string name="directed_by">Режисер: %1$s</string>
+    <string name="ratings_count">(оцінок: %1$d)</string>
+    <string name="read_more">Читати далі</string>
+    <string name="all_movies">Всі фільми</string>
+    <string name="all_serials">Всі серіали</string>
+    <string name="all_anime">Все аніме</string>
 </resources>

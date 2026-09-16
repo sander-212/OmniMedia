@@ -1,5 +1,6 @@
 package dev.sander212.omnimedia.core.network
 
+import dev.sander212.omnimedia.core.utils.getDeviceLanguage
 import dev.sander212.omnimedia.shared.config.BuildKonfig
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -34,6 +35,7 @@ fun createTmdbHttpClient(): HttpClient {
                 protocol = URLProtocol.HTTPS
                 host = "api.themoviedb.org"
                 path("3/")
+                parameters.append("language", getDeviceLanguage())
             }
             header(HttpHeaders.Authorization, "Bearer ${BuildKonfig.TMDB_API_KEY}")
             header(HttpHeaders.ContentType, ContentType.Application.Json)

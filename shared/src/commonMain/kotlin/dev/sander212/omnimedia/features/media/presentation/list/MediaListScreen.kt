@@ -31,6 +31,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.features.home.presentation.MediaCardItem
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
+import org.jetbrains.compose.resources.stringResource
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.*
 
 data class MediaListScreen(val type: MediaType) : Screen {
     @Composable
@@ -46,6 +49,12 @@ data class MediaListScreen(val type: MediaType) : Screen {
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         val gridState = rememberLazyGridState()
 
+        val screenTitle = when (type) {
+            MediaType.MOVIE -> stringResource(Res.string.all_movies)
+            MediaType.SERIAL -> stringResource(Res.string.all_serials)
+            MediaType.ANIME -> stringResource(Res.string.all_anime)
+        }
+
         Scaffold(
             topBar = {
                 Row(
@@ -59,7 +68,8 @@ data class MediaListScreen(val type: MediaType) : Screen {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
                     }
                     Spacer(modifier = Modifier.width(16.dp))
-                    Text(text = state.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+
+                    Text(text = screenTitle, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
             },
             containerColor = bgColor

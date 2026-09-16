@@ -9,7 +9,10 @@ data class MediaDetailDto(
     val overview: String? = null,
     val genres: List<GenreDto>? = null,
     val credits: CreditsDto? = null,
-    val videos: VideosDto? = null
+    val videos: VideosDto? = null,
+    @SerialName("release_date") val releaseDate: String? = null,
+    @SerialName("first_air_date") val firstAirDate: String? = null,
+    @SerialName("vote_count") val voteCount: Int? = null
 )
 
 @Serializable
@@ -19,7 +22,8 @@ data class GenreDto(
 
 @Serializable
 data class CreditsDto(
-    val cast: List<CastDto>? = null
+    val cast: List<CastDto>? = null,
+    val crew: List<CrewDto>? = null
 )
 
 @Serializable
@@ -27,6 +31,11 @@ data class CastDto(
     val name: String,
     val character: String? = null,
     @SerialName("profile_path") val profilePath: String? = null
+)
+@Serializable
+data class CrewDto(
+    val name: String,
+    val job: String
 )
 
 @Serializable

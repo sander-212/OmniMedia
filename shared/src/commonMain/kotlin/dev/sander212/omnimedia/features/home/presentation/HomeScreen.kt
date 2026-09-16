@@ -42,6 +42,13 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.media.presentation.list.MediaListScreen
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.error_loading
+import omnimedia.shared.generated.resources.home_anime
+import omnimedia.shared.generated.resources.home_movie
+import omnimedia.shared.generated.resources.home_serial
+import omnimedia.shared.generated.resources.see_all
+import org.jetbrains.compose.resources.stringResource
 
 class HomeScreen : Screen {
     @Composable
@@ -79,7 +86,7 @@ class HomeScreen : Screen {
                         modifier = Modifier.align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Помилка завантаження", color = MaterialTheme.colorScheme.onBackground)
+                        Text(stringResource(Res.string.error_loading), color = MaterialTheme.colorScheme.onBackground)
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
                             Text("Спробувати ще раз")
@@ -97,7 +104,7 @@ class HomeScreen : Screen {
 
                         if (state.movies.isNotEmpty()) {
                             MediaSection(
-                                title = "Movie",
+                                title = stringResource(Res.string.home_movie),
                                 items = state.movies,
                                 onItemClick = { navigator.push(MediaDetailScreen(it)) },
                                 onSeeAllClick = { navigator.push(MediaListScreen(MediaType.MOVIE)) }
@@ -105,7 +112,7 @@ class HomeScreen : Screen {
                         }
                         if (state.serials.isNotEmpty()) {
                             MediaSection(
-                                title = "Serial",
+                                title = stringResource(Res.string.home_serial),
                                 items = state.serials,
                                 onItemClick = { navigator.push(MediaDetailScreen(it)) },
                                 onSeeAllClick = { navigator.push(MediaListScreen(MediaType.SERIAL)) }
@@ -113,7 +120,7 @@ class HomeScreen : Screen {
                         }
                         if (state.anime.isNotEmpty()) {
                             MediaSection(
-                                title = "Anime",
+                                title = stringResource(Res.string.home_anime),
                                 items = state.anime,
                                 onItemClick = { navigator.push(MediaDetailScreen(it)) },
                                 onSeeAllClick = { navigator.push(MediaListScreen(MediaType.ANIME)) }
@@ -198,7 +205,7 @@ fun MediaSection(title: String, items: List<MediaPreview>, onItemClick: (MediaPr
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "See All >",
+                text = stringResource(Res.string.see_all),
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,

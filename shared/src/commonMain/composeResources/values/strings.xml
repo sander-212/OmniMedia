@@ -45,4 +45,20 @@
     <string name="send_instructions">Send Instructions</string>
     <string name="reset_link_sent">We have sent a password reset link to your email.</string>
     <string name="back_to_sign_in">Back to Sign In</string>
+    <string name="home_movie">Movie</string>
+    <string name="home_serial">Serial</string>
+    <string name="home_anime">Anime</string>
+    <string name="see_all">See All ></string>
+    <string name="error_loading">Loading error</string>
+    <string name="add_to_list">+ Add to List</string>
+    <string name="trailer">Trailer</string>
+    <string name="write_review">Write Review</string>
+    <string name="synopsis">Synopsis</string>
+    <string name="cast">Cast</string>
+    <string name="directed_by">Directed by %1$s</string>
+    <string name="ratings_count">(%1$d ratings)</string>
+    <string name="read_more">Read more</string>
+    <string name="all_movies">All Movies</string>
+    <string name="all_serials">All Serials</string>
+    <string name="all_anime">All Anime</string>
 </resources>

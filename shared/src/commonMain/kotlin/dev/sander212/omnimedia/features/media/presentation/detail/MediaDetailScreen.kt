@@ -39,7 +39,11 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
+import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
 import androidx.compose.ui.platform.LocalUriHandler
+import org.jetbrains.compose.resources.stringResource
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.*
 
 data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
     @Composable
@@ -64,6 +68,7 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
             ) {
                 HeaderSection(
                     item = item,
+                    detail = state.detail,
                     bgColor = bgColor,
                     onBackClick = { navigator.pop() }
                 )
@@ -94,7 +99,7 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 }
 
 @Composable
-fun HeaderSection(item: MediaPreview, bgColor: Color, onBackClick: () -> Unit) {
+fun HeaderSection(item: MediaPreview, detail: MediaDetail?, bgColor: Color, onBackClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -163,18 +168,32 @@ fun HeaderSection(item: MediaPreview, bgColor: Color, onBackClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "2025 • Directed by J. Vance",
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    fontSize = 13.sp
-                )
+
+                if (detail != null) {
+                    val directorText = detail.director?.let { stringResource(Res.string.directed_by, it) } ?: ""
+                    Text(
+                        text = "${detail.releaseYear} • $directorText",
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                        fontSize = 13.sp
+                    )
+                } else {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Star, contentDescription = "Rating", tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(text = item.rating, color = MaterialTheme.colorScheme.onBackground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "(14,820 ratings)", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), fontSize = 12.sp)
+
+                    if (detail != null) {
+                        Text(
+                            text = stringResource(Res.string.ratings_count, detail.voteCount),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
         }
@@ -199,7 +218,7 @@ fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String
                 shape = RoundedCornerShape(25.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text("+ Add to List", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onPrimary)
+                Text(stringResource(Res.string.add_to_list), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onPrimary)
             }
 
             Button(
@@ -215,7 +234,7 @@ fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (trailerKey != null) onSurfaceColor else Color.Gray)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Trailer", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (trailerKey != null) onSurfaceColor else Color.Gray)
+                Text(stringResource(Res.string.trailer), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (trailerKey != null) onSurfaceColor else Color.Gray)
             }
         }
 
@@ -229,7 +248,7 @@ fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String
         ) {
             Icon(Icons.Outlined.Edit, contentDescription = null, tint = onSurfaceColor, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Write Review", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = onSurfaceColor)
+            Text(stringResource(Res.string.write_review), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = onSurfaceColor)
         }
     }
 }
@@ -264,7 +283,7 @@ fun GenresSection(genres: List<String>) {
 @Composable
 fun SynopsisSection(overview: String?) {
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        Text("Synopsis", color = MaterialTheme.colorScheme.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.synopsis), color = MaterialTheme.colorScheme.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(8.dp))
 
         if (overview == null) {
@@ -282,11 +301,13 @@ fun SynopsisSection(overview: String?) {
 
 @Composable
 fun CastSection(cast: List<CastMember>) {
+    if (cast.isEmpty()) return
+
     val placeholderBg = if (isSystemInDarkTheme()) Color(0xFF2A2A35) else Color(0xFFE5E5EA)
 
     Column {
         Text(
-            text = "Cast",
+            text = stringResource(Res.string.cast),
             color = MaterialTheme.colorScheme.onBackground,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,

@@ -18,9 +18,18 @@ class MediaRepositoryImpl(
     private val httpClient: HttpClient
 ) : MediaRepository {
 
+    private val ANIME_KEYWORD = "210024"
+    private val ADULT_KEYWORDS = "209714,11059,195669"
+    private val ANIME_AND_ADULT_KEYWORDS = "$ANIME_KEYWORD,$ADULT_KEYWORDS"
+
     override suspend fun getTrendingMovies(): Result<List<MediaPreview>> {
         return try {
-            val response = httpClient.get("trending/movie/week").body<MediaListResponse>()
+            val response = httpClient.get("discover/movie") {
+                parameter("sort_by", "popularity.desc")
+                parameter("include_adult", "false")
+                parameter("vote_count.gte", "50")
+                parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
+            }.body<MediaListResponse>()
             val items = response.results.map { it.toDomain() }
             Result.success(items)
         } catch (e: Exception) {
@@ -30,7 +39,12 @@ class MediaRepositoryImpl(
 
     override suspend fun getTrendingSerials(): Result<List<MediaPreview>> {
         return try {
-            val response = httpClient.get("trending/tv/week").body<MediaListResponse>()
+            val response = httpClient.get("discover/tv") {
+                parameter("sort_by", "popularity.desc")
+                parameter("include_adult", "false")
+                parameter("vote_count.gte", "50")
+                parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
+            }.body<MediaListResponse>()
             val items = response.results.map { it.toDomain() }
             Result.success(items)
         } catch (e: Exception) {
@@ -45,10 +59,11 @@ class MediaRepositoryImpl(
                     httpClient.get("discover/tv") {
                         parameter("with_genres", "16")
                         parameter("with_original_language", "ja")
+                        parameter("with_keywords", ANIME_KEYWORD)
+                        parameter("without_keywords", ADULT_KEYWORDS)
                         parameter("sort_by", "popularity.desc")
                         parameter("include_adult", "false")
                         parameter("vote_count.gte", "50")
-                        parameter("without_keywords", "210024,209714,11059")
                     }.body<MediaListResponse>()
                 }
 
@@ -56,10 +71,11 @@ class MediaRepositoryImpl(
                     httpClient.get("discover/movie") {
                         parameter("with_genres", "16")
                         parameter("with_original_language", "ja")
+                        parameter("with_keywords", ANIME_KEYWORD)
+                        parameter("without_keywords", ADULT_KEYWORDS)
                         parameter("sort_by", "popularity.desc")
                         parameter("include_adult", "false")
                         parameter("vote_count.gte", "50")
-                        parameter("without_keywords", "210024,209714,11059")
                     }.body<MediaListResponse>()
                 }
 
@@ -99,6 +115,7 @@ class MediaRepositoryImpl(
                     parameter("sort_by", "popularity.desc")
                     parameter("include_adult", "false")
                     parameter("vote_count.gte", "50")
+                    parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
                 }.body<MediaListResponse>()
 
                 MediaType.SERIAL -> httpClient.get("discover/tv") {
@@ -106,12 +123,15 @@ class MediaRepositoryImpl(
                     parameter("sort_by", "popularity.desc")
                     parameter("include_adult", "false")
                     parameter("vote_count.gte", "50")
+                    parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
                 }.body<MediaListResponse>()
 
                 MediaType.ANIME -> httpClient.get("discover/tv") {
                     parameter("page", page)
                     parameter("with_genres", "16")
                     parameter("with_original_language", "ja")
+                    parameter("with_keywords", ANIME_KEYWORD)
+                    parameter("without_keywords", ADULT_KEYWORDS)
                     parameter("sort_by", "popularity.desc")
                     parameter("include_adult", "false")
                     parameter("vote_count.gte", "50")

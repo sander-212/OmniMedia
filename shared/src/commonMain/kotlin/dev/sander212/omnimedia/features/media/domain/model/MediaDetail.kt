@@ -5,7 +5,10 @@ data class MediaDetail(
     val overview: String,
     val genres: List<String>,
     val cast: List<CastMember>,
-    val trailerKey: String? = null
+    val trailerKey: String? = null,
+    val releaseYear: String,
+    val director: String?,
+    val voteCount: Int
 )
 
 data class CastMember(

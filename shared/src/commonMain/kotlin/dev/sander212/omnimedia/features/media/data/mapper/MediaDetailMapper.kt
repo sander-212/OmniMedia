@@ -12,17 +12,27 @@ fun MediaDetailDto.toDomain(): MediaDetail {
                 it.type.equals("Trailer", ignoreCase = true)
     }
 
+    val rawDate = releaseDate ?: firstAirDate ?: ""
+    val year = if (rawDate.length >= 4) rawDate.take(4) else "N/A"
+
+    val directorObj = credits?.crew?.firstOrNull {
+        it.job.equals("Director", ignoreCase = true) || it.job.equals("Executive Producer", ignoreCase = true)
+    }
+
     return MediaDetail(
         id = id,
         overview = overview?.takeIf { it.isNotBlank() } ?: "Synopsis is not available.",
         genres = genres?.map { it.name } ?: emptyList(),
-        cast = credits?.cast?.take(10)?.map { castDto ->
+        cast = credits?.cast?.take(15)?.map { castDto ->
             CastMember(
                 name = castDto.name,
                 role = castDto.character ?: "Unknown Role",
                 imageUrl = castDto.profilePath?.let { "$baseImageUrl$it" }
             )
         } ?: emptyList(),
-        trailerKey = trailer?.key
+        trailerKey = trailer?.key,
+        releaseYear = year,
+        director = directorObj?.name,
+        voteCount = voteCount ?: 0
     )
 }
