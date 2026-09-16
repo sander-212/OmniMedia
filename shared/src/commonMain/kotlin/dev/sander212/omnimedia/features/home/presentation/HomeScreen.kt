@@ -39,7 +39,9 @@ import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
+import dev.sander212.omnimedia.features.media.presentation.list.MediaListScreen
 
 class HomeScreen : Screen {
     @Composable
@@ -97,21 +99,24 @@ class HomeScreen : Screen {
                             MediaSection(
                                 title = "Movie",
                                 items = state.movies,
-                                onItemClick = { navigator.push(MediaDetailScreen(it)) }
+                                onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                onSeeAllClick = { navigator.push(MediaListScreen(MediaType.MOVIE)) }
                             )
                         }
                         if (state.serials.isNotEmpty()) {
                             MediaSection(
                                 title = "Serial",
                                 items = state.serials,
-                                onItemClick = { navigator.push(MediaDetailScreen(it)) }
+                                onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                onSeeAllClick = { navigator.push(MediaListScreen(MediaType.SERIAL)) }
                             )
                         }
                         if (state.anime.isNotEmpty()) {
                             MediaSection(
                                 title = "Anime",
                                 items = state.anime,
-                                onItemClick = { navigator.push(MediaDetailScreen(it)) }
+                                onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                onSeeAllClick = { navigator.push(MediaListScreen(MediaType.ANIME)) }
                             )
                         }
                     }
@@ -177,7 +182,7 @@ fun HomeTopBar(onSignOutClick: () -> Unit) {
 }
 
 @Composable
-fun MediaSection(title: String, items: List<MediaPreview>, onItemClick: (MediaPreview) -> Unit) {
+fun MediaSection(title: String, items: List<MediaPreview>, onItemClick: (MediaPreview) -> Unit, onSeeAllClick: () -> Unit) {
     Column(modifier = Modifier.padding(bottom = 24.dp)) {
         Row(
             modifier = Modifier
@@ -196,7 +201,11 @@ fun MediaSection(title: String, items: List<MediaPreview>, onItemClick: (MediaPr
                 text = "See All >",
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { onSeeAllClick() }
+                    .padding(4.dp)
             )
         }
 

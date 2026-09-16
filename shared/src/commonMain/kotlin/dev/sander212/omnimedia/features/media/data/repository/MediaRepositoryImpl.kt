@@ -6,6 +6,7 @@ import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponse
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.repository.MediaRepository
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -85,6 +86,38 @@ class MediaRepositoryImpl(
             }.body<MediaDetailDto>()
 
             Result.success(response.toDomain())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getMediaList(type: MediaType, page: Int): Result<List<MediaPreview>> {
+        return try {
+            val response = when (type) {
+                MediaType.MOVIE -> httpClient.get("discover/movie") {
+                    parameter("page", page)
+                    parameter("sort_by", "popularity.desc")
+                    parameter("include_adult", "false")
+                    parameter("vote_count.gte", "50")
+                }.body<MediaListResponse>()
+
+                MediaType.SERIAL -> httpClient.get("discover/tv") {
+                    parameter("page", page)
+                    parameter("sort_by", "popularity.desc")
+                    parameter("include_adult", "false")
+                    parameter("vote_count.gte", "50")
+                }.body<MediaListResponse>()
+
+                MediaType.ANIME -> httpClient.get("discover/tv") {
+                    parameter("page", page)
+                    parameter("with_genres", "16")
+                    parameter("with_original_language", "ja")
+                    parameter("sort_by", "popularity.desc")
+                    parameter("include_adult", "false")
+                    parameter("vote_count.gte", "50")
+                }.body<MediaListResponse>()
+            }
+            Result.success(response.results.map { it.toDomain() })
         } catch (e: Exception) {
             Result.failure(e)
         }

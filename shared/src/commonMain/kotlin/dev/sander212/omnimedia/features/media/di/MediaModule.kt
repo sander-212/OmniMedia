@@ -4,7 +4,9 @@ import dev.sander212.omnimedia.features.media.data.repository.MediaRepositoryImp
 import dev.sander212.omnimedia.features.media.domain.repository.MediaRepository
 import dev.sander212.omnimedia.features.media.domain.usecase.GetHomeMediaUseCase
 import dev.sander212.omnimedia.features.media.domain.usecase.GetMediaDetailUseCase
+import dev.sander212.omnimedia.features.media.domain.usecase.GetMediaListUseCase
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreenModel
+import dev.sander212.omnimedia.features.media.presentation.list.MediaListScreenModel
 import org.koin.dsl.module
 
 val mediaModule = module {
@@ -12,4 +14,6 @@ val mediaModule = module {
     factory { GetHomeMediaUseCase(get()) }
     factory { GetMediaDetailUseCase(get()) }
     factory { MediaDetailScreenModel(get()) }
+    factory { GetMediaListUseCase(get()) }
+    factory { MediaListScreenModel(get()) }
 }
