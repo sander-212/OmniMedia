@@ -1,15 +1,14 @@
 package dev.sander212.omnimedia.features.media.domain.usecase
 
-import dev.sander212.omnimedia.features.media.domain.model.MediaItem
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.repository.MediaRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
-// Клас-обгортка для результату
 data class HomeMediaResult(
-    val movies: List<MediaItem>,
-    val serials: List<MediaItem>,
-    val anime: List<MediaItem>
+    val movies: List<MediaPreview>,
+    val serials: List<MediaPreview>,
+    val anime: List<MediaPreview>
 )
 
 class GetHomeMediaUseCase(

@@ -1,9 +1,11 @@
 package dev.sander212.omnimedia.features.media.data.repository
 
 import dev.sander212.omnimedia.features.media.data.mapper.toDomain
-import dev.sander212.omnimedia.features.media.data.remote.dto.TmdbResponse
-import dev.sander212.omnimedia.features.media.domain.model.MediaItem
+import dev.sander212.omnimedia.features.media.data.remote.dto.MediaDetailDto
+import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponse
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.repository.MediaRepository
+import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -15,9 +17,9 @@ class MediaRepositoryImpl(
     private val httpClient: HttpClient
 ) : MediaRepository {
 
-    override suspend fun getTrendingMovies(): Result<List<MediaItem>> {
+    override suspend fun getTrendingMovies(): Result<List<MediaPreview>> {
         return try {
-            val response = httpClient.get("trending/movie/week").body<TmdbResponse>()
+            val response = httpClient.get("trending/movie/week").body<MediaListResponse>()
             val items = response.results.map { it.toDomain() }
             Result.success(items)
         } catch (e: Exception) {
@@ -25,9 +27,9 @@ class MediaRepositoryImpl(
         }
     }
 
-    override suspend fun getTrendingSerials(): Result<List<MediaItem>> {
+    override suspend fun getTrendingSerials(): Result<List<MediaPreview>> {
         return try {
-            val response = httpClient.get("trending/tv/week").body<TmdbResponse>()
+            val response = httpClient.get("trending/tv/week").body<MediaListResponse>()
             val items = response.results.map { it.toDomain() }
             Result.success(items)
         } catch (e: Exception) {
@@ -35,7 +37,7 @@ class MediaRepositoryImpl(
         }
     }
 
-    override suspend fun getAnime(): Result<List<MediaItem>> {
+    override suspend fun getAnime(): Result<List<MediaPreview>> {
         return try {
             coroutineScope {
                 val tvAnimeDeferred = async {
@@ -43,7 +45,10 @@ class MediaRepositoryImpl(
                         parameter("with_genres", "16")
                         parameter("with_original_language", "ja")
                         parameter("sort_by", "popularity.desc")
-                    }.body<TmdbResponse>()
+                        parameter("include_adult", "false")
+                        parameter("vote_count.gte", "50")
+                        parameter("without_keywords", "210024,209714,11059")
+                    }.body<MediaListResponse>()
                 }
 
                 val movieAnimeDeferred = async {
@@ -51,7 +56,10 @@ class MediaRepositoryImpl(
                         parameter("with_genres", "16")
                         parameter("with_original_language", "ja")
                         parameter("sort_by", "popularity.desc")
-                    }.body<TmdbResponse>()
+                        parameter("include_adult", "false")
+                        parameter("vote_count.gte", "50")
+                        parameter("without_keywords", "210024,209714,11059")
+                    }.body<MediaListResponse>()
                 }
 
                 val tvAnime = tvAnimeDeferred.await().results
@@ -64,6 +72,19 @@ class MediaRepositoryImpl(
 
                 Result.success(combinedAnime)
             }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getMediaDetails(id: Int, isMovie: Boolean): Result<MediaDetail> {
+        return try {
+            val path = if (isMovie) "movie/$id" else "tv/$id"
+            val response = httpClient.get(path) {
+                parameter("append_to_response", "credits")
+            }.body<MediaDetailDto>()
+
+            Result.success(response.toDomain())
         } catch (e: Exception) {
             Result.failure(e)
         }

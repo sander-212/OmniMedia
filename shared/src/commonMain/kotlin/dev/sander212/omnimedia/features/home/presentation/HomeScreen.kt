@@ -2,20 +2,25 @@ package dev.sander212.omnimedia.features.home.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,8 +36,10 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
-import dev.sander212.omnimedia.features.media.domain.model.MediaItem
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 
 class HomeScreen : Screen {
     @Composable
@@ -40,6 +47,8 @@ class HomeScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = getScreenModel<HomeScreenModel>()
         val state by screenModel.state.collectAsState()
+
+        var selectedTab by remember { mutableIntStateOf(0) }
 
         LaunchedEffect(state.isLoggedOut) {
             if (state.isLoggedOut) {
@@ -49,9 +58,12 @@ class HomeScreen : Screen {
 
         Scaffold(
             bottomBar = {
-                Box(modifier = Modifier.fillMaxWidth().height(80.dp).background(Color(0xFF1E1E1E)))
+                OmniBottomBar(
+                    selectedTab = selectedTab,
+                    onTabSelected = { selectedTab = it }
+                )
             },
-            containerColor = Color(0xFF121212)
+            containerColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         ) { paddingValues ->
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
 
@@ -65,7 +77,7 @@ class HomeScreen : Screen {
                         modifier = Modifier.align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Помилка завантаження", color = Color.White)
+                        Text("Помилка завантаження", color = MaterialTheme.colorScheme.onBackground)
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
                             Text("Спробувати ще раз")
@@ -82,13 +94,25 @@ class HomeScreen : Screen {
                         Spacer(modifier = Modifier.height(24.dp))
 
                         if (state.movies.isNotEmpty()) {
-                            MediaSection(title = "Movie", items = state.movies)
+                            MediaSection(
+                                title = "Movie",
+                                items = state.movies,
+                                onItemClick = { navigator.push(MediaDetailScreen(it)) }
+                            )
                         }
                         if (state.serials.isNotEmpty()) {
-                            MediaSection(title = "Serial", items = state.serials)
+                            MediaSection(
+                                title = "Serial",
+                                items = state.serials,
+                                onItemClick = { navigator.push(MediaDetailScreen(it)) }
+                            )
                         }
                         if (state.anime.isNotEmpty()) {
-                            MediaSection(title = "Anime", items = state.anime)
+                            MediaSection(
+                                title = "Anime",
+                                items = state.anime,
+                                onItemClick = { navigator.push(MediaDetailScreen(it)) }
+                            )
                         }
                     }
                 }
@@ -107,26 +131,53 @@ fun HomeTopBar(onSignOutClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                .size(48.dp)
+                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
                 .clickable { onSignOutClick() },
             contentAlignment = Alignment.Center
         ) {
-            Text("OM", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(
+                text = "OM",
+                color = MaterialTheme.colorScheme.onPrimary,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 18.sp
+            )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
-        Text("Omni", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Text(
+            text = "Omni",
+            color = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            letterSpacing = 0.5.sp
+        )
+
         Spacer(modifier = Modifier.weight(1f))
 
-        IconButton(onClick = { /* TODO */ }) {
-            Icon(imageVector = Icons.Default.Email, contentDescription = "Inbox", tint = Color.White)
+        val iconBgColor = if (isSystemInDarkTheme()) Color(0xFF2A2A2A) else Color(0xFFF0F0F0)
+
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .background(iconBgColor, CircleShape)
+                .clip(CircleShape)
+                .clickable { /* TODO */ },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Email,
+                contentDescription = "Inbox",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }
 
 @Composable
-fun MediaSection(title: String, items: List<MediaItem>) {
+fun MediaSection(title: String, items: List<MediaPreview>, onItemClick: (MediaPreview) -> Unit) {
     Column(modifier = Modifier.padding(bottom = 24.dp)) {
         Row(
             modifier = Modifier
@@ -137,7 +188,7 @@ fun MediaSection(title: String, items: List<MediaItem>) {
         ) {
             Text(
                 text = title,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -156,23 +207,35 @@ fun MediaSection(title: String, items: List<MediaItem>) {
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             items(items) { item ->
-                MediaCardItem(item)
+                MediaCardItem(item = item, onClick = { onItemClick(item) })
             }
         }
     }
 }
 
 @Composable
-fun MediaCardItem(item: MediaItem) {
+fun MediaCardItem(item: MediaPreview, onClick: () -> Unit) {
+    val ratingValue = item.rating.toDoubleOrNull() ?: 0.0
+
+    val ratingColor = when {
+        ratingValue >= 7.0 -> Color(0xFF4CAF50)
+        ratingValue >= 4.0 -> Color(0xFFFFA000)
+        else -> Color(0xFFE53935)
+    }
+
+    val placeholderColor = if (isSystemInDarkTheme()) Color(0xFF2A2A2A) else Color(0xFFE0E0E0)
+
     Column(
-        modifier = Modifier.width(140.dp)
+        modifier = Modifier
+            .width(140.dp)
+            .clickable { onClick() }
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF2A2A2A))
+                .background(placeholderColor)
         ) {
             AsyncImage(
                 model = item.posterUrl,
@@ -185,10 +248,15 @@ fun MediaCardItem(item: MediaItem) {
             Box(
                 modifier = Modifier
                     .padding(8.dp)
-                    .background(Color(0xFF4CAF50), RoundedCornerShape(8.dp))
+                    .background(ratingColor, RoundedCornerShape(8.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Text(item.rating, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = item.rating,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
@@ -196,7 +264,7 @@ fun MediaCardItem(item: MediaItem) {
 
         Text(
             text = item.title,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onBackground,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,

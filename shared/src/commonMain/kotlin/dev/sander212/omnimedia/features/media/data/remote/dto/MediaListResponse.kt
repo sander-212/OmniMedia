@@ -4,13 +4,14 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class TmdbResponse(
+data class MediaListResponse(
     val page: Int,
-    val results: List<TmdbMediaDto>
+    val results: List<MediaListResponseDto>
 )
 
+
 @Serializable
-data class TmdbMediaDto(
+data class MediaListResponseDto(
     val id: Int,
     val title: String? = null,
     val name: String? = null,
