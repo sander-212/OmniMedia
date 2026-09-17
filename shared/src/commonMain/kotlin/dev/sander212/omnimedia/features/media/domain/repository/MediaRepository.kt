@@ -10,4 +10,7 @@ interface MediaRepository {
     suspend fun getAnime(): Result<List<MediaPreview>>
     suspend fun getMediaDetails(id: Int, isMovie: Boolean): Result<MediaDetail>
     suspend fun getMediaList(type: MediaType, page: Int): Result<List<MediaPreview>>
+    suspend fun getTrendingAll(): Result<List<MediaPreview>>
+    suspend fun getMediaByGenre(genreId: Int, page: Int): Result<List<MediaPreview>>
+    suspend fun searchMedia(query: String, categoryIndex: Int, page: Int = 1): Result<List<MediaPreview>>
 }

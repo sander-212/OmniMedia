@@ -1,64 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- GENERAL & APP CONFIG -->
     <string name="app_name">Omni</string>
-    <string name="continue_with_google">Продовжити з Google</string>
-    <string name="continue_with_email">Продовжити через Email</string>
-    <string name="track_everything_discover_anything">Відстежуй усе. Дізнавайся про все.</string>
-    <string name="terms_prefix">Продовжуючи, ви приймаєте </string>
-    <string name="terms_of_service">Умови використання</string>
-    <string name="terms_middle"> та </string>
-    <string name="privacy_policy">Політику конфіденційності</string>
-    <string name="terms_suffix">.</string>
+    <string name="error_loading">Помилка завантаження</string>
+    <string name="try_again">Спробувати ще раз</string>
+    <!-- AUTHENTICATION (LOGIN) -->
     <string name="welcome_back">З поверненням</string>
     <string name="sign_in_to_continue">Увійдіть, щоб продовжити в Omni</string>
+    <string name="track_everything_discover_anything">Відстежуй усе. Відкривай нове.</string>
+    <string name="continue_with_google">Продовжити з Google</string>
+    <string name="continue_with_email">Продовжити з Email</string>
+
     <string name="email_address">Електронна пошта</string>
     <string name="email_placeholder">hello@example.com</string>
+    <string name="email_placeholder_example">hello@example.com</string>
     <string name="password">Пароль</string>
     <string name="password_placeholder">••••••••</string>
-    <string name="forgot_password">Забули пароль?</string>
+    <string name="complete_password">Введіть пароль</string>
+
     <string name="sign_in">Увійти</string>
+    <string name="sign_in_link">Увійти</string>
     <string name="dont_have_account">Немає акаунту? </string>
+    <string name="already_have_account">Вже є акаунт? </string>
+    <!-- AUTHENTICATION (SIGN UP)-->
     <string name="sign_up">Зареєструватися</string>
     <string name="create_account">Створити акаунт</string>
-    <string name="start_tracking_movies">Почніть відстежувати свої фільми, серіали та аніме</string>
+    <string name="start_tracking_movies">Почніть відстежувати фільми, серіали та аніме</string>
     <string name="username">Ім\'я користувача</string>
     <string name="username_placeholder">sander-212</string>
-    <string name="email_placeholder_example">hello@example.com</string>
-    <string name="complete_password">Підтвердіть пароль</string>
-    <string name="already_have_account">Вже є акаунт? </string>
-    <string name="sign_in_link">Увійти</string>
+    <!-- AUTHENTICATION (FORGOT PASSWORD) -->
+    <string name="forgot_password">Забули пароль?</string>
+    <string name="reset_password">Відновити пароль</string>
+    <string name="reset_password_desc">Введіть email, прив\'язаний до вашого акаунту, і ми надішлемо інструкції для відновлення.</string>
+    <string name="check_your_email">Перевірте пошту</string>
+    <string name="send_instructions">Надіслати інструкції</string>
+    <string name="reset_link_sent">Ми надіслали посилання для відновлення пароля на вашу пошту.</string>
+    <string name="back_to_sign_in">Повернутися до входу</string>
+    <!-- AUTHENTICATION (TERMS) -->
+    <string name="terms_prefix">Продовжуючи, ви погоджуєтесь з </string>
+    <string name="terms_of_service">Умовами використання</string>
+    <string name="terms_middle">\nта </string>
+    <string name="privacy_policy">Політикою конфіденційності</string>
+    <string name="terms_suffix"> OmniMedia.</string>
+    <!-- AUTHENTICATION (ERRORS) -->
     <string name="error_title">Помилка авторизації</string>
-    <string name="try_again">Спробувати ще раз</string>
-    <string name="error_email_in_use">Цей email вже зареєстровано. Будь ласка, увійдіть в акаунт або використайте інший.</string>
-    <string name="error_invalid_credentials">Неправильний email або пароль. Перевірте дані та спробуйте ще раз.</string>
-    <string name="error_invalid_email">Неправильний формат email адреси.</string>
-    <string name="error_passwords_mismatch">Паролі не збігаються.</string>
+    <string name="error_email_in_use">Ця пошта вже зареєстрована. Будь ласка, увійдіть або використайте іншу.</string>
+    <string name="error_invalid_credentials">Невірний email або пароль.</string>
+    <string name="error_invalid_email">Невірний формат електронної пошти.</string>
+    <string name="error_passwords_mismatch">Паролі не співпадають.</string>
     <string name="error_password_length">Пароль має містити щонайменше 6 символів.</string>
     <string name="error_password_uppercase">Пароль має починатися з великої літери.</string>
     <string name="error_password_digit">Пароль має містити хоча б одну цифру.</string>
     <string name="error_empty_fields">Поля не можуть бути порожніми.</string>
-    <string name="error_network">Помилка мережі. Перевірте підключення до інтернету.</string>
+    <string name="error_network">Помилка мережі. Перевірте з\'єднання з інтернетом.</string>
     <string name="error_unknown">Сталася невідома помилка. Спробуйте пізніше.</string>
-    <string name="reset_password">Скинути пароль</string>
-    <string name="reset_password_desc">Введіть адресу електронної пошти, пов’язану з вашим обліковим записом, і ми надішлемо вам листа з інструкціями щодо зміни пароля.</string>
-    <string name="check_your_email">Перевірте свою електронну пошту</string>
-    <string name="send_instructions">Надіслати інструкції</string>
-    <string name="reset_link_sent">Ми надіслали посилання для зміни пароля на вашу електронну адресу.</string>
-    <string name="back_to_sign_in">Назад до входу</string>
+    <!-- BOTTOM NAVIGATION -->
+    <string name="tab_home">Головна</string>
+    <string name="tab_search">Пошук</string>
+    <string name="tab_discover">Огляд</string>
+    <string name="tab_library">Бібліотека</string>
+    <string name="tab_profile">Профіль</string>
+    <!-- HOME SCREEN -->
     <string name="home_movie">Фільми</string>
     <string name="home_serial">Серіали</string>
     <string name="home_anime">Аніме</string>
     <string name="see_all">Всі ></string>
-    <string name="error_loading">Помилка завантаження</string>
-    <string name="add_to_list">+ В список</string>
+    <!-- SEARCH SCREEN -->
+    <string name="search_hint">Пошук фільмів, серіалів, аніме...</string>
+    <string name="cat_all">Всі</string>
+    <string name="cat_movies">Фільми</string>
+    <string name="cat_series">Серіали</string>
+    <string name="cat_anime">Аніме</string>
+    <string name="trending_this_week">У тренді цього тижня</string>
+    <string name="explore_genres">Досліджуйте жанри</string>
+    <!-- MEDIA LIST SCREEN -->
+    <string name="all_movies">Всі фільми</string>
+    <string name="all_serials">Всі серіали</string>
+    <string name="all_anime">Все аніме</string>
+    <!-- MEDIA DETAIL SCREEN -->
+    <string name="add_to_list">+ Додати в список</string>
     <string name="trailer">Трейлер</string>
     <string name="write_review">Написати відгук</string>
     <string name="synopsis">Опис</string>
+    <string name="synopsis_empty">Опис поки що недоступний.</string>
     <string name="cast">Актори</string>
     <string name="directed_by">Режисер: %1$s</string>
     <string name="ratings_count">(оцінок: %1$d)</string>
     <string name="read_more">Читати далі</string>
-    <string name="all_movies">Всі фільми</string>
-    <string name="all_serials">Всі серіали</string>
-    <string name="all_anime">Все аніме</string>
+    <!-- GENRES -->
+    <string name="genre_action">Бойовик</string>
+    <string name="genre_adventure">Пригоди</string>
+    <string name="genre_animation">Анімація</string>
+    <string name="genre_comedy">Комедія</string>
+    <string name="genre_crime">Кримінал</string>
+    <string name="genre_documentary">Документальний</string>
+    <string name="genre_drama">Драма</string>
+    <string name="genre_family">Сімейний</string>
+    <string name="genre_fantasy">Фентезі</string>
+    <string name="genre_history">Історія</string>
+    <string name="genre_horror">Жахи</string>
+    <string name="genre_music">Музика</string>
+    <string name="genre_mystery">Детектив</string>
+    <string name="genre_romance">Мелодрама</string>
+    <string name="genre_scifi">Фантастика</string>
+    <string name="genre_thriller">Трилер</string>
+    <string name="genre_war">Військовий</string>
+    <string name="genre_western">Вестерн</string>
 </resources>

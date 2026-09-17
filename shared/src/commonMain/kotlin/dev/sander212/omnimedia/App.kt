@@ -14,6 +14,7 @@ import dev.sander212.omnimedia.core.ui.theme.OmniMediaTheme
 import dev.sander212.omnimedia.features.auth.di.authModule
 import dev.sander212.omnimedia.features.home.di.homeModule
 import dev.sander212.omnimedia.features.media.di.mediaModule
+import dev.sander212.omnimedia.features.search.di.searchModule
 import dev.sander212.omnimedia.features.splash.presentation.SplashScreen
 import io.ktor.client.HttpClient
 import org.koin.compose.KoinApplication
@@ -38,7 +39,7 @@ fun App() {
     }
 
     KoinApplication(application = {
-        modules(appModule, authModule, mediaModule, homeModule)
+        modules(appModule, authModule, mediaModule, homeModule, searchModule)
     }) {
         OmniMediaTheme {
 

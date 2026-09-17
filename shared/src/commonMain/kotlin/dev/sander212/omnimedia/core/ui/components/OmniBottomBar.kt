@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.stringResource
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.*
 
 @Composable
 fun OmniBottomBar(
@@ -27,11 +30,11 @@ fun OmniBottomBar(
         windowInsets = WindowInsets.navigationBars
     ) {
         val items = listOf(
-            Triple("Home", Icons.Filled.Home, Icons.Outlined.Home),
-            Triple("Search", Icons.Filled.Search, Icons.Outlined.Search),
-            Triple("Discover", Icons.Filled.Explore, Icons.Outlined.Explore),
-            Triple("Library", Icons.Filled.FormatListBulleted, Icons.Outlined.FormatListBulleted),
-            Triple("Profile", Icons.Filled.Person, Icons.Outlined.Person)
+            Triple(stringResource(Res.string.tab_home), Icons.Filled.Home, Icons.Outlined.Home),
+            Triple(stringResource(Res.string.tab_search), Icons.Filled.Search, Icons.Outlined.Search),
+            Triple(stringResource(Res.string.tab_discover), Icons.Filled.Explore, Icons.Outlined.Explore),
+            Triple(stringResource(Res.string.tab_library), Icons.Filled.FormatListBulleted, Icons.Outlined.FormatListBulleted),
+            Triple(stringResource(Res.string.tab_profile), Icons.Filled.Person, Icons.Outlined.Person)
         )
 
         items.forEachIndexed { index, item ->

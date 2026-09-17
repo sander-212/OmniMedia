@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.media.presentation.list.MediaListScreen
+import dev.sander212.omnimedia.features.search.presentation.SearchScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.error_loading
 import omnimedia.shared.generated.resources.home_anime
@@ -57,7 +59,7 @@ class HomeScreen : Screen {
         val screenModel = getScreenModel<HomeScreenModel>()
         val state by screenModel.state.collectAsState()
 
-        var selectedTab by remember { mutableIntStateOf(0) }
+        var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
         LaunchedEffect(state.isLoggedOut) {
             if (state.isLoggedOut) {
@@ -75,57 +77,73 @@ class HomeScreen : Screen {
             containerColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         ) { paddingValues ->
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                when (selectedTab) {
+                    0 -> {
+                        if (state.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.align(Alignment.Center),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (state.error != null) {
+                            Column(
+                                modifier = Modifier.align(Alignment.Center),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(stringResource(Res.string.error_loading), color = MaterialTheme.colorScheme.onBackground)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
+                                    Text("Спробувати ще раз")
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                HomeTopBar(onSignOutClick = { screenModel.onEvent(HomeEvent.OnSignOutClicked) })
 
-                if (state.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else if (state.error != null) {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(stringResource(Res.string.error_loading), color = MaterialTheme.colorScheme.onBackground)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
-                            Text("Спробувати ще раз")
+                                Spacer(modifier = Modifier.height(24.dp))
+
+                                if (state.movies.isNotEmpty()) {
+                                    MediaSection(
+                                        title = stringResource(Res.string.home_movie),
+                                        items = state.movies,
+                                        onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                        onSeeAllClick = { navigator.push(MediaListScreen(MediaType.MOVIE)) }
+                                    )
+                                }
+                                if (state.serials.isNotEmpty()) {
+                                    MediaSection(
+                                        title = stringResource(Res.string.home_serial),
+                                        items = state.serials,
+                                        onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                        onSeeAllClick = { navigator.push(MediaListScreen(MediaType.SERIAL)) }
+                                    )
+                                }
+                                if (state.anime.isNotEmpty()) {
+                                    MediaSection(
+                                        title = stringResource(Res.string.home_anime),
+                                        items = state.anime,
+                                        onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                        onSeeAllClick = { navigator.push(MediaListScreen(MediaType.ANIME)) }
+                                    )
+                                }
+                            }
                         }
                     }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        HomeTopBar(onSignOutClick = { screenModel.onEvent(HomeEvent.OnSignOutClicked) })
 
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        if (state.movies.isNotEmpty()) {
-                            MediaSection(
-                                title = stringResource(Res.string.home_movie),
-                                items = state.movies,
-                                onItemClick = { navigator.push(MediaDetailScreen(it)) },
-                                onSeeAllClick = { navigator.push(MediaListScreen(MediaType.MOVIE)) }
-                            )
-                        }
-                        if (state.serials.isNotEmpty()) {
-                            MediaSection(
-                                title = stringResource(Res.string.home_serial),
-                                items = state.serials,
-                                onItemClick = { navigator.push(MediaDetailScreen(it)) },
-                                onSeeAllClick = { navigator.push(MediaListScreen(MediaType.SERIAL)) }
-                            )
-                        }
-                        if (state.anime.isNotEmpty()) {
-                            MediaSection(
-                                title = stringResource(Res.string.home_anime),
-                                items = state.anime,
-                                onItemClick = { navigator.push(MediaDetailScreen(it)) },
-                                onSeeAllClick = { navigator.push(MediaListScreen(MediaType.ANIME)) }
-                            )
-                        }
+                    1 -> {
+                        SearchScreen().Content()
+                    }
+                    2 -> {
+                        // Text("Discover Screen")
+                    }
+                    3 -> {
+                        // Text("Library Screen")
+                    }
+                    4 -> {
+                        // Text("Profile Screen")
                     }
                 }
             }

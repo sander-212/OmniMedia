@@ -283,14 +283,25 @@ fun GenresSection(genres: List<String>) {
 @Composable
 fun SynopsisSection(overview: String?) {
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        Text(stringResource(Res.string.synopsis), color = MaterialTheme.colorScheme.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text = stringResource(Res.string.synopsis),
+            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold
+        )
         Spacer(modifier = Modifier.height(8.dp))
 
         if (overview == null) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
         } else {
+            val displaySynopsis = if (overview.isBlank() || overview.trim().equals("Synopsis is not available.", ignoreCase = true)) {
+                stringResource(Res.string.synopsis_empty)
+            } else {
+                overview
+            }
+
             Text(
-                text = overview,
+                text = displaySynopsis,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                 fontSize = 15.sp,
                 lineHeight = 22.sp

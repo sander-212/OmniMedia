@@ -9,7 +9,6 @@ data class MediaListResponse(
     val results: List<MediaListResponseDto>
 )
 
-
 @Serializable
 data class MediaListResponseDto(
     val id: Int,
@@ -19,5 +18,10 @@ data class MediaListResponseDto(
     val posterPath: String? = null,
     @SerialName("vote_average")
     val voteAverage: Double? = null,
-    val popularity: Double? = null
+    val popularity: Double? = null,
+
+    @SerialName("original_language")
+    val originalLanguage: String? = null,
+    @SerialName("genre_ids")
+    val genreIds: List<Int>? = null
 )

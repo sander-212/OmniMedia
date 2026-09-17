@@ -31,11 +31,16 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.features.home.presentation.MediaCardItem
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 
-data class MediaListScreen(val type: MediaType) : Screen {
+data class MediaListScreen(
+    val type: MediaType? = null,
+    val genreId: Int? = null,
+    val genreNameRes: StringResource? = null
+) : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -43,16 +48,18 @@ data class MediaListScreen(val type: MediaType) : Screen {
         val state by screenModel.state.collectAsState()
 
         LaunchedEffect(Unit) {
-            screenModel.onEvent(MediaListEvent.OnInit(type))
+            screenModel.onEvent(MediaListEvent.OnInit(type, genreId, genreNameRes))
         }
 
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         val gridState = rememberLazyGridState()
 
-        val screenTitle = when (type) {
-            MediaType.MOVIE -> stringResource(Res.string.all_movies)
-            MediaType.SERIAL -> stringResource(Res.string.all_serials)
-            MediaType.ANIME -> stringResource(Res.string.all_anime)
+        val screenTitle = when {
+            genreNameRes != null -> stringResource(genreNameRes)
+            type == MediaType.MOVIE -> stringResource(Res.string.all_movies)
+            type == MediaType.SERIAL -> stringResource(Res.string.all_serials)
+            type == MediaType.ANIME -> stringResource(Res.string.all_anime)
+            else -> "Media"
         }
 
         Scaffold(
@@ -68,7 +75,6 @@ data class MediaListScreen(val type: MediaType) : Screen {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
                     }
                     Spacer(modifier = Modifier.width(16.dp))
-
                     Text(text = screenTitle, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
             },
@@ -109,7 +115,7 @@ data class MediaListScreen(val type: MediaType) : Screen {
 
                     LaunchedEffect(isAtBottom) {
                         if (isAtBottom && !state.isLoadingMore && !state.isEndOfPagination) {
-                            screenModel.onEvent(MediaListEvent.LoadMore(type))
+                            screenModel.onEvent(MediaListEvent.LoadMore)
                         }
                     }
                 }

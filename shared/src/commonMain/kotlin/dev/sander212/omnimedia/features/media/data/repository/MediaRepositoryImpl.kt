@@ -30,7 +30,9 @@ class MediaRepositoryImpl(
                 parameter("vote_count.gte", "50")
                 parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
             }.body<MediaListResponse>()
-            val items = response.results.map { it.toDomain() }
+            val items = response.results
+                .map { it.toDomain() }
+                .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
             Result.success(items)
         } catch (e: Exception) {
             Result.failure(e)
@@ -45,7 +47,9 @@ class MediaRepositoryImpl(
                 parameter("vote_count.gte", "50")
                 parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
             }.body<MediaListResponse>()
-            val items = response.results.map { it.toDomain() }
+            val items = response.results
+                .map { it.toDomain() }
+                .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
             Result.success(items)
         } catch (e: Exception) {
             Result.failure(e)
@@ -86,6 +90,7 @@ class MediaRepositoryImpl(
                     .sortedByDescending { it.popularity ?: 0.0 }
                     .take(20)
                     .map { it.toDomain() }
+                    .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
 
                 Result.success(combinedAnime)
             }
@@ -137,7 +142,94 @@ class MediaRepositoryImpl(
                     parameter("vote_count.gte", "50")
                 }.body<MediaListResponse>()
             }
-            Result.success(response.results.map { it.toDomain() })
+            val items = response.results
+                .map { it.toDomain() }
+                .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
+            Result.success(items)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getTrendingAll(): Result<List<MediaPreview>> {
+        return try {
+            val response = httpClient.get("trending/all/week").body<MediaListResponse>()
+            val items = response.results
+                .filter { it.title != null || it.name != null }
+                .map { it.toDomain() }
+                .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
+            Result.success(items)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getMediaByGenre(genreId: Int, page: Int): Result<List<MediaPreview>> {
+        return try {
+            coroutineScope {
+                val tvDeferred = async {
+                    httpClient.get("discover/tv") {
+                        parameter("with_genres", genreId.toString())
+                        parameter("page", page)
+                        parameter("sort_by", "popularity.desc")
+                    }.body<MediaListResponse>()
+                }
+                val movieDeferred = async {
+                    httpClient.get("discover/movie") {
+                        parameter("with_genres", genreId.toString())
+                        parameter("page", page)
+                        parameter("sort_by", "popularity.desc")
+                    }.body<MediaListResponse>()
+                }
+
+                val combined = (tvDeferred.await().results + movieDeferred.await().results)
+                    .sortedByDescending { it.popularity ?: 0.0 }
+                    .map { it.toDomain() }
+                    .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
+
+                Result.success(combined)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun searchMedia(query: String, categoryIndex: Int, page: Int): Result<List<MediaPreview>> {
+        return try {
+            val response = when (categoryIndex) {
+                1 -> httpClient.get("search/movie") {
+                    parameter("query", query)
+                    parameter("page", page)
+                }.body<MediaListResponse>()
+
+                2 -> httpClient.get("search/tv") {
+                    parameter("query", query)
+                    parameter("page", page)
+                }.body<MediaListResponse>()
+
+                else -> httpClient.get("search/multi") {
+                    parameter("query", query)
+                    parameter("page", page)
+                }.body<MediaListResponse>()
+            }
+
+            var rawResults = response.results.filter { it.title != null || it.name != null }
+
+            rawResults = rawResults.filter { dto ->
+                val isAnime = dto.originalLanguage == "ja" && dto.genreIds?.contains(16) == true
+
+                when (categoryIndex) {
+                    2 -> !isAnime
+                    3 -> isAnime
+                    else -> true
+                }
+            }
+
+            val items = rawResults
+                .map { it.toDomain() }
+                .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") }
+
+            Result.success(items)
         } catch (e: Exception) {
             Result.failure(e)
         }
