@@ -41,6 +41,7 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextAlign
 import org.jetbrains.compose.resources.stringResource
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
@@ -214,11 +215,11 @@ fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String
         ) {
             Button(
                 onClick = { screenModel.onEvent(MediaDetailEvent.OnAddToListClicked) },
-                modifier = Modifier.weight(1f).height(50.dp),
+                modifier = Modifier.weight(1f).height(60.dp),
                 shape = RoundedCornerShape(25.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text(stringResource(Res.string.add_to_list), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onPrimary)
+                Text(stringResource(Res.string.add_to_list), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onPrimary, textAlign = TextAlign.Center)
             }
 
             Button(
@@ -227,7 +228,7 @@ fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String
                         uriHandler.openUri("https://www.youtube.com/watch?v=$trailerKey")
                     }
                 },
-                modifier = Modifier.weight(1f).height(50.dp),
+                modifier = Modifier.weight(1f).height(60.dp),
                 shape = RoundedCornerShape(25.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = surfaceColor),
                 enabled = trailerKey != null
@@ -242,7 +243,7 @@ fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String
 
         Button(
             onClick = { screenModel.onEvent(MediaDetailEvent.OnWriteReviewClicked) },
-            modifier = Modifier.fillMaxWidth().height(50.dp),
+            modifier = Modifier.fillMaxWidth().height(60.dp),
             shape = RoundedCornerShape(25.dp),
             colors = ButtonDefaults.buttonColors(containerColor = surfaceColor)
         ) {

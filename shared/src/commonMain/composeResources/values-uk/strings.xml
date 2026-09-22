@@ -78,7 +78,7 @@
     <string name="all_serials">Всі серіали</string>
     <string name="all_anime">Все аніме</string>
     <!-- MEDIA DETAIL SCREEN -->
-    <string name="add_to_list">+ Додати в список</string>
+    <string name="add_to_list">Додати в список</string>
     <string name="trailer">Трейлер</string>
     <string name="write_review">Написати відгук</string>
     <string name="synopsis">Опис</string>
@@ -106,4 +106,15 @@
     <string name="genre_thriller">Трилер</string>
     <string name="genre_war">Військовий</string>
     <string name="genre_western">Вестерн</string>
+    <string name="genre_kids">Дитячий</string>
+    <string name="genre_reality">Реаліті</string>
+    <string name="genre_talk">Ток-шоу</string>
+    <!-- Filtres -->
+    <string name="filter_title">Фільтри</string>
+    <string name="filter_reset">Скинути</string>
+    <string name="filter_genre">ЖАНРИ</string>
+    <string name="filter_release_period">ПЕРІОД ВИХОДУ</string>
+    <string name="filter_exact_year_hint">Або точний рік (напр. 2024)</string>
+    <string name="filter_age_rating">ВІКОВИЙ РЕЙТИНГ</string>
+    <string name="filter_apply">Застосувати фільтри</string>
 </resources>

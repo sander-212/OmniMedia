@@ -3,6 +3,7 @@ package dev.sander212.omnimedia.features.media.domain.repository
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.media.domain.model.SearchFilters
 
 interface MediaRepository {
     suspend fun getTrendingMovies(): Result<List<MediaPreview>>
@@ -12,5 +13,5 @@ interface MediaRepository {
     suspend fun getMediaList(type: MediaType, page: Int): Result<List<MediaPreview>>
     suspend fun getTrendingAll(): Result<List<MediaPreview>>
     suspend fun getMediaByGenre(genreId: Int, page: Int): Result<List<MediaPreview>>
-    suspend fun searchMedia(query: String, categoryIndex: Int, page: Int = 1): Result<List<MediaPreview>>
+    suspend fun searchMedia(query: String, categoryIndex: Int, page: Int = 1, filters: SearchFilters? = null): Result<List<MediaPreview>>
 }

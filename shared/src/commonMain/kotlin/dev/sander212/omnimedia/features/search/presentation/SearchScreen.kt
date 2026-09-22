@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package dev.sander212.omnimedia.features.search.presentation
 
 import androidx.compose.foundation.background
@@ -7,13 +9,16 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -32,7 +37,13 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -58,6 +69,20 @@ class SearchScreen : Screen {
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         val onBgColor = MaterialTheme.colorScheme.onBackground
 
+        if (state.isFilterSheetVisible) {
+            ModalBottomSheet(
+                onDismissRequest = { screenModel.onEvent(SearchEvent.SetFilterSheetVisibility(false)) },
+                containerColor = bgColor,
+                dragHandle = { BottomSheetDefaults.DragHandle() }
+            ) {
+                FilterBottomSheetContent(
+                    filters = state.filters,
+                    allGenres = state.allGenres,
+                    onEvent = screenModel::onEvent
+                )
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -66,7 +91,8 @@ class SearchScreen : Screen {
         ) {
             SearchBarUI(
                 query = state.query,
-                onQueryChange = { screenModel.onEvent(SearchEvent.OnQueryChanged(it)) }
+                onQueryChange = { screenModel.onEvent(SearchEvent.OnQueryChanged(it)) },
+                onFilterClick = { screenModel.onEvent(SearchEvent.SetFilterSheetVisibility(true)) }
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -78,7 +104,12 @@ class SearchScreen : Screen {
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            if (state.query.isNotBlank()) {
+            val hasActiveFilters = state.filters.selectedGenres.isNotEmpty() ||
+                    state.filters.selectedDecade != null ||
+                    state.filters.exactYear.isNotEmpty() ||
+                    state.filters.selectedCertification != null
+
+            if (state.query.isNotBlank() || hasActiveFilters) {
                 if (state.isSearching) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
@@ -95,8 +126,30 @@ class SearchScreen : Screen {
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(state.searchResults) { item ->
+                       itemsIndexed(state.searchResults) { index, item ->
                             TrendingItemUI(item) { navigator.push(MediaDetailScreen(item)) }
+
+                            if (index == state.searchResults.lastIndex && !state.isPaginating && state.canLoadMore) {
+                               LaunchedEffect(key1 = index) {
+                                    screenModel.onEvent(SearchEvent.LoadNextPage)
+                                }
+                            }
+                        }
+
+                        if (state.isPaginating) {
+                            item(span = {GridItemSpan(maxLineSpan) }) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -108,53 +161,54 @@ class SearchScreen : Screen {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 24.dp)
                 )
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-            if (state.isLoading && state.trendingItems.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().height(165.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            } else if (state.error != null && state.trendingItems.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().height(165.dp), contentAlignment = Alignment.Center) {
-                    Text(text = "Error loading trends", color = Color.Red)
-                }
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    items(state.trendingItems) { item ->
-                        TrendingItemUI(item) { navigator.push(MediaDetailScreen(item)) }
+                if (state.isLoading && state.trendingItems.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxWidth().height(165.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    }
+                } else if (state.error != null && state.trendingItems.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxWidth().height(165.dp), contentAlignment = Alignment.Center) {
+                        Text(text = "Error loading trends", color = Color.Red)
+                    }
+                } else {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(state.trendingItems) { item ->
+                            TrendingItemUI(item) { navigator.push(MediaDetailScreen(item)) }
+                        }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-            Text(
-                text = stringResource(Res.string.explore_genres),
-                color = onBgColor,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 24.dp)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(state.randomGenres) { genre ->
-                    GenreCard(genre = genre, onClick = {
-                        navigator.push(
-                            MediaListScreen(
-                                genreId = genre.id,
-                                genreNameRes = genre.nameRes
+                Text(
+                    text = stringResource(Res.string.explore_genres),
+                    color = onBgColor,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(state.randomGenres) { genre ->
+                        GenreCard(genre = genre, onClick = {
+                            navigator.push(
+                                MediaListScreen(
+                                    genreId = genre.id,
+                                    genreNameRes = genre.nameRes
+                                )
                             )
-                        )
-                    })
+                        })
+                    }
                 }
             }
         }
@@ -162,7 +216,7 @@ class SearchScreen : Screen {
 }
 
 @Composable
-fun SearchBarUI(query: String, onQueryChange: (String) -> Unit) {
+fun SearchBarUI(query: String, onQueryChange: (String) -> Unit, onFilterClick: () -> Unit) {
     val barBg = if (isSystemInDarkTheme()) Color(0xFF232323) else Color(0xFFEEEEEE)
     val textColor = MaterialTheme.colorScheme.onBackground
     val hintColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
@@ -204,7 +258,14 @@ fun SearchBarUI(query: String, onQueryChange: (String) -> Unit) {
                 )
             )
         }
-        Icon(Icons.Default.Tune, contentDescription = "Filter", tint = hintColor, modifier = Modifier.size(22.dp))
+        Icon(
+            imageVector = Icons.Default.Tune,
+            contentDescription = "Filter",
+            tint = hintColor,
+            modifier = Modifier
+                .size(24.dp)
+                .clickable { onFilterClick() }
+        )
     }
 }
 
@@ -292,27 +353,68 @@ fun TrendingItemUI(item: MediaPreview, onClick: () -> Unit) {
 
 @Composable
 fun GenreCard(genre: GenreUiModel, onClick: () -> Unit) {
+    val isDark = isSystemInDarkTheme()
+
+    val darkGradient = Brush.linearGradient(
+        colors = listOf(
+            genre.color.copy(alpha = 0.5f),
+            genre.color.copy(alpha = 0.1f)
+        )
+    )
+    val darkBorder = genre.color.copy(alpha = 0.4f)
+
+    val lightColorStart = genre.color
+    val lightColorEnd = genre.color.copy(alpha = 0.65f)
+
+    val lightGradient = Brush.linearGradient(
+        colors = listOf(lightColorStart, lightColorEnd),
+        start = Offset(0f, 0f),
+        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+    )
+    val lightBorder = genre.color.copy(alpha = 0.2f)
+
+    val backgroundBrush = if (isDark) darkGradient else lightGradient
+    val borderColor = if (isDark) darkBorder else lightBorder
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(80.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    colors = listOf(
-                        genre.color.copy(alpha = 0.5f),
-                        genre.color.copy(alpha = 0.1f)
+            .run {
+                if (!isDark) {
+                    shadow(
+                        elevation = 6.dp,
+                        shape = RoundedCornerShape(16.dp),
+                        spotColor = genre.color.copy(alpha = 0.4f),
+                        ambientColor = genre.color.copy(alpha = 0.2f)
                     )
-                )
-            )
+                } else this
+            }
+            .clip(RoundedCornerShape(16.dp))
+            .background(backgroundBrush)
             .border(
                 width = 1.dp,
-                color = genre.color.copy(alpha = 0.4f),
+                color = borderColor,
                 shape = RoundedCornerShape(16.dp)
             )
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
+        if (!isDark) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.15f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.05f)
+                            )
+                        )
+                    )
+            )
+        }
         Text(
             text = stringResource(genre.nameRes),
             color = Color.White,
@@ -321,4 +423,138 @@ fun GenreCard(genre: GenreUiModel, onClick: () -> Unit) {
             letterSpacing = 1.sp
         )
     }
-}}
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FilterBottomSheetContent(
+    filters: SearchFilterState,
+    allGenres: List<GenreUiModel>,
+    onEvent: (SearchEvent) -> Unit
+) {
+    val onSurface = MaterialTheme.colorScheme.onBackground
+    val primary = MaterialTheme.colorScheme.primary
+
+    val chipBg = if (isSystemInDarkTheme()) Color(0xFF2A2A2A) else Color(0xFFE0E0E0)
+    val chipTextUnselected = if (isSystemInDarkTheme()) Color.White else Color.Black
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .verticalScroll(rememberScrollState())
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(Res.string.filter_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = onSurface)
+            TextButton(onClick = { onEvent(SearchEvent.ResetFilters) }) {
+                Text(stringResource(Res.string.filter_reset), color = primary)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(stringResource(Res.string.filter_genre), fontSize = 12.sp, color = onSurface.copy(alpha = 0.5f), fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(12.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            allGenres.forEach { genre ->
+                val isSelected = filters.selectedGenres.contains(genre.id)
+                FilterChipUI(
+                    text = stringResource(genre.nameRes),
+                    isSelected = isSelected,
+                    onClick = { onEvent(SearchEvent.ToggleGenreFilter(genre.id)) },
+                    selectedBgColor = primary,
+                    unselectedBgColor = chipBg,
+                    unselectedTextColor = chipTextUnselected
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(stringResource(Res.string.filter_release_period), fontSize = 12.sp, color = onSurface.copy(alpha = 0.5f), fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(12.dp))
+        val decades = listOf(1950 to "50s", 1960 to "60s", 1970 to "70s", 1980 to "80s", 1990 to "90s", 2000 to "2000s", 2010 to "2010s", 2020 to "2020s")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            decades.forEach { (year, label) ->
+                FilterChipUI(
+                    text = label,
+                    isSelected = filters.selectedDecade == year,
+                    onClick = { onEvent(SearchEvent.SetDecadeFilter(if (filters.selectedDecade == year) null else year)) },
+                    selectedBgColor = primary,
+                    unselectedBgColor = chipBg,
+                    unselectedTextColor = chipTextUnselected
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .background(chipBg, RoundedCornerShape(12.dp))
+                .border(1.dp, onSurface.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (filters.exactYear.isEmpty()) {
+                Text(stringResource(Res.string.filter_exact_year_hint), color = onSurface.copy(alpha = 0.5f), fontSize = 14.sp)
+            }
+            BasicTextField(
+                value = filters.exactYear,
+                onValueChange = { if (it.length <= 4 && it.all { char -> char.isDigit() }) onEvent(SearchEvent.SetExactYearFilter(it)) },
+                textStyle = TextStyle(color = onSurface, fontSize = 14.sp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(stringResource(Res.string.filter_age_rating), fontSize = 12.sp, color = onSurface.copy(alpha = 0.5f), fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(12.dp))
+        val certs = listOf("G", "PG", "PG-13", "R", "NC-17", "TV-14", "TV-MA")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            certs.forEach { cert ->
+                FilterChipUI(
+                    text = cert,
+                    isSelected = filters.selectedCertification == cert,
+                    onClick = { onEvent(SearchEvent.SetCertificationFilter(if (filters.selectedCertification == cert) null else cert)) },
+                    selectedBgColor = primary,
+                    unselectedBgColor = chipBg,
+                    unselectedTextColor = chipTextUnselected
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(42.dp))
+    }
+}
+
+@Composable
+fun FilterChipUI(text: String, isSelected: Boolean, onClick: () -> Unit, selectedBgColor: Color, unselectedBgColor: Color, unselectedTextColor: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (isSelected) selectedBgColor else unselectedBgColor)
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = text,
+            color = if (isSelected) Color.White else unselectedTextColor,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+

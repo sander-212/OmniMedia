@@ -78,7 +78,7 @@
     <string name="all_serials">All Serials</string>
     <string name="all_anime">All Anime</string>
     <!-- MEDIA DETAIL SCREEN -->
-    <string name="add_to_list">+ Add to List</string>
+    <string name="add_to_list">Add to List</string>
     <string name="trailer">Trailer</string>
     <string name="write_review">Write Review</string>
     <string name="synopsis">Synopsis</string>
@@ -106,4 +106,15 @@
     <string name="genre_thriller">Thriller</string>
     <string name="genre_war">War</string>
     <string name="genre_western">Western</string>
+    <string name="genre_kids">Kids</string>
+    <string name="genre_reality">Reality</string>
+    <string name="genre_talk">Talk Show</string>
+    <!-- Filtres -->
+    <string name="filter_title">Filters</string>
+    <string name="filter_reset">Reset</string>
+    <string name="filter_genre">GENRE</string>
+    <string name="filter_release_period">RELEASE PERIOD</string>
+    <string name="filter_exact_year_hint">Or exact year (e.g. 2024)</string>
+    <string name="filter_age_rating">AGE RATING</string>
+    <string name="filter_apply">Apply Filters</string>
 </resources>
