@@ -8,15 +8,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 @Immutable
 data class LibraryState(
     val selectedCategoryIndex: Int = 0,
-    val favoritesCount: Int = 12,
-    val planToWatchCount: Int = 48,
-    val watchedCount: Int = 156,
-    val droppedCount: Int = 7
+    val favoritesCount: Int = 0,
+    val planToWatchCount: Int = 0,
+    val watchedCount: Int = 0,
+    val droppedCount: Int = 0
 )
 
 sealed interface LibraryEvent {
     data class OnCategorySelected(val index: Int) : LibraryEvent
-    data class OnListClicked(val listType: LibraryListType) : LibraryEvent
 }
 
 enum class LibraryListType {

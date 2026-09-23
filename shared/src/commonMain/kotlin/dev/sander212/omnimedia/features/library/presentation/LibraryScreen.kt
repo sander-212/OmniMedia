@@ -28,6 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.koinScreenModel
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.sander212.omnimedia.features.library.presentation.list.LibraryListDetailsScreen
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import org.jetbrains.compose.resources.stringResource
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
@@ -36,12 +40,21 @@ class LibraryScreen : Screen {
 
     @Composable
     override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
         val screenModel = koinScreenModel<LibraryScreenModel>()
         val state by screenModel.state.collectAsState()
 
         val isDark = isSystemInDarkTheme()
         val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
         val onBgColor = MaterialTheme.colorScheme.onBackground
+
+        // Визначаємо поточний тип медіа на основі вибраної вкладки
+        val currentMediaType = when (state.selectedCategoryIndex) {
+            0 -> MediaType.MOVIE
+            1 -> MediaType.SERIAL
+            2 -> MediaType.ANIME
+            else -> MediaType.MOVIE
+        }
 
         val libraryLists = listOf(
             LibraryListUiModel(LibraryListType.FAVORITES, Res.string.library_list_favorites, state.favoritesCount, Icons.Default.Favorite, Color(0xFF5C6BC0)), // Синій
@@ -83,7 +96,10 @@ class LibraryScreen : Screen {
                     LibraryListCard(
                         model = listModel,
                         isDark = isDark,
-                        onClick = { screenModel.onEvent(LibraryEvent.OnListClicked(listModel.type)) }
+                        onClick = {
+                            // Переходимо на екран деталей списку
+                            navigator.push(LibraryListDetailsScreen(listModel.type, currentMediaType))
+                        }
                     )
                 }
             }

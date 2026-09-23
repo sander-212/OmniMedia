@@ -128,4 +128,5 @@
     <string name="library_list_watched">Watched</string>
     <string name="library_list_dropped">Dropped</string>
     <string name="library_items_count">1$d items</string>
+    <string name="library_list_empty">The list is empty</string>
 </resources>

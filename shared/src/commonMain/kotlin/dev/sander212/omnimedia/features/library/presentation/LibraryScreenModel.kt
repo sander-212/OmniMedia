@@ -30,9 +30,6 @@ class LibraryScreenModel(
                 mutableState.update { it.copy(selectedCategoryIndex = event.index) }
                 updateCountsForCurrentTab()
             }
-            is LibraryEvent.OnListClicked -> {
-                // TODO: Навігація на екран конкретного списку
-            }
         }
     }
 

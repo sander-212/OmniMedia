@@ -6,6 +6,7 @@ import dev.sander212.omnimedia.features.library.domain.usecase.AddMediaToListUse
 import dev.sander212.omnimedia.features.library.domain.usecase.CheckMediaListStatusUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
 import dev.sander212.omnimedia.features.library.presentation.LibraryScreenModel
+import dev.sander212.omnimedia.features.library.presentation.list.LibraryListDetailsScreenModel
 import org.koin.dsl.module
 
 val LibraryModule = module {
@@ -15,4 +16,5 @@ val LibraryModule = module {
     factory { LibraryScreenModel(get()) }
     factory { CheckMediaListStatusUseCase(get()) }
     factory { GetLibraryItemsUseCase(get()) }
+    factory { LibraryListDetailsScreenModel(get()) }
 }

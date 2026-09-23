@@ -128,4 +128,5 @@
     <string name="library_list_watched">Переглянуто</string>
     <string name="library_list_dropped">Покинуто</string>
     <string name="library_items_count">%1$d шт.</string>
+    <string name="library_list_empty">Список порожній</string>
 </resources>
