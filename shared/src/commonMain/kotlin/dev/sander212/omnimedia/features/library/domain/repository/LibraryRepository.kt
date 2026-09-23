@@ -1,0 +1,13 @@
+package dev.sander212.omnimedia.features.library.domain.repository
+
+import dev.sander212.omnimedia.features.library.domain.model.LibraryItem
+import dev.sander212.omnimedia.features.library.presentation.LibraryListType
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import kotlinx.coroutines.flow.Flow
+
+interface LibraryRepository {
+    suspend fun addMediaToList(item: MediaPreview, listType: LibraryListType): Result<Unit>
+    suspend fun getMediaListType(mediaId: Int): Result<LibraryListType?>
+
+    fun getLibraryItemsFlow(): Flow<List<LibraryItem>>
+}

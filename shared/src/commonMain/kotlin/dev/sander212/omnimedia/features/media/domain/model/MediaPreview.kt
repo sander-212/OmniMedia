@@ -5,5 +5,6 @@ data class MediaPreview(
     val title: String,
     val posterUrl: String,
     val rating: String,
-    val isMovie: Boolean
+    val isMovie: Boolean,
+    val mediaType: MediaType
 )

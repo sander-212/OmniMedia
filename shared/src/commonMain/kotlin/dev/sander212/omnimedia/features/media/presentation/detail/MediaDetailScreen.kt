@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.features.media.presentation.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -11,9 +12,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TurnedInNot
+import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
@@ -21,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,13 +39,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.koin.getScreenModel
+import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
+import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import org.jetbrains.compose.resources.stringResource
@@ -47,20 +54,51 @@ import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 
 data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val screenModel = getScreenModel<MediaDetailScreenModel>()
+        val screenModel = koinScreenModel<MediaDetailScreenModel>()
         val state by screenModel.state.collectAsState()
+
+        val snackbarHostState = remember { SnackbarHostState() }
 
         LaunchedEffect(Unit) {
             screenModel.onEvent(MediaDetailEvent.OnInit(initialItem))
         }
 
+        LaunchedEffect(state.addSuccessMessage, state.error) {
+            state.addSuccessMessage?.let {
+                snackbarHostState.showSnackbar(it)
+                screenModel.onEvent(MediaDetailEvent.ClearMessages)
+            }
+            state.error?.let {
+                snackbarHostState.showSnackbar(it)
+                screenModel.onEvent(MediaDetailEvent.ClearMessages)
+            }
+        }
+
         val item = state.mediaPreview ?: initialItem
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
 
-        Scaffold(containerColor = bgColor) { paddingValues ->
+        if (state.isAddSheetVisible) {
+            ModalBottomSheet(
+                onDismissRequest = { screenModel.onEvent(MediaDetailEvent.SetAddSheetVisibility(false)) },
+                containerColor = bgColor
+            ) {
+                LibraryListSelectionSheet(
+                    isAdding = state.isAddingToList,
+                    onListSelected = { listType ->
+                        screenModel.onEvent(MediaDetailEvent.OnConfirmAddToList(listType))
+                    }
+                )
+            }
+        }
+
+        Scaffold(
+            containerColor = bgColor,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { paddingValues ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -78,7 +116,8 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
                 ActionButtonsSection(
                     screenModel = screenModel,
-                    trailerKey = state.detail?.trailerKey
+                    trailerKey = state.detail?.trailerKey,
+                    addedToListType = state.addedToListType
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -96,6 +135,74 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
                 Spacer(modifier = Modifier.height(40.dp))
             }
         }
+    }
+}
+
+@Composable
+fun LibraryListSelectionSheet(isAdding: Boolean, onListSelected: (LibraryListType) -> Unit) {
+    val isDark = isSystemInDarkTheme()
+    val itemBgColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
+    val onSurface = MaterialTheme.colorScheme.onBackground
+
+    data class SheetOption(val type: LibraryListType, val titleRes: org.jetbrains.compose.resources.StringResource, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Color)
+
+    val options = listOf(
+        SheetOption(LibraryListType.FAVORITES, Res.string.library_list_favorites, Icons.Default.Favorite, Color(0xFF5C6BC0)),
+        SheetOption(LibraryListType.PLAN_TO_WATCH, Res.string.library_list_plan_to_watch, Icons.Default.TurnedInNot, if (isDark) Color.White else Color.Black),
+        SheetOption(LibraryListType.WATCHED, Res.string.library_list_watched, Icons.Default.CheckCircle, Color(0xFF43A047)),
+        SheetOption(LibraryListType.DROPPED, Res.string.library_list_dropped, Icons.Outlined.Cancel, Color(0xFFE53935))
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+    ) {
+        Text(
+            text = "Оберіть список:",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = onSurface
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+
+        if (isAdding) {
+            Box(modifier = Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            }
+        } else {
+            options.forEach { option ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(itemBgColor)
+                        .clickable { onListSelected(option.type) }
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(option.color.copy(alpha = 0.15f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(imageVector = option.icon, contentDescription = null, tint = option.color, modifier = Modifier.size(20.dp))
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Text(
+                        text = stringResource(option.titleRes),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = onSurface
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -202,11 +309,34 @@ fun HeaderSection(item: MediaPreview, detail: MediaDetail?, bgColor: Color, onBa
 }
 
 @Composable
-fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String?) {
-    val surfaceColor = if (isSystemInDarkTheme()) Color(0xFF2A2A35) else Color(0xFFE5E5EA)
-    val onSurfaceColor = if (isSystemInDarkTheme()) Color.White else Color.Black
+fun ActionButtonsSection(
+    screenModel: MediaDetailScreenModel,
+    trailerKey: String?,
+    addedToListType: LibraryListType?
+) {
+    val isDark = isSystemInDarkTheme()
+    val surfaceColor = if (isDark) Color(0xFF2A2A35) else Color(0xFFE5E5EA)
+    val onSurfaceColor = if (isDark) Color.White else Color.Black
 
     val uriHandler = LocalUriHandler.current
+
+    // ДИНАМІЧНИЙ ДИЗАЙН КНОПКИ
+    val isAdded = addedToListType != null
+
+    val buttonText = if (isAdded) {
+        val res = when(addedToListType!!) {
+            LibraryListType.FAVORITES -> Res.string.library_list_favorites
+            LibraryListType.PLAN_TO_WATCH -> Res.string.library_list_plan_to_watch
+            LibraryListType.WATCHED -> Res.string.library_list_watched
+            LibraryListType.DROPPED -> Res.string.library_list_dropped
+        }
+        stringResource(res)
+    } else {
+        stringResource(Res.string.add_to_list)
+    }
+
+    val buttonBgColor = if (isAdded) surfaceColor else MaterialTheme.colorScheme.primary
+    val buttonTextColor = if (isAdded) onSurfaceColor else MaterialTheme.colorScheme.onPrimary
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Row(
@@ -214,12 +344,18 @@ fun ActionButtonsSection(screenModel: MediaDetailScreenModel, trailerKey: String
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Button(
-                onClick = { screenModel.onEvent(MediaDetailEvent.OnAddToListClicked) },
+                onClick = { screenModel.onEvent(MediaDetailEvent.SetAddSheetVisibility(true)) },
                 modifier = Modifier.weight(1f).height(60.dp),
                 shape = RoundedCornerShape(25.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                colors = ButtonDefaults.buttonColors(containerColor = buttonBgColor)
             ) {
-                Text(stringResource(Res.string.add_to_list), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onPrimary, textAlign = TextAlign.Center)
+                Text(
+                    text = buttonText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = buttonTextColor,
+                    textAlign = TextAlign.Center
+                )
             }
 
             Button(
