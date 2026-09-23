@@ -5,6 +5,7 @@ import dev.sander212.omnimedia.features.library.domain.repository.LibraryReposit
 import dev.sander212.omnimedia.features.library.domain.usecase.AddMediaToListUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.CheckMediaListStatusUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
+import dev.sander212.omnimedia.features.library.domain.usecase.RemoveMediaFromListUseCase
 import dev.sander212.omnimedia.features.library.presentation.LibraryScreenModel
 import dev.sander212.omnimedia.features.library.presentation.list.LibraryListDetailsScreenModel
 import org.koin.dsl.module
@@ -17,4 +18,5 @@ val LibraryModule = module {
     factory { CheckMediaListStatusUseCase(get()) }
     factory { GetLibraryItemsUseCase(get()) }
     factory { LibraryListDetailsScreenModel(get()) }
+    factory { RemoveMediaFromListUseCase(get()) }
 }

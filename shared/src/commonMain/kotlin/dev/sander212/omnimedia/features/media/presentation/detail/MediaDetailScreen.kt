@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -88,8 +89,12 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
             ) {
                 LibraryListSelectionSheet(
                     isAdding = state.isAddingToList,
+                    currentListType = state.addedToListType,
                     onListSelected = { listType ->
                         screenModel.onEvent(MediaDetailEvent.OnConfirmAddToList(listType))
+                    },
+                    onRemoveClicked = {
+                        screenModel.onEvent(MediaDetailEvent.OnRemoveFromList)
                     }
                 )
             }
@@ -139,7 +144,12 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 }
 
 @Composable
-fun LibraryListSelectionSheet(isAdding: Boolean, onListSelected: (LibraryListType) -> Unit) {
+fun LibraryListSelectionSheet(
+    isAdding: Boolean,
+    currentListType: LibraryListType?,
+    onListSelected: (LibraryListType) -> Unit,
+    onRemoveClicked: () -> Unit
+) {
     val isDark = isSystemInDarkTheme()
     val itemBgColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
     val onSurface = MaterialTheme.colorScheme.onBackground
@@ -159,7 +169,7 @@ fun LibraryListSelectionSheet(isAdding: Boolean, onListSelected: (LibraryListTyp
             .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         Text(
-            text = "Оберіть список:",
+            text = stringResource(Res.string.library_choose_list),
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = onSurface
@@ -172,12 +182,16 @@ fun LibraryListSelectionSheet(isAdding: Boolean, onListSelected: (LibraryListTyp
             }
         } else {
             options.forEach { option ->
+                val isSelected = option.type == currentListType
+                val currentBgColor = if (isSelected) option.color.copy(alpha = 0.1f) else itemBgColor
+                val borderColor = if (isSelected) option.color else Color.Transparent
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(itemBgColor)
+                        .background(currentBgColor)
                         .clickable { onListSelected(option.type) }
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -198,6 +212,39 @@ fun LibraryListSelectionSheet(isAdding: Boolean, onListSelected: (LibraryListTyp
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = onSurface
+                    )
+                }
+            }
+
+            if (currentListType != null) {
+                HorizontalDivider(color = onSurface.copy(alpha = 0.1f), modifier = Modifier.padding(vertical = 8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFFE53935).copy(alpha = 0.1f))
+                        .clickable { onRemoveClicked() }
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(Color(0xFFE53935).copy(alpha = 0.2f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = Color(0xFFE53935), modifier = Modifier.size(20.dp))
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Text(
+                        text = stringResource(Res.string.remove_from_list),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFE53935)
                     )
                 }
             }

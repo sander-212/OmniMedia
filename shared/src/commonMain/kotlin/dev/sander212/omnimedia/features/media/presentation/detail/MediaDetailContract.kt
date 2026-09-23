@@ -26,4 +26,6 @@ sealed interface MediaDetailEvent {
 
     data object OnTrailerClicked : MediaDetailEvent
     data object OnWriteReviewClicked : MediaDetailEvent
+
+    data object OnRemoveFromList : MediaDetailEvent
 }

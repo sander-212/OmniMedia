@@ -91,4 +91,18 @@ class LibraryRepositoryImpl : LibraryRepository {
             Result.success(null)
         }
     }
+
+    override suspend fun removeMediaFromList(mediaId: Int): Result<Unit> {
+        return try {
+            val userId = auth.currentUser?.uid ?: throw Exception("User is not authenticated")
+
+            firestore.collection("users").document(userId)
+                .collection("library").document(mediaId.toString())
+                .delete()
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
