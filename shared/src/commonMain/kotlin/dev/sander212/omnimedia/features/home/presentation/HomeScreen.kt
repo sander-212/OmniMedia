@@ -39,6 +39,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
+import dev.sander212.omnimedia.features.library.presentation.LibraryScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
@@ -140,7 +141,7 @@ class HomeScreen : Screen {
                         // Text("Discover Screen")
                     }
                     3 -> {
-                        // Text("Library Screen")
+                        LibraryScreen().Content()
                     }
                     4 -> {
                         // Text("Profile Screen")

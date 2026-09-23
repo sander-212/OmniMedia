@@ -117,4 +117,15 @@
     <string name="filter_exact_year_hint">Or exact year (e.g. 2024)</string>
     <string name="filter_age_rating">AGE RATING</string>
     <string name="filter_apply">Apply Filters</string>
+    <!-- Library -->
+    <string name="library_title">My с</string>
+    <string name="library_tab_movies">Movies</string>
+    <string name="library_tab_series">Series</string>
+    <string name="library_tab_anime">Anime</string>
+
+    <string name="library_list_favorites">Favorites</string>
+    <string name="library_list_plan_to_watch">Plan to Watch</string>
+    <string name="library_list_watched">Watched</string>
+    <string name="library_list_dropped">Dropped</string>
+    <string name="library_items_count">1$d items</string>
 </resources>

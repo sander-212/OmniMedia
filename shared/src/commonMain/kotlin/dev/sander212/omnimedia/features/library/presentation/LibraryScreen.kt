@@ -1,0 +1,221 @@
+package dev.sander212.omnimedia.features.library.presentation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.TurnedInNot
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.koin.koinScreenModel
+import org.jetbrains.compose.resources.stringResource
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.*
+
+class LibraryScreen : Screen {
+
+    @Composable
+    override fun Content() {
+        val screenModel = koinScreenModel<LibraryScreenModel>()
+        val state by screenModel.state.collectAsState()
+
+        val isDark = isSystemInDarkTheme()
+        val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
+        val onBgColor = MaterialTheme.colorScheme.onBackground
+
+        val libraryLists = listOf(
+            LibraryListUiModel(LibraryListType.FAVORITES, Res.string.library_list_favorites, state.favoritesCount, Icons.Default.Favorite, Color(0xFF5C6BC0)), // Синій
+            LibraryListUiModel(LibraryListType.PLAN_TO_WATCH, Res.string.library_list_plan_to_watch, state.planToWatchCount, Icons.Default.TurnedInNot, if (isDark) Color.White else Color.Black),
+            LibraryListUiModel(LibraryListType.WATCHED, Res.string.library_list_watched, state.watchedCount, Icons.Default.CheckCircle, Color(0xFF43A047)), // Зелений
+            LibraryListUiModel(LibraryListType.DROPPED, Res.string.library_list_dropped, state.droppedCount, Icons.Outlined.Cancel, Color(0xFFE53935)) // Червоний
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(bgColor)
+                .padding(horizontal = 24.dp)
+        ) {
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = stringResource(Res.string.library_title),
+                color = onBgColor,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            LibraryCategoryTabs(
+                selectedIndex = state.selectedCategoryIndex,
+                onSelect = { screenModel.onEvent(LibraryEvent.OnCategorySelected(it)) },
+                isDark = isDark
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                contentPadding = PaddingValues(bottom = 32.dp)
+            ) {
+                items(libraryLists) { listModel ->
+                    LibraryListCard(
+                        model = listModel,
+                        isDark = isDark,
+                        onClick = { screenModel.onEvent(LibraryEvent.OnListClicked(listModel.type)) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryCategoryTabs(selectedIndex: Int, onSelect: (Int) -> Unit, isDark: Boolean) {
+    val categories = listOf(Res.string.library_tab_movies, Res.string.library_tab_series, Res.string.library_tab_anime)
+
+    val containerBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFEEEEEE)
+    val selectedBg = MaterialTheme.colorScheme.primary
+    val unselectedText = if (isDark) Color.Gray else Color.DarkGray
+    val selectedText = MaterialTheme.colorScheme.onPrimary
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(containerBg, RoundedCornerShape(24.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        categories.forEachIndexed { index, titleRes ->
+            val isSelected = selectedIndex == index
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (isSelected) selectedBg else Color.Transparent)
+                    .clickable { onSelect(index) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(titleRes),
+                    color = if (isSelected) selectedText else unselectedText,
+                    fontSize = 14.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryListCard(model: LibraryListUiModel, isDark: Boolean, onClick: () -> Unit) {
+    val cardBg = if (isDark) Color(0xFF1E1E1E) else Color.White
+    val textColor = if (isDark) Color.White else Color.Black
+    val subtitleColor = if (isDark) Color.Gray else Color.DarkGray
+    val iconContainerBg = if (isDark) Color(0xFF2C2C2C) else Color(0xFFF5F5F5)
+
+    val modifier = if (!isDark) {
+        Modifier.shadow(elevation = 2.dp, shape = RoundedCornerShape(24.dp), spotColor = Color.LightGray)
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(116.dp)
+            .background(cardBg, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .background(iconContainerBg, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = model.icon,
+                contentDescription = null,
+                tint = model.iconTint,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(20.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(model.titleRes),
+                color = textColor,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(Res.string.library_items_count, model.count),
+                color = subtitleColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        StackIconDummy(isDark = isDark)
+    }
+}
+
+@Composable
+fun StackIconDummy(isDark: Boolean) {
+    val baseColor = if (isDark) Color.Gray.copy(alpha = 0.3f) else Color.LightGray.copy(alpha = 0.5f)
+
+    Box(
+        modifier = Modifier.width(48.dp).height(38.dp),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(end = 18.dp)
+                .width(24.dp)
+                .height(28.dp)
+                .background(baseColor.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+        )
+        Box(
+            modifier = Modifier
+                .padding(end = 9.dp)
+                .width(26.dp)
+                .height(33.dp)
+                .background(baseColor.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+        )
+        Box(
+            modifier = Modifier
+                .width(28.dp)
+                .height(38.dp)
+                .background(baseColor, RoundedCornerShape(6.dp))
+        )
+    }
+}
