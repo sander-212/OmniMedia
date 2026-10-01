@@ -10,7 +10,7 @@ import dev.sander212.omnimedia.features.library.presentation.LibraryScreenModel
 import dev.sander212.omnimedia.features.library.presentation.list.LibraryListDetailsScreenModel
 import org.koin.dsl.module
 
-val LibraryModule = module {
+val libraryModule = module {
     single<LibraryRepository> { LibraryRepositoryImpl() }
 
     factory { AddMediaToListUseCase(get()) }

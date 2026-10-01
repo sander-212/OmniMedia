@@ -1,0 +1,608 @@
+package dev.sander212.omnimedia.features.profile.presentation
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.koin.getScreenModel
+import coil3.compose.AsyncImage
+import io.github.vinceglb.filekit.compose.rememberFilePickerLauncher
+import io.github.vinceglb.filekit.core.PickerMode
+import io.github.vinceglb.filekit.core.PickerType
+import kotlinx.coroutines.launch
+import omnimedia.shared.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+class ProfileScreen : Screen {
+    @Composable
+    override fun Content() {
+        val screenModel = getScreenModel<ProfileScreenModel>()
+        val state by screenModel.state.collectAsState()
+
+        val isDark = isSystemInDarkTheme()
+        val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
+        val cardColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
+        val onBgColor = if (isDark) Color.White else Color.Black
+        val secondaryTextColor = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)
+        val primaryBlue = Color(0xFF5A75B3)
+
+        if (state.isEditingProfile) {
+            EditProfileDialog(state = state, onEvent = screenModel::onEvent)
+        }
+
+        if (state.isLoading) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(bgColor),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = primaryBlue)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(bgColor)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Top Bar
+                ProfileTopBar(
+                    username = state.username,
+                    onBgColor = onBgColor,
+                    primaryBlue = primaryBlue,
+                    onEvent = screenModel::onEvent
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Stats Card
+                ProfileStatsCard(
+                    state = state,
+                    cardColor = cardColor,
+                    onBgColor = onBgColor,
+                    secondaryTextColor = secondaryTextColor
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Bio
+                SectionTitle(stringResource(Res.string.profile_bio), onBgColor)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cardColor, RoundedCornerShape(12.dp))
+                        .padding(16.dp)
+                ) {
+                    Text(text = state.bio, color = secondaryTextColor, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Favorite Genres
+                SectionTitle(stringResource(Res.string.profile_favorite_genres), onBgColor)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.genres.forEach { genre ->
+                        Box(
+                            modifier = Modifier
+                                .background(cardColor, CircleShape)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(text = genre, color = onBgColor, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Friends
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionTitle(stringResource(Res.string.profile_friends), onBgColor)
+                    Text(
+                        text = stringResource(Res.string.profile_see_all),
+                        color = primaryBlue,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable { /* TODO */ }
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cardColor, RoundedCornerShape(12.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((-12).dp)
+                    ) {
+                        state.friendsAvatars.forEach { avatarUrl ->
+                            AsyncImage(
+                                model = avatarUrl,
+                                contentDescription = "Friend",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, cardColor, CircleShape)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(20.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(if (isDark) Color(0xFF2A2A2A) else Color(0xFFE0E0E0), CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.profile_more_friends),
+                                color = secondaryTextColor,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = { /* TODO */ },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Icon(imageVector = Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(Res.string.profile_find_friends), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // My Reviews
+                SectionTitle(stringResource(Res.string.profile_my_reviews), onBgColor)
+                Text(
+                    text = stringResource(Res.string.profile_recent_reviews),
+                    color = secondaryTextColor,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+
+                state.reviews.forEach { review ->
+                    ReviewCard(review, cardColor, onBgColor, secondaryTextColor, primaryBlue)
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                OutlinedButton(
+                    onClick = { /* TODO */ },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    border = BorderStroke(1.dp, primaryBlue),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryBlue),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Text(stringResource(Res.string.profile_view_all_reviews), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(32.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileTopBar(username: String, onBgColor: Color, primaryBlue: Color, onEvent: (ProfileEvent) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Settings,
+            contentDescription = "Settings",
+            tint = primaryBlue,
+            modifier = Modifier.clickable { onEvent(ProfileEvent.OnSettingsClicked) }
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = username, color = onBgColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = "Edit Profile",
+                tint = Color.Gray,
+                modifier = Modifier.size(18.dp).clickable { onEvent(ProfileEvent.OnEditProfileClicked) }
+            )
+        }
+        Icon(
+            imageVector = Icons.Outlined.Share,
+            contentDescription = "Share",
+            tint = primaryBlue,
+            modifier = Modifier.clickable { onEvent(ProfileEvent.OnShareClicked) }
+        )
+    }
+}
+
+@Composable
+private fun ProfileStatsCard(state: ProfileState, cardColor: Color, onBgColor: Color, secondaryTextColor: Color) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cardColor, RoundedCornerShape(24.dp))
+            .padding(20.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = state.avatarUrl,
+                contentDescription = "Avatar",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(90.dp)
+                    .clip(CircleShape)
+            )
+            Spacer(modifier = Modifier.width(24.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    StatItem(
+                        value = state.stats.movies.toString(),
+                        label = stringResource(Res.string.profile_movies),
+                        onBgColor = onBgColor,
+                        secondaryTextColor = secondaryTextColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatItem(
+                        value = state.stats.series.toString(),
+                        label = stringResource(Res.string.profile_series),
+                        onBgColor = onBgColor,
+                        secondaryTextColor = secondaryTextColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    StatItem(
+                        value = state.stats.anime.toString(),
+                        label = stringResource(Res.string.profile_anime),
+                        onBgColor = onBgColor,
+                        secondaryTextColor = secondaryTextColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatItem(
+                        value = state.stats.daysWatched.toString(),
+                        label = stringResource(Res.string.profile_days_watched),
+                        onBgColor = onBgColor,
+                        secondaryTextColor = secondaryTextColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatItem(
+    value: String,
+    label: String,
+    onBgColor: Color,
+    secondaryTextColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = value,
+            color = onBgColor,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = label,
+            color = secondaryTextColor,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, color: Color) {
+    Text(
+        text = title,
+        color = color,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(bottom = 12.dp)
+    )
+}
+
+@Composable
+private fun ReviewCard(review: ReviewPreview, cardColor: Color, onBgColor: Color, secondaryTextColor: Color, primaryBlue: Color) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cardColor, RoundedCornerShape(16.dp))
+            .padding(16.dp)
+    ) {
+        Column {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = review.title, color = onBgColor, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(text = review.yearType, color = secondaryTextColor, fontSize = 12.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .background(primaryBlue, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(imageVector = Icons.Default.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = review.rating.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(text = review.text, color = secondaryTextColor, fontSize = 14.sp, lineHeight = 20.sp)
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(text = review.timeAgo, color = secondaryTextColor, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(imageVector = Icons.Outlined.FavoriteBorder, contentDescription = "Likes", tint = secondaryTextColor, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = "${review.likes} ${stringResource(Res.string.profile_likes)}", color = secondaryTextColor, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EditProfileDialog(state: ProfileState, onEvent: (ProfileEvent) -> Unit) {
+    val coroutineScope = rememberCoroutineScope()
+    val isDark = isSystemInDarkTheme()
+    val primaryBlue = Color(0xFF5A75B3)
+    val dialogBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
+    val textColor = if (isDark) Color.White else Color.Black
+    val fieldBgColor = if (isDark) Color(0xFF2A2A2A) else Color(0xFFF5F5F5)
+    val secondaryText = if (isDark) Color(0xFFAAAAAA) else Color(0xFF888888)
+
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val imagePicker = rememberFilePickerLauncher(
+        type = PickerType.Image,
+        mode = PickerMode.Single,
+        title = stringResource(Res.string.profile_edit_avatar_title)
+    ) { file ->
+        file?.let {
+            coroutineScope.launch {
+                val bytes = it.readBytes()
+                onEvent(ProfileEvent.OnAvatarSelected(bytes))
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = { onEvent(ProfileEvent.OnDismissEditDialog) },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
+
+        val hideKeyboard: () -> Unit = {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null
+                ) {
+                    hideKeyboard()
+                },
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = dialogBg)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                Text(
+                    text = stringResource(Res.string.profile_edit_title),
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 24.sp,
+                    color = textColor,
+                    modifier = Modifier.padding(bottom = 24.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(140.dp)
+                        .clip(CircleShape)
+                        .clickable { imagePicker.launch() }
+                        .align(Alignment.CenterHorizontally),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AsyncImage(
+                        model = state.selectedAvatarBytes ?: state.avatarUrl,
+                        contentDescription = stringResource(Res.string.profile_avatar_preview_cd),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.5f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(Res.string.profile_change_photo_cd),
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(32.dp))
+                Text(
+                    text = stringResource(Res.string.profile_nickname_label),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = textColor,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+                OutlinedTextField(
+                    value = state.editUsername,
+                    onValueChange = { if (it.length <= 20) onEvent(ProfileEvent.OnUsernameChanged(it)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            hideKeyboard()
+                        }
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = fieldBgColor,
+                        unfocusedContainerColor = fieldBgColor,
+                        disabledContainerColor = fieldBgColor,
+                        focusedBorderColor = primaryBlue,
+                        unfocusedBorderColor = Color.Transparent,
+                        disabledBorderColor = Color.Transparent,
+                        focusedTextColor = textColor,
+                        unfocusedTextColor = textColor,
+                        cursorColor = primaryBlue
+                    )
+                )
+                Text(
+                    text = "${state.editUsername.length} / 20",
+                    color = secondaryText,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, end = 4.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(Res.string.profile_bio_label),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = textColor,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+                OutlinedTextField(
+                    value = state.editBio,
+                    onValueChange = { if (it.length <= 300) onEvent(ProfileEvent.OnBioChanged(it)) },
+                    singleLine = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = fieldBgColor,
+                        unfocusedContainerColor = fieldBgColor,
+                        disabledContainerColor = fieldBgColor,
+                        focusedBorderColor = primaryBlue,
+                        unfocusedBorderColor = Color.Transparent,
+                        disabledBorderColor = Color.Transparent,
+                        focusedTextColor = textColor,
+                        unfocusedTextColor = textColor,
+                        cursorColor = primaryBlue
+                    )
+                )
+                Text(
+                    text = "${state.editBio.length} / 300",
+                    color = secondaryText,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, end = 4.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = {
+                            hideKeyboard()
+                            onEvent(ProfileEvent.OnDismissEditDialog)
+                        },
+                        enabled = !state.isSavingChanges,
+                        colors = ButtonDefaults.textButtonColors(contentColor = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
+                    ) {
+                        Text(stringResource(Res.string.profile_cancel_button), fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Button(
+                        onClick = {
+                            hideKeyboard()
+                            onEvent(ProfileEvent.OnSaveChangesClicked)
+                        },
+                        enabled = !state.isSavingChanges && state.editUsername.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
+                    ) {
+                        if (state.isSavingChanges) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Text(stringResource(Res.string.profile_save_button), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

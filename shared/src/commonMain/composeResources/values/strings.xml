@@ -131,4 +131,27 @@
     <string name="library_list_empty">The list is empty</string>
     <string name="remove_from_list">Remove from list</string>
     <string name="library_choose_list">Choose list:</string>
+    <!-- Profile -->
+    <string name="profile_movies">Movies</string>
+    <string name="profile_series">Series</string>
+    <string name="profile_anime">Anime</string>
+    <string name="profile_days_watched">Days Watched</string>
+    <string name="profile_bio">Bio</string>
+    <string name="profile_favorite_genres">Favorite Genres</string>
+    <string name="profile_friends">Friends</string>
+    <string name="profile_see_all">See All</string>
+    <string name="profile_more_friends">+16 more</string>
+    <string name="profile_find_friends">Find Friends</string>
+    <string name="profile_my_reviews">My Reviews</string>
+    <string name="profile_recent_reviews">Recent Reviews</string>
+    <string name="profile_view_all_reviews">View All Reviews</string>
+    <string name="profile_likes">likes</string>
+    <string name="profile_edit_avatar_title">Choose Avatar</string>
+    <string name="profile_edit_title">Edit Profile</string>
+    <string name="profile_nickname_label">Nickname</string>
+    <string name="profile_bio_label">Bio</string>
+    <string name="profile_cancel_button">Cancel</string>
+    <string name="profile_save_button">Save</string>
+    <string name="profile_avatar_preview_cd">Avatar Preview</string>
+    <string name="profile_change_photo_cd">Change photo</string>
 </resources>

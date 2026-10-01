@@ -71,6 +71,8 @@ kotlin {
             implementation(libs.material.icons.extended)
             implementation(libs.firebase.auth)
             implementation(libs.firebase.firestore)
+            implementation(libs.firebase.storage)
+            implementation(libs.filekit.compose)
             implementation(libs.kmpauth.google)
             implementation(libs.kmpauth.uihelper)
             implementation(libs.ktor.client.core)

@@ -131,4 +131,27 @@
     <string name="library_list_empty">Список порожній</string>
     <string name="remove_from_list">Видалити зі списку</string>
     <string name="library_choose_list">Оберіть список:</string>
+    <!-- Profile -->
+    <string name="profile_movies">Фільми</string>
+    <string name="profile_series">Серіали</string>
+    <string name="profile_anime">Аніме</string>
+    <string name="profile_days_watched">Днів перегляду</string>
+    <string name="profile_bio">Біографія</string>
+    <string name="profile_favorite_genres">Улюблені жанри</string>
+    <string name="profile_friends">Друзі</string>
+    <string name="profile_see_all">Всі</string>
+    <string name="profile_more_friends">+16 ще</string>
+    <string name="profile_find_friends">Знайти друзів</string>
+    <string name="profile_my_reviews">Мої відгуки</string>
+    <string name="profile_recent_reviews">Останні відгуки</string>
+    <string name="profile_view_all_reviews">Дивитись всі відгуки</string>
+    <string name="profile_likes">вподобань</string>
+    <string name="profile_edit_avatar_title">Оберіть аватар</string>
+    <string name="profile_edit_title">Редагувати профіль</string>
+    <string name="profile_nickname_label">Нікнейм</string>
+    <string name="profile_bio_label">Біографія</string>
+    <string name="profile_cancel_button">Скасувати</string>
+    <string name="profile_save_button">Зберегти</string>
+    <string name="profile_avatar_preview_cd">Попередній перегляд аватара</string>
+    <string name="profile_change_photo_cd">Змінити фото</string>
 </resources>

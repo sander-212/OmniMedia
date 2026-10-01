@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.features.library.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -22,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +48,6 @@ class LibraryScreen : Screen {
         val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
         val onBgColor = MaterialTheme.colorScheme.onBackground
 
-        // Визначаємо поточний тип медіа на основі вибраної вкладки
         val currentMediaType = when (state.selectedCategoryIndex) {
             0 -> MediaType.MOVIE
             1 -> MediaType.SERIAL
@@ -97,7 +96,6 @@ class LibraryScreen : Screen {
                         model = listModel,
                         isDark = isDark,
                         onClick = {
-                            // Переходимо на екран деталей списку
                             navigator.push(LibraryListDetailsScreen(listModel.type, currentMediaType))
                         }
                     )
@@ -201,37 +199,45 @@ fun LibraryListCard(model: LibraryListUiModel, isDark: Boolean, onClick: () -> U
                 fontWeight = FontWeight.Medium
             )
         }
-        StackIconDummy(isDark = isDark)
+        StackIconDummy(isDark = isDark, baseColor = model.iconTint)
     }
 }
 
 @Composable
-fun StackIconDummy(isDark: Boolean) {
-    val baseColor = if (isDark) Color.Gray.copy(alpha = 0.3f) else Color.LightGray.copy(alpha = 0.5f)
+fun StackIconDummy(isDark: Boolean, baseColor: Color) {
+    val borderColor = if (isDark) Color(0xFF1E1E1E) else Color.White
 
     Box(
-        modifier = Modifier.width(48.dp).height(38.dp),
+        modifier = Modifier
+            .width(64.dp)
+            .height(54.dp),
         contentAlignment = Alignment.CenterEnd
     ) {
         Box(
             modifier = Modifier
-                .padding(end = 18.dp)
-                .width(24.dp)
-                .height(28.dp)
-                .background(baseColor.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                .padding(end = 24.dp)
+                .width(32.dp)
+                .height(40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(baseColor.copy(alpha = 0.2f))
+                .border(1.5.dp, borderColor, RoundedCornerShape(8.dp))
         )
         Box(
             modifier = Modifier
-                .padding(end = 9.dp)
-                .width(26.dp)
-                .height(33.dp)
-                .background(baseColor.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                .padding(end = 12.dp)
+                .width(36.dp)
+                .height(46.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(baseColor.copy(alpha = 0.4f))
+                .border(1.5.dp, borderColor, RoundedCornerShape(8.dp))
         )
         Box(
             modifier = Modifier
-                .width(28.dp)
-                .height(38.dp)
-                .background(baseColor, RoundedCornerShape(6.dp))
+                .width(40.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(baseColor.copy(alpha = 0.8f))
+                .border(1.5.dp, borderColor, RoundedCornerShape(8.dp))
         )
     }
 }

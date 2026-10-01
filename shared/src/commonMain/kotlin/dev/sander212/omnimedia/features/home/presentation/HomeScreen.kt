@@ -19,7 +19,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +43,7 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.media.presentation.list.MediaListScreen
+import dev.sander212.omnimedia.features.profile.presentation.ProfileScreen
 import dev.sander212.omnimedia.features.search.presentation.SearchScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.error_loading
@@ -144,7 +144,7 @@ class HomeScreen : Screen {
                         LibraryScreen().Content()
                     }
                     4 -> {
-                        // Text("Profile Screen")
+                        ProfileScreen().Content()
                     }
                 }
             }

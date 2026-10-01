@@ -5,14 +5,14 @@ android-minSdk = "24"
 android-targetSdk = "37"
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.8.0"
-androidx-core = "1.19.0"
+androidx-core = "1.19.1"
 androidx-espresso = "3.7.0"
 androidx-lifecycle = "2.11.0"
 androidx-testExt = "1.3.0"
-composeMultiplatform = "1.12.0"
+composeMultiplatform = "1.12.1"
 junit = "4.13.2"
 kotlin = "2.4.20"
-material3 = "1.11.0-alpha07"
+material3 = "1.12.0-alpha03"
 koin = "4.2.2"
 koinCompose = "4.2.2"
 materialIconsExtended = "1.7.3"
@@ -21,11 +21,12 @@ firebaseKmp = "3.0.0-alpha02"
 googleServices = "4.5.0"
 playServicesAuth = "22.0.0"
 kmpauth = "3.0.6"
-ktor = "3.5.2"
+ktor = "3.6.0"
 coroutines = "1.8.0"
 serialization = "1.6.3"
-coil = "3.6.2"
-buildkonfig = "0.15.1"
+coil = "3.6.3"
+buildkonfig = "0.23.0"
+filekit = "0.8.8"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -57,6 +58,8 @@ voyager-koin = { module = "cafe.adriel.voyager:voyager-koin", version.ref = "voy
 
 firebase-auth = { module = "dev.gitlive:firebase-auth", version.ref = "firebaseKmp" }
 firebase-firestore = { module = "dev.gitlive:firebase-firestore", version.ref = "firebaseKmp" }
+firebase-storage = { module = "dev.gitlive:firebase-storage", version.ref = "firebaseKmp" }
+filekit-compose = { module = "io.github.vinceglb:filekit-compose", version.ref = "filekit" }
 kmpauth-google = { module = "io.github.mirzemehdi:kmpauth-google", version.ref = "kmpauth" }
 kmpauth-uihelper = { module = "io.github.mirzemehdi:kmpauth-uihelper", version.ref = "kmpauth" }
 
