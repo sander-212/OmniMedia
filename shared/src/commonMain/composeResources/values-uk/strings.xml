@@ -135,7 +135,7 @@
     <string name="profile_movies">Фільми</string>
     <string name="profile_series">Серіали</string>
     <string name="profile_anime">Аніме</string>
-    <string name="profile_days_watched">Днів перегляду</string>
+    <string name="profile_total_watched">Загалом</string>
     <string name="profile_bio">Біографія</string>
     <string name="profile_favorite_genres">Улюблені жанри</string>
     <string name="profile_friends">Друзі</string>

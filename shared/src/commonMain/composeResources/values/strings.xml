@@ -135,7 +135,7 @@
     <string name="profile_movies">Movies</string>
     <string name="profile_series">Series</string>
     <string name="profile_anime">Anime</string>
-    <string name="profile_days_watched">Days Watched</string>
+    <string name="profile_total_watched">Total Watched</string>
     <string name="profile_bio">Bio</string>
     <string name="profile_favorite_genres">Favorite Genres</string>
     <string name="profile_friends">Friends</string>

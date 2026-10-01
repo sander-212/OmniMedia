@@ -2,7 +2,12 @@ package dev.sander212.omnimedia.features.profile.presentation
 
 import androidx.compose.runtime.Immutable
 
-data class UserStats(val movies: Int, val series: Int, val anime: Int, val daysWatched: Int)
+data class UserStats(
+    val movies: Int = 0,
+    val series: Int = 0,
+    val anime: Int = 0,
+    val totalWatched: Int = 0
+)
 data class ReviewPreview(val title: String, val yearType: String, val rating: Int, val text: String, val timeAgo: String, val likes: Int)
 
 @Immutable

@@ -306,8 +306,8 @@ private fun ProfileStatsCard(state: ProfileState, cardColor: Color, onBgColor: C
                         modifier = Modifier.weight(1f)
                     )
                     StatItem(
-                        value = state.stats.daysWatched.toString(),
-                        label = stringResource(Res.string.profile_days_watched),
+                        value = state.stats.totalWatched.toString(),
+                        label = stringResource(Res.string.profile_total_watched),
                         onBgColor = onBgColor,
                         secondaryTextColor = secondaryTextColor,
                         modifier = Modifier.weight(1f)
