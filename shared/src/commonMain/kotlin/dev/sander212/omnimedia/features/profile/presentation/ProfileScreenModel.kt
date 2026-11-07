@@ -4,12 +4,17 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
+import dev.sander212.omnimedia.features.auth.domain.usecase.ChangePasswordUseCase
+import dev.sander212.omnimedia.features.auth.domain.usecase.SignOutUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.user.domain.usecase.GetUserProfileUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.UpdateUserProfileUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.UploadAvatarUseCase
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -20,8 +25,13 @@ class ProfileScreenModel(
     private val getUserProfileUseCase: GetUserProfileUseCase,
     private val updateUserProfileUseCase: UpdateUserProfileUseCase,
     private val uploadAvatarUseCase: UploadAvatarUseCase,
-    private val getLibraryItemsUseCase: GetLibraryItemsUseCase
+    private val getLibraryItemsUseCase: GetLibraryItemsUseCase,
+    private val authRepository: AuthRepository,
+    private val signOutUseCase: SignOutUseCase,
+    private val changePasswordUseCase: ChangePasswordUseCase
 ) : StateScreenModel<ProfileState>(ProfileState()) {
+
+    private var libraryStatsJob: Job? = null
 
     private val allGenreOptions = listOf(
         ProfileGenreOption(28, Res.string.genre_action),
@@ -46,12 +56,21 @@ class ProfileScreenModel(
     )
 
     init {
-        mutableState.update { it.copy(availableGenres = allGenreOptions) }
-        loadUserProfile()
+        mutableState.update {
+            it.copy(
+                availableGenres = allGenreOptions,
+                isEmailPasswordUser = authRepository.isEmailPasswordUser()
+            )
+        }
+        loadUserProfile(showLoading = true)
         observeLibraryStats()
     }
 
-    private fun loadUserProfile() {
+    fun refreshProfile() {
+        loadUserProfile(showLoading = mutableState.value.username.isBlank())
+    }
+
+    private fun loadUserProfile(showLoading: Boolean) {
         val currentUser = Firebase.auth.currentUser
         if (currentUser == null) {
             mutableState.update { it.copy(isLoading = false) }
@@ -59,14 +78,18 @@ class ProfileScreenModel(
         }
 
         screenModelScope.launch {
-            mutableState.update { it.copy(isLoading = true) }
+            if (showLoading) {
+                mutableState.update { it.copy(isLoading = true) }
+            }
 
+            val isEmailUser = authRepository.isEmailPasswordUser()
             val result = getUserProfileUseCase(currentUser.uid)
             result.onSuccess { profile ->
                 val validGenreIds = allGenreOptions.map { it.id }.toSet()
                 mutableState.update { state ->
                     state.copy(
                         isLoading = false,
+                        isEmailPasswordUser = isEmailUser,
                         username = profile.username,
                         bio = profile.bio ?: "",
                         avatarUrl = profile.avatarUrl
@@ -75,35 +98,43 @@ class ProfileScreenModel(
                     )
                 }
             }.onFailure {
-                mutableState.update { it.copy(isLoading = false) }
+                mutableState.update {
+                    it.copy(
+                        isLoading = false,
+                        isEmailPasswordUser = isEmailUser
+                    )
+                }
             }
         }
     }
 
     private fun observeLibraryStats() {
-        screenModelScope.launch {
-            getLibraryItemsUseCase().collectLatest { items ->
-                val watchedAndFavoriteItems = items.filter {
-                    it.listType == LibraryListType.WATCHED || it.listType == LibraryListType.FAVORITES
-                }
+        libraryStatsJob?.cancel()
+        libraryStatsJob = screenModelScope.launch {
+            getLibraryItemsUseCase()
+                .catch { /* Ignore PERMISSION_DENIED when user signs out */ }
+                .collectLatest { items ->
+                    val watchedAndFavoriteItems = items.filter {
+                        it.listType == LibraryListType.WATCHED || it.listType == LibraryListType.FAVORITES
+                    }
 
-                val moviesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.MOVIE.name }
-                val seriesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.SERIAL.name }
-                val animeCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.ANIME.name }
+                    val moviesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.MOVIE.name }
+                    val seriesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.SERIAL.name }
+                    val animeCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.ANIME.name }
 
-                val totalWatchedCount = watchedAndFavoriteItems.size
+                    val totalWatchedCount = watchedAndFavoriteItems.size
 
-                mutableState.update { state ->
-                    state.copy(
-                        stats = UserStats(
-                            movies = moviesCount,
-                            series = seriesCount,
-                            anime = animeCount,
-                            totalWatched = totalWatchedCount
+                    mutableState.update { state ->
+                        state.copy(
+                            stats = UserStats(
+                                movies = moviesCount,
+                                series = seriesCount,
+                                anime = animeCount,
+                                totalWatched = totalWatchedCount
+                            )
                         )
-                    )
+                    }
                 }
-            }
         }
     }
 
@@ -120,8 +151,7 @@ class ProfileScreenModel(
                     )
                 }
             }
-            is ProfileEvent.OnSettingsClicked -> { /* Навігація */ }
-            is ProfileEvent.OnShareClicked -> { /* Поширення */ }
+            is ProfileEvent.OnShareClicked -> { /* Share */ }
             is ProfileEvent.OnDismissEditDialog -> {
                 mutableState.update { it.copy(isEditingProfile = false) }
             }
@@ -146,6 +176,80 @@ class ProfileScreenModel(
                 mutableState.update { it.copy(selectedAvatarBytes = event.bytes) }
             }
             is ProfileEvent.OnSaveChangesClicked -> saveChanges()
+
+            is ProfileEvent.OnChangePasswordClicked -> {
+                mutableState.update {
+                    it.copy(
+                        isChangingPassword = true,
+                        currentPassword = "",
+                        newPassword = "",
+                        confirmNewPassword = "",
+                        passwordError = null
+                    )
+                }
+            }
+            is ProfileEvent.OnDismissPasswordDialog -> {
+                mutableState.update {
+                    it.copy(
+                        isChangingPassword = false,
+                        passwordError = null
+                    )
+                }
+            }
+            is ProfileEvent.OnCurrentPasswordChanged -> {
+                mutableState.update { it.copy(currentPassword = event.password, passwordError = null) }
+            }
+            is ProfileEvent.OnNewPasswordChanged -> {
+                mutableState.update { it.copy(newPassword = event.password, passwordError = null) }
+            }
+            is ProfileEvent.OnConfirmNewPasswordChanged -> {
+                mutableState.update { it.copy(confirmNewPassword = event.password, passwordError = null) }
+            }
+            is ProfileEvent.OnSubmitChangePasswordClicked -> submitChangePassword()
+            is ProfileEvent.OnDismissPasswordSuccess -> {
+                mutableState.update { it.copy(isPasswordChangedSuccess = false) }
+            }
+
+            is ProfileEvent.OnSignOutClicked -> {
+                screenModelScope.launch {
+                    libraryStatsJob?.cancel()
+                    signOutUseCase()
+                    mutableState.update { it.copy(isLoggedOut = true) }
+                }
+            }
+        }
+    }
+
+    private fun submitChangePassword() {
+        val currentState = mutableState.value
+        mutableState.update { it.copy(isSavingPassword = true, passwordError = null) }
+
+        screenModelScope.launch {
+            val result = changePasswordUseCase(
+                currentPassword = currentState.currentPassword,
+                newPassword = currentState.newPassword,
+                confirmNewPassword = currentState.confirmNewPassword
+            )
+            result.onSuccess {
+                mutableState.update {
+                    it.copy(
+                        isSavingPassword = false,
+                        isChangingPassword = false,
+                        currentPassword = "",
+                        newPassword = "",
+                        confirmNewPassword = "",
+                        passwordError = null,
+                        isPasswordChangedSuccess = true
+                    )
+                }
+            }.onFailure { error ->
+                mutableState.update {
+                    it.copy(
+                        isSavingPassword = false,
+                        passwordError = error.message ?: "Unknown error"
+                    )
+                }
+            }
         }
     }
 

@@ -8,4 +8,6 @@ interface AuthRepository {
     suspend fun signInWithGoogle(idToken: String): Result<String>
     suspend fun signOut()
     suspend fun sendPasswordResetEmail(email: String): Result<Unit>
+    suspend fun changePassword(currentPassword: String, newPassword: String): Result<Unit>
+    fun isEmailPasswordUser(): Boolean
 }

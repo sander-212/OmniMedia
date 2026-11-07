@@ -46,6 +46,8 @@
     <string name="error_title">Authentication Error</string>
     <string name="error_email_in_use">This email is already registered. Please sign in or use a different email.</string>
     <string name="error_invalid_credentials">Incorrect email or password. Please check your credentials and try again.</string>
+    <string name="error_current_password_incorrect">Current password is incorrect.</string>
+    <string name="error_same_password">New password must be different from your current password.</string>
     <string name="error_invalid_email">The email address is badly formatted.</string>
     <string name="error_passwords_mismatch">Passwords do not match.</string>
     <string name="error_password_length">Password must be at least 6 characters.</string>
@@ -137,10 +139,10 @@
     <string name="profile_anime">Anime</string>
     <string name="profile_total_watched">Total Watched</string>
     <string name="profile_bio">Bio</string>
-    <string name="profile_bio_empty">Tell a bit about yourself... Tap the edit icon to add a bio.</string>
+    <string name="profile_bio_empty">Tell a bit about yourself... You can add a bio in profile settings.</string>
     <string name="profile_favorite_genres">Favorite Genres</string>
     <string name="profile_genres_empty">No favorite genres selected yet</string>
-    <string name="profile_genres_empty_hint">Tap to choose up to 5 favorite genres</string>
+    <string name="profile_genres_empty_hint">Choose up to 5 favorite genres in profile settings</string>
     <string name="profile_edit_genres_label">Favorite Genres (%1$d / 5)</string>
     <string name="profile_friends">Friends</string>
     <string name="profile_friends_empty">You don\'t have any friends yet</string>
@@ -162,4 +164,18 @@
     <string name="profile_save_button">Save</string>
     <string name="profile_avatar_preview_cd">Avatar Preview</string>
     <string name="profile_change_photo_cd">Change photo</string>
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_account">ACCOUNT</string>
+    <string name="settings_edit_profile">Edit Profile</string>
+    <string name="settings_edit_profile_subtitle">Change nickname, bio &amp; avatar</string>
+    <string name="settings_change_password">Change Password</string>
+    <string name="settings_section_preferences">PREFERENCES</string>
+    <string name="settings_sync_title">Simkl / AniList Sync</string>
+    <string name="settings_section_danger_zone">DANGER ZONE</string>
+    <string name="settings_sign_out">Sign Out</string>
+    <string name="settings_current_password">Current Password</string>
+    <string name="settings_new_password">New Password</string>
+    <string name="settings_confirm_new_password">Confirm New Password</string>
+    <string name="settings_password_changed_success">Password changed successfully!</string>
 </resources>

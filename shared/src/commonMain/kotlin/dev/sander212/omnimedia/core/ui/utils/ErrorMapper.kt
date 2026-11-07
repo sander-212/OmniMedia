@@ -16,6 +16,8 @@ fun mapErrorMessage(rawMessage: String?): String {
         "Password must start with an uppercase letter" -> stringResource(Res.string.error_password_uppercase)
         "Password must contain at least one digit" -> stringResource(Res.string.error_password_digit)
         "Fields cannot be empty" -> stringResource(Res.string.error_empty_fields)
+        "Current password is incorrect" -> stringResource(Res.string.error_current_password_incorrect)
+        "New password must be different" -> stringResource(Res.string.error_same_password)
         "Please verify your email address first." -> "Будь ласка, спочатку підтвердіть свій email."
         else -> {
             val lower = rawMessage.lowercase()

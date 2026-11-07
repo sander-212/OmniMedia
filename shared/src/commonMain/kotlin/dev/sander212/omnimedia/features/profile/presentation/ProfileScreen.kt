@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -47,6 +48,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import io.github.vinceglb.filekit.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.core.PickerMode
@@ -58,8 +61,13 @@ import org.jetbrains.compose.resources.stringResource
 class ProfileScreen : Screen {
     @Composable
     override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
         val screenModel = getScreenModel<ProfileScreenModel>()
         val state by screenModel.state.collectAsState()
+
+        LaunchedEffect(Unit) {
+            screenModel.refreshProfile()
+        }
 
         val isDark = isSystemInDarkTheme()
         val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
@@ -67,10 +75,6 @@ class ProfileScreen : Screen {
         val onBgColor = if (isDark) Color.White else Color.Black
         val secondaryTextColor = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)
         val primaryBlue = Color(0xFF5A75B3)
-
-        if (state.isEditingProfile) {
-            EditProfileDialog(state = state, onEvent = screenModel::onEvent)
-        }
 
         if (state.isLoading) {
             Box(
@@ -94,7 +98,8 @@ class ProfileScreen : Screen {
                     username = state.username,
                     onBgColor = onBgColor,
                     primaryBlue = primaryBlue,
-                    onEvent = screenModel::onEvent
+                    onSettingsClick = { navigator.push(SettingsScreen()) },
+                    onShareClick = { screenModel.onEvent(ProfileEvent.OnShareClicked) }
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -116,7 +121,6 @@ class ProfileScreen : Screen {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(cardColor, RoundedCornerShape(12.dp))
-                        .clickable { screenModel.onEvent(ProfileEvent.OnEditProfileClicked) }
                         .padding(16.dp)
                 ) {
                     val displayBio = state.bio.ifBlank { stringResource(Res.string.profile_bio_empty) }
@@ -131,22 +135,7 @@ class ProfileScreen : Screen {
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // Favorite Genres
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionTitle(stringResource(Res.string.profile_favorite_genres), onBgColor)
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = stringResource(Res.string.profile_edit_title),
-                        tint = secondaryTextColor,
-                        modifier = Modifier
-                            .padding(bottom = 12.dp)
-                            .size(18.dp)
-                            .clickable { screenModel.onEvent(ProfileEvent.OnEditProfileClicked) }
-                    )
-                }
+                SectionTitle(stringResource(Res.string.profile_favorite_genres), onBgColor)
 
                 val selectedGenreOptions = remember(state.favoriteGenreIds, state.availableGenres) {
                     val map = state.availableGenres.associateBy { it.id }
@@ -161,8 +150,7 @@ class ProfileScreen : Screen {
                         cardColor = cardColor,
                         onBgColor = onBgColor,
                         secondaryTextColor = secondaryTextColor,
-                        primaryBlue = primaryBlue,
-                        onClick = { screenModel.onEvent(ProfileEvent.OnEditProfileClicked) }
+                        primaryBlue = primaryBlue
                     )
                 } else {
                     FlowRow(
@@ -371,7 +359,13 @@ private fun ProfileEmptyStateCard(
 }
 
 @Composable
-private fun ProfileTopBar(username: String, onBgColor: Color, primaryBlue: Color, onEvent: (ProfileEvent) -> Unit) {
+private fun ProfileTopBar(
+    username: String,
+    onBgColor: Color,
+    primaryBlue: Color,
+    onSettingsClick: () -> Unit,
+    onShareClick: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -379,25 +373,25 @@ private fun ProfileTopBar(username: String, onBgColor: Color, primaryBlue: Color
     ) {
         Icon(
             imageVector = Icons.Outlined.Settings,
-            contentDescription = "Settings",
+            contentDescription = stringResource(Res.string.settings_title),
             tint = primaryBlue,
-            modifier = Modifier.clickable { onEvent(ProfileEvent.OnSettingsClicked) }
+            modifier = Modifier
+                .size(26.dp)
+                .clickable { onSettingsClick() }
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = username, color = onBgColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.Outlined.Edit,
-                contentDescription = "Edit Profile",
-                tint = Color.Gray,
-                modifier = Modifier.size(18.dp).clickable { onEvent(ProfileEvent.OnEditProfileClicked) }
-            )
-        }
+        Text(
+            text = username,
+            color = onBgColor,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold
+        )
         Icon(
             imageVector = Icons.Outlined.Share,
             contentDescription = "Share",
             tint = primaryBlue,
-            modifier = Modifier.clickable { onEvent(ProfileEvent.OnShareClicked) }
+            modifier = Modifier
+                .size(24.dp)
+                .clickable { onShareClick() }
         )
     }
 }

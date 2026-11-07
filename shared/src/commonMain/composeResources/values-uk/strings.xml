@@ -46,6 +46,8 @@
     <string name="error_title">Помилка авторизації</string>
     <string name="error_email_in_use">Ця пошта вже зареєстрована. Будь ласка, увійдіть або використайте іншу.</string>
     <string name="error_invalid_credentials">Невірний email або пароль.</string>
+    <string name="error_current_password_incorrect">Невірний поточний пароль.</string>
+    <string name="error_same_password">Новий пароль має відрізнятися від поточного.</string>
     <string name="error_invalid_email">Невірний формат електронної пошти.</string>
     <string name="error_passwords_mismatch">Паролі не співпадають.</string>
     <string name="error_password_length">Пароль має містити щонайменше 6 символів.</string>
@@ -137,10 +139,10 @@
     <string name="profile_anime">Аніме</string>
     <string name="profile_total_watched">Загалом</string>
     <string name="profile_bio">Біографія</string>
-    <string name="profile_bio_empty">Розкажіть трохи про себе... Натисніть іконку редагування, щоб додати опис.</string>
+    <string name="profile_bio_empty">Розкажіть трохи про себе... Додати опис можна в налаштуваннях профілю.</string>
     <string name="profile_favorite_genres">Улюблені жанри</string>
     <string name="profile_genres_empty">Улюблені жанри ще не обрано</string>
-    <string name="profile_genres_empty_hint">Натисніть, щоб обрати до 5 улюблених жанрів</string>
+    <string name="profile_genres_empty_hint">Оберіть до 5 улюблених жанрів у налаштуваннях профілю</string>
     <string name="profile_edit_genres_label">Улюблені жанри (%1$d / 5)</string>
     <string name="profile_friends">Друзі</string>
     <string name="profile_friends_empty">У вас поки немає друзів</string>
@@ -162,4 +164,18 @@
     <string name="profile_save_button">Зберегти</string>
     <string name="profile_avatar_preview_cd">Попередній перегляд аватара</string>
     <string name="profile_change_photo_cd">Змінити фото</string>
+    <!-- Settings -->
+    <string name="settings_title">Налаштування</string>
+    <string name="settings_section_account">АКАУНТ</string>
+    <string name="settings_edit_profile">Редагувати профіль</string>
+    <string name="settings_edit_profile_subtitle">Змінити нікнейм, біо та аватар</string>
+    <string name="settings_change_password">Змінити пароль</string>
+    <string name="settings_section_preferences">УПОДОБАННЯ</string>
+    <string name="settings_sync_title">Синхронізація Simkl / AniList</string>
+    <string name="settings_section_danger_zone">НЕБЕЗПЕЧНА ЗОНА</string>
+    <string name="settings_sign_out">Вийти з акаунту</string>
+    <string name="settings_current_password">Поточний пароль</string>
+    <string name="settings_new_password">Новий пароль</string>
+    <string name="settings_confirm_new_password">Підтвердіть новий пароль</string>
+    <string name="settings_password_changed_success">Пароль успішно змінено!</string>
 </resources>

@@ -8,6 +8,7 @@ import dev.sander212.omnimedia.features.library.domain.repository.LibraryReposit
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -51,24 +52,30 @@ class LibraryRepositoryImpl : LibraryRepository {
             Result.failure(e)
         }
     }
+
     override fun getLibraryItemsFlow(): Flow<List<LibraryItem>> {
         val userId = auth.currentUser?.uid ?: return flowOf(emptyList())
 
         return firestore.collection("users").document(userId).collection("library")
             .snapshots()
             .map { querySnapshot ->
-                querySnapshot.documents.map { doc ->
-                    val dto = doc.data<LibraryItemDto>()
-                    LibraryItem(
-                        mediaId = dto.mediaId,
-                        title = dto.title,
-                        posterUrl = dto.posterUrl,
-                        rating = dto.rating,
-                        mediaType = dto.mediaType,
-                        listType = LibraryListType.valueOf(dto.listType),
-                        addedAt = dto.addedAt
-                    )
+                querySnapshot.documents.mapNotNull { doc ->
+                    runCatching {
+                        val dto = doc.data<LibraryItemDto>()
+                        LibraryItem(
+                            mediaId = dto.mediaId,
+                            title = dto.title,
+                            posterUrl = dto.posterUrl,
+                            rating = dto.rating,
+                            mediaType = dto.mediaType,
+                            listType = LibraryListType.valueOf(dto.listType),
+                            addedAt = dto.addedAt
+                        )
+                    }.getOrNull()
                 }
+            }
+            .catch {
+                emit(emptyList())
             }
     }
 

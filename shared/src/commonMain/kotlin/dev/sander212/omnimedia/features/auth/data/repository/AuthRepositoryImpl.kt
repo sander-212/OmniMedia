@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.features.auth.data.repository
 
 import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.EmailAuthProvider
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
@@ -59,12 +60,9 @@ class AuthRepositoryImpl : AuthRepository {
 
     override suspend fun signInWithGoogle(idToken: String): Result<String> {
         return try {
-
             val credential = GoogleAuthProvider.credential(idToken, accessToken = null)
-
             val authResult = Firebase.auth.signInWithCredential(credential)
             val uid = authResult.user?.uid ?: throw Exception("User ID is null")
-
             Result.success(uid)
         } catch (e: Exception) {
             Result.failure(e)
@@ -73,5 +71,30 @@ class AuthRepositoryImpl : AuthRepository {
 
     override suspend fun signOut() {
         Firebase.auth.signOut()
+    }
+
+    override suspend fun changePassword(currentPassword: String, newPassword: String): Result<Unit> {
+        return try {
+            val user = Firebase.auth.currentUser ?: throw Exception("User not logged in")
+            val email = user.email ?: throw Exception("Email not found")
+            val credential = EmailAuthProvider.credential(email, currentPassword)
+            user.reauthenticate(credential)
+            user.updatePassword(newPassword)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            val msg = e.message?.lowercase() ?: ""
+            if (msg.contains("invalid") || msg.contains("wrong") || msg.contains("credential")) {
+                Result.failure(IllegalArgumentException("Current password is incorrect"))
+            } else {
+                Result.failure(e)
+            }
+        }
+    }
+
+    override fun isEmailPasswordUser(): Boolean {
+        val user = Firebase.auth.currentUser ?: return false
+        val providerIds = user.providerData.map { it.providerId.lowercase() }
+        if (providerIds.any { it.contains("google") }) return false
+        return providerIds.contains("password") || !user.email.isNullOrBlank()
     }
 }
