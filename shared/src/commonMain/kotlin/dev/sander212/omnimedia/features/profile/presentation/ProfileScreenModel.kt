@@ -10,6 +10,7 @@ import dev.sander212.omnimedia.features.auth.domain.usecase.SignOutUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.review.domain.usecase.GetUserReviewsUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.GetUserProfileUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.UpdateUserProfileUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.UploadAvatarUseCase
@@ -28,7 +29,8 @@ class ProfileScreenModel(
     private val getLibraryItemsUseCase: GetLibraryItemsUseCase,
     private val authRepository: AuthRepository,
     private val signOutUseCase: SignOutUseCase,
-    private val changePasswordUseCase: ChangePasswordUseCase
+    private val changePasswordUseCase: ChangePasswordUseCase,
+    private val getUserReviewsUseCase: GetUserReviewsUseCase
 ) : StateScreenModel<ProfileState>(ProfileState()) {
 
     private var libraryStatsJob: Job? = null
@@ -104,6 +106,26 @@ class ProfileScreenModel(
                         isEmailPasswordUser = isEmailUser
                     )
                 }
+            }
+
+            getUserReviewsUseCase(currentUser.uid).onSuccess { userReviews ->
+                val reviewPreviews = userReviews.map { rev ->
+                    val typeLabel = when (rev.mediaType) {
+                        MediaType.MOVIE -> "Movie"
+                        MediaType.SERIAL -> "Series"
+                        MediaType.ANIME -> "Anime"
+                    }
+                    val yearPart = if (rev.mediaYear.isNotBlank()) "${rev.mediaYear} • $typeLabel" else typeLabel
+                    ReviewPreview(
+                        title = rev.mediaTitle,
+                        yearType = yearPart,
+                        rating = rev.rating,
+                        text = rev.text,
+                        timeAgo = "",
+                        likes = rev.likesCount
+                    )
+                }
+                mutableState.update { it.copy(reviews = reviewPreviews) }
             }
         }
     }

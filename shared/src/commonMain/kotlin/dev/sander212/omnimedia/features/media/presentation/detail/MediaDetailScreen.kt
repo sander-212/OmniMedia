@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.features.media.presentation.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
@@ -23,11 +25,7 @@ import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +33,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,15 +44,24 @@ import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
-import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
-import dev.sander212.omnimedia.features.library.presentation.LibraryListType
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.style.TextAlign
-import org.jetbrains.compose.resources.stringResource
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.review.domain.model.MediaReview
+import dev.sander212.omnimedia.features.review.domain.model.OmniRatingSummary
+import dev.sander212.omnimedia.features.review.presentation.MediaReviewItemCard
+import dev.sander212.omnimedia.features.review.presentation.MediaReviewsScreen
+import dev.sander212.omnimedia.features.review.presentation.RatingNumberSelector
+import dev.sander212.omnimedia.features.review.presentation.WriteReviewScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+private val LibraryListType?.canRateAndReview: Boolean
+    get() = this == LibraryListType.WATCHED ||
+            this == LibraryListType.FAVORITES ||
+            this == LibraryListType.DROPPED
 
 data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -83,18 +92,27 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
 
         if (state.isAddSheetVisible) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
                 onDismissRequest = { screenModel.onEvent(MediaDetailEvent.SetAddSheetVisibility(false)) },
+                sheetState = sheetState,
                 containerColor = bgColor
             ) {
                 LibraryListSelectionSheet(
                     isAdding = state.isAddingToList,
                     currentListType = state.addedToListType,
+                    currentUserRating = state.omniRating.currentUserRating,
                     onListSelected = { listType ->
                         screenModel.onEvent(MediaDetailEvent.OnConfirmAddToList(listType))
                     },
+                    onQuickRateSelected = { rating ->
+                        screenModel.onEvent(MediaDetailEvent.OnQuickRateSelected(rating))
+                    },
                     onRemoveClicked = {
                         screenModel.onEvent(MediaDetailEvent.OnRemoveFromList)
+                    },
+                    onDoneClicked = {
+                        screenModel.onEvent(MediaDetailEvent.SetAddSheetVisibility(false))
                     }
                 )
             }
@@ -113,6 +131,7 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
                 HeaderSection(
                     item = item,
                     detail = state.detail,
+                    omniRating = state.omniRating,
                     bgColor = bgColor,
                     onBackClick = { navigator.pop() }
                 )
@@ -122,7 +141,19 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
                 ActionButtonsSection(
                     screenModel = screenModel,
                     trailerKey = state.detail?.trailerKey,
-                    addedToListType = state.addedToListType
+                    addedToListType = state.addedToListType,
+                    hasExistingReview = !state.omniRating.currentUserReview?.text.isNullOrBlank(),
+                    onWriteReviewClick = {
+                        navigator.push(
+                            WriteReviewScreen(
+                                mediaPreview = item,
+                                releaseYear = state.detail?.releaseYear ?: "",
+                                initialRating = state.omniRating.currentUserRating,
+                                initialText = state.omniRating.currentUserReview?.text,
+                                initialSpoilers = state.omniRating.currentUserReview?.containsSpoilers
+                            )
+                        )
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -137,6 +168,20 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
                 CastSection(cast = state.detail?.cast ?: emptyList())
 
+                Spacer(modifier = Modifier.height(28.dp))
+
+                ReviewsSection(
+                    reviews = state.reviews,
+                    onSeeAllClick = {
+                        navigator.push(
+                            MediaReviewsScreen(
+                                mediaPreview = item,
+                                initialReviews = state.reviews
+                            )
+                        )
+                    }
+                )
+
                 Spacer(modifier = Modifier.height(40.dp))
             }
         }
@@ -147,14 +192,25 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 fun LibraryListSelectionSheet(
     isAdding: Boolean,
     currentListType: LibraryListType?,
+    currentUserRating: Int?,
     onListSelected: (LibraryListType) -> Unit,
-    onRemoveClicked: () -> Unit
+    onQuickRateSelected: (Int) -> Unit,
+    onRemoveClicked: () -> Unit,
+    onDoneClicked: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val itemBgColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
     val onSurface = MaterialTheme.colorScheme.onBackground
+    val secondaryText = if (isDark) Color(0xFF8E8E93) else Color(0xFF666666)
+    val primaryBlue = Color(0xFF5A75B3)
+    val canRate = currentListType.canRateAndReview
 
-    data class SheetOption(val type: LibraryListType, val titleRes: org.jetbrains.compose.resources.StringResource, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Color)
+    data class SheetOption(
+        val type: LibraryListType,
+        val titleRes: org.jetbrains.compose.resources.StringResource,
+        val icon: androidx.compose.ui.graphics.vector.ImageVector,
+        val color: Color
+    )
 
     val options = listOf(
         SheetOption(LibraryListType.FAVORITES, Res.string.library_list_favorites, Icons.Default.Favorite, Color(0xFF5C6BC0)),
@@ -166,99 +222,228 @@ fun LibraryListSelectionSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         Text(
             text = stringResource(Res.string.library_choose_list),
-            fontSize = 22.sp,
+            fontSize = 21.sp,
             fontWeight = FontWeight.Bold,
             color = onSurface
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         if (isAdding) {
-            Box(modifier = Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(180.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         } else {
             options.forEach { option ->
                 val isSelected = option.type == currentListType
-                val currentBgColor = if (isSelected) option.color.copy(alpha = 0.1f) else itemBgColor
-                val borderColor = if (isSelected) option.color else Color.Transparent
+                val currentBgColor = if (isSelected) option.color.copy(alpha = 0.14f) else itemBgColor
+                val borderColor = if (isSelected) option.color.copy(alpha = 0.6f) else Color.Transparent
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp)
+                        .padding(bottom = 8.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(currentBgColor)
+                        .border(1.dp, borderColor, RoundedCornerShape(16.dp))
                         .clickable { onListSelected(option.type) }
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(option.color.copy(alpha = 0.15f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(imageVector = option.icon, contentDescription = null, tint = option.color, modifier = Modifier.size(20.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(option.color.copy(alpha = 0.15f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = option.icon,
+                                contentDescription = null,
+                                tint = option.color,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Text(
+                            text = stringResource(option.titleRes),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = onSurface
+                        )
                     }
 
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    Text(
-                        text = stringResource(option.titleRes),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = onSurface
-                    )
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .background(option.color, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = if (option.color == Color.White) Color.Black else Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
                 }
             }
 
+            // Блок оцінювання прямо в шторці списку (активний тільки для Переглянуто / Улюблені / Покинуто)
+            Spacer(modifier = Modifier.height(6.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(itemBgColor)
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(Res.string.review_rate_after_add_title),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (canRate) onSurface else secondaryText
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (canRate) {
+                                stringResource(Res.string.review_rate_after_add_subtitle)
+                            } else {
+                                stringResource(Res.string.review_rate_locked_subtitle)
+                            },
+                            fontSize = 12.sp,
+                            color = secondaryText
+                        )
+                    }
+                    if (canRate && currentUserRating != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(primaryBlue.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFC107),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "$currentUserRating/10",
+                                    color = onSurface,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                RatingNumberSelector(
+                    selectedRating = currentUserRating,
+                    onRatingSelected = onQuickRateSelected,
+                    enabled = canRate
+                )
+            }
+
             if (currentListType != null) {
-                HorizontalDivider(color = onSurface.copy(alpha = 0.1f), modifier = Modifier.padding(vertical = 8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFFE53935).copy(alpha = 0.1f))
                         .clickable { onRemoveClicked() }
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .background(Color(0xFFE53935).copy(alpha = 0.2f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = Color(0xFFE53935), modifier = Modifier.size(20.dp))
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = Color(0xFFE53935),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
 
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
 
                     Text(
                         text = stringResource(Res.string.remove_from_list),
-                        fontSize = 17.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFE53935)
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Button(
+                onClick = onDoneClicked,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(25.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+            ) {
+                Text(
+                    text = stringResource(Res.string.review_done_button),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
 @Composable
-fun HeaderSection(item: MediaPreview, detail: MediaDetail?, bgColor: Color, onBackClick: () -> Unit) {
+fun HeaderSection(
+    item: MediaPreview,
+    detail: MediaDetail?,
+    omniRating: OmniRatingSummary,
+    bgColor: Color,
+    onBackClick: () -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val badgeBgColor = if (isDark) Color(0xFF1E1E26) else Color(0xFFEEEEF4)
+    val primaryBlue = Color(0xFF5A75B3)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(380.dp)
+            .height(395.dp)
     ) {
         AsyncImage(
             model = item.posterUrl,
@@ -271,7 +456,7 @@ fun HeaderSection(item: MediaPreview, detail: MediaDetail?, bgColor: Color, onBa
             modifier = Modifier
                 .fillMaxWidth()
                 .height(320.dp)
-                .background(Brush.verticalGradient(colors = listOf(Color.Transparent, bgColor), startY = 150f))
+                .background(Brush.verticalGradient(colors = listOf(Color.Transparent, bgColor), startY = 140f))
         )
 
         Row(
@@ -313,42 +498,137 @@ fun HeaderSection(item: MediaPreview, detail: MediaDetail?, bgColor: Color, onBa
 
             Spacer(modifier = Modifier.width(16.dp))
 
-            Column(modifier = Modifier.padding(bottom = 8.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(bottom = 4.dp)) {
                 Text(
                     text = item.title,
                     color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 26.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 if (detail != null) {
-                    val directorText = detail.director?.let { stringResource(Res.string.directed_by, it) } ?: ""
+                    val directorText = detail.director?.let { " • ${stringResource(Res.string.directed_by, it)}" } ?: ""
                     Text(
-                        text = "${detail.releaseYear} • $directorText",
+                        text = "${detail.releaseYear}$directorText",
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 } else {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Star, contentDescription = "Rating", tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = item.rating, color = MaterialTheme.colorScheme.onBackground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                    if (detail != null) {
+                // Дві оцінки поруч у 2 ряди: 1-й ряд — оцінка та назва, 2-й ряд — кількість оцінок у дужках
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // 1. TMDb Rating Badge
+                    Column(
+                        modifier = Modifier
+                            .background(badgeBgColor, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "TMDb Rating",
+                                tint = Color(0xFFFFC107),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = item.rating,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(Res.string.review_tmdb_label),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = stringResource(Res.string.ratings_count, detail.voteCount),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                            fontSize = 12.sp
+                            text = "(${detail?.voteCount ?: 0})",
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
+
+                    // 2. Omni App Rating Badge
+                    Column(
+                        modifier = Modifier
+                            .background(primaryBlue.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                            .border(1.dp, primaryBlue.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Omni Rating",
+                                tint = primaryBlue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = omniRating.formattedAverage,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(Res.string.review_omni_label),
+                                color = primaryBlue,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "(${omniRating.voteCount})",
+                            color = primaryBlue.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                if (omniRating.currentUserRating != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(Res.string.review_your_rating_badge, omniRating.currentUserRating),
+                        color = Color(0xFF1DB954),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
@@ -359,7 +639,9 @@ fun HeaderSection(item: MediaPreview, detail: MediaDetail?, bgColor: Color, onBa
 fun ActionButtonsSection(
     screenModel: MediaDetailScreenModel,
     trailerKey: String?,
-    addedToListType: LibraryListType?
+    addedToListType: LibraryListType?,
+    hasExistingReview: Boolean,
+    onWriteReviewClick: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val surfaceColor = if (isDark) Color(0xFF2A2A35) else Color(0xFFE5E5EA)
@@ -367,11 +649,11 @@ fun ActionButtonsSection(
 
     val uriHandler = LocalUriHandler.current
 
-    // ДИНАМІЧНИЙ ДИЗАЙН КНОПКИ
     val isAdded = addedToListType != null
+    val canRate = addedToListType.canRateAndReview
 
     val buttonText = if (isAdded) {
-        val res = when(addedToListType!!) {
+        val res = when (addedToListType!!) {
             LibraryListType.FAVORITES -> Res.string.library_list_favorites
             LibraryListType.PLAN_TO_WATCH -> Res.string.library_list_plan_to_watch
             LibraryListType.WATCHED -> Res.string.library_list_watched
@@ -425,14 +707,17 @@ fun ActionButtonsSection(
         Spacer(modifier = Modifier.height(16.dp))
 
         Button(
-            onClick = { screenModel.onEvent(MediaDetailEvent.OnWriteReviewClicked) },
+            onClick = onWriteReviewClick,
+            enabled = canRate,
             modifier = Modifier.fillMaxWidth().height(60.dp),
             shape = RoundedCornerShape(25.dp),
             colors = ButtonDefaults.buttonColors(containerColor = surfaceColor)
         ) {
-            Icon(Icons.Outlined.Edit, contentDescription = null, tint = onSurfaceColor, modifier = Modifier.size(18.dp))
+            val contentTint = if (canRate) onSurfaceColor else Color.Gray
+            Icon(Icons.Outlined.Edit, contentDescription = null, tint = contentTint, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(Res.string.write_review), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = onSurfaceColor)
+            val labelRes = if (hasExistingReview) Res.string.review_edit_title else Res.string.write_review
+            Text(stringResource(labelRes), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = contentTint)
         }
     }
 }
@@ -555,6 +840,78 @@ fun CastSection(cast: List<CastMember>) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReviewsSection(
+    reviews: List<MediaReview>,
+    onSeeAllClick: () -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val cardColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
+    val onBgColor = if (isDark) Color.White else Color.Black
+    val secondaryText = if (isDark) Color(0xFF9E9EA8) else Color(0xFF666666)
+    val primaryBlue = Color(0xFF5A75B3)
+
+    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(Res.string.review_section_title),
+                color = onBgColor,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(Res.string.review_see_all),
+                color = primaryBlue,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onSeeAllClick() }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (reviews.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cardColor, RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(Res.string.review_empty_media),
+                    color = secondaryText,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            reviews.take(3).forEach { review ->
+                MediaReviewItemCard(
+                    review = review,
+                    cardColor = cardColor,
+                    onBgColor = onBgColor,
+                    secondaryText = secondaryText,
+                    primaryBlue = primaryBlue
+                )
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }

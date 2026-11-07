@@ -36,6 +36,7 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
 import dev.sander212.omnimedia.features.library.presentation.LibraryScreen
@@ -250,14 +251,6 @@ fun MediaSection(title: String, items: List<MediaPreview>, onItemClick: (MediaPr
 
 @Composable
 fun MediaCardItem(item: MediaPreview, onClick: () -> Unit) {
-    val ratingValue = item.rating.toDoubleOrNull() ?: 0.0
-
-    val ratingColor = when {
-        ratingValue >= 7.0 -> Color(0xFF4CAF50)
-        ratingValue >= 4.0 -> Color(0xFFFFA000)
-        else -> Color(0xFFE53935)
-    }
-
     val placeholderColor = if (isSystemInDarkTheme()) Color(0xFF2A2A2A) else Color(0xFFE0E0E0)
 
     Column(
@@ -280,19 +273,7 @@ fun MediaCardItem(item: MediaPreview, onClick: () -> Unit) {
                 error = rememberVectorPainter(Icons.Default.Warning)
             )
 
-            Box(
-                modifier = Modifier
-                    .padding(8.dp)
-                    .background(ratingColor, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = item.rating,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            MediaPosterRatingBadges(item = item, compact = false)
         }
 
         Spacer(modifier = Modifier.height(8.dp))

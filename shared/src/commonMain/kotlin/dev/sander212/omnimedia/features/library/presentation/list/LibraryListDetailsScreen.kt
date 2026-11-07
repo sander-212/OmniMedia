@@ -30,13 +30,14 @@ import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
-import org.jetbrains.compose.resources.stringResource
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 data class LibraryListDetailsScreen(
     val listType: LibraryListType,
@@ -56,7 +57,7 @@ data class LibraryListDetailsScreen(
             screenModel.loadList(listType, mediaType)
         }
 
-        val titleRes = when(listType) {
+        val titleRes = when (listType) {
             LibraryListType.FAVORITES -> Res.string.library_list_favorites
             LibraryListType.PLAN_TO_WATCH -> Res.string.library_list_plan_to_watch
             LibraryListType.WATCHED -> Res.string.library_list_watched
@@ -123,13 +124,6 @@ data class LibraryListDetailsScreen(
 
 @Composable
 fun LibraryGridItem(item: MediaPreview, onClick: () -> Unit) {
-    val ratingValue = item.rating.toDoubleOrNull() ?: 0.0
-    val ratingColor = when {
-        ratingValue >= 7.0 -> Color(0xFF4CAF50)
-        ratingValue >= 4.0 -> Color(0xFFFFA000)
-        else -> Color(0xFFE53935)
-    }
-
     Column(modifier = Modifier.width(110.dp).clickable { onClick() }) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp))
@@ -141,15 +135,7 @@ fun LibraryGridItem(item: MediaPreview, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxSize()
             )
 
-            Box(
-                modifier = Modifier
-                    .padding(6.dp)
-                    .background(ratingColor, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                    .align(Alignment.TopEnd)
-            ) {
-                Text(text = item.rating, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
+            MediaPosterRatingBadges(item = item, compact = true)
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(

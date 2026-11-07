@@ -16,6 +16,7 @@ import dev.sander212.omnimedia.features.home.di.homeModule
 import dev.sander212.omnimedia.features.library.di.libraryModule
 import dev.sander212.omnimedia.features.media.di.mediaModule
 import dev.sander212.omnimedia.features.profile.di.profileModule
+import dev.sander212.omnimedia.features.review.di.reviewModule
 import dev.sander212.omnimedia.features.search.di.searchModule
 import dev.sander212.omnimedia.features.splash.presentation.SplashScreen
 import dev.sander212.omnimedia.features.user.di.userModule
@@ -42,8 +43,16 @@ fun App() {
     }
 
     KoinApplication(application = {
-        modules(appModule, authModule, mediaModule, homeModule, searchModule, libraryModule, profileModule,
-            userModule
+        modules(
+            appModule,
+            authModule,
+            mediaModule,
+            homeModule,
+            searchModule,
+            libraryModule,
+            profileModule,
+            userModule,
+            reviewModule
         )
     }) {
         OmniMediaTheme {

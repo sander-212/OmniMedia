@@ -1,0 +1,278 @@
+package dev.sander212.omnimedia.features.review.presentation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import coil3.compose.AsyncImage
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.review.domain.model.MediaReview
+import dev.sander212.omnimedia.features.review.domain.usecase.GetMediaReviewsUseCase
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.review_empty_media
+import omnimedia.shared.generated.resources.review_see_all
+import omnimedia.shared.generated.resources.review_spoiler_warning
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+
+data class MediaReviewsScreen(
+    val mediaPreview: MediaPreview,
+    val initialReviews: List<MediaReview> = emptyList()
+) : Screen {
+
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+        val getMediaReviewsUseCase = koinInject<GetMediaReviewsUseCase>()
+
+        var reviews by remember { mutableStateOf(initialReviews) }
+        var isLoading by remember { mutableStateOf(initialReviews.isEmpty()) }
+
+        LaunchedEffect(mediaPreview.id, mediaPreview.mediaType) {
+            getMediaReviewsUseCase(mediaPreview.id, mediaPreview.mediaType)
+                .onSuccess { (_, loadedReviews) ->
+                    reviews = loadedReviews
+                }
+            isLoading = false
+        }
+
+        val isDark = isSystemInDarkTheme()
+        val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
+        val cardColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
+        val onBgColor = if (isDark) Color.White else Color.Black
+        val secondaryText = if (isDark) Color(0xFF9E9EA8) else Color(0xFF666666)
+        val primaryBlue = Color(0xFF5A75B3)
+
+        Scaffold(
+            topBar = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(bgColor)
+                        .padding(top = 48.dp, bottom = 16.dp, start = 16.dp, end = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { navigator.pop() },
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                            .size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(Res.string.review_see_all),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = mediaPreview.title,
+                            color = secondaryText,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            },
+            containerColor = bgColor
+        ) { paddingValues ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                when {
+                    isLoading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center),
+                            color = primaryBlue
+                        )
+                    }
+                    reviews.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 20.dp)
+                                .background(cardColor, RoundedCornerShape(16.dp))
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.review_empty_media),
+                                color = secondaryText,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(reviews, key = { it.id }) { review ->
+                                MediaReviewItemCard(
+                                    review = review,
+                                    cardColor = cardColor,
+                                    onBgColor = onBgColor,
+                                    secondaryText = secondaryText,
+                                    primaryBlue = primaryBlue
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MediaReviewItemCard(
+    review: MediaReview,
+    cardColor: Color,
+    onBgColor: Color,
+    secondaryText: Color,
+    primaryBlue: Color
+) {
+    var spoilerRevealed by remember(review.id) { mutableStateOf(!review.containsSpoilers) }
+
+    val ratingColor = when {
+        review.rating >= 7 -> Color(0xFF1DB954)
+        review.rating >= 5 -> Color(0xFFF59E0B)
+        else -> Color(0xFFE53935)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cardColor, RoundedCornerShape(16.dp))
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                val avatarModel = review.userAvatarUrl
+                    ?: "https://ui-avatars.com/api/?name=${review.username}&background=5A75B3&color=fff&size=128"
+                AsyncImage(
+                    model = avatarModel,
+                    contentDescription = review.username,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = review.username,
+                    color = onBgColor,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Box(
+                modifier = Modifier
+                    .background(ratingColor, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${review.rating}/10",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (!spoilerRevealed) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(primaryBlue.copy(alpha = 0.14f))
+                    .clickable { spoilerRevealed = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = Color(0xFFF59E0B),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(Res.string.review_spoiler_warning),
+                    color = onBgColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        } else {
+            Text(
+                text = review.text,
+                color = secondaryText,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        }
+    }
+}

@@ -20,7 +20,7 @@
 
     <string name="sign_in">Sign In</string>
     <string name="sign_in_link">Sign in</string>
-    <string name="dont_have_account">Don\'t have an account? </string>
+    <string name="dont_have_account">Don’t have an account? </string>
     <string name="already_have_account">Already have an account? </string>
     <!-- AUTHENTICATION (SIGN UP) -->
     <string name="sign_up">Sign up</string>
@@ -31,15 +31,15 @@
     <!-- AUTHENTICATION (FORGOT PASSWORD) -->
     <string name="forgot_password">Forgot password?</string>
     <string name="reset_password">Reset Password</string>
-    <string name="reset_password_desc">Enter the email associated with your account and we\'ll send an email with instructions to reset your password.</string>
+    <string name="reset_password_desc">Enter the email associated with your account and we’ll send an email with instructions to reset your password.</string>
     <string name="check_your_email">Check your email</string>
     <string name="send_instructions">Send Instructions</string>
     <string name="reset_link_sent">We have sent a password reset link to your email.</string>
     <string name="back_to_sign_in">Back to Sign In</string>
     <!-- AUTHENTICATION (TERMS) -->
-    <string name="terms_prefix">By continuing, you agree to OmniMedia\'s </string>
+    <string name="terms_prefix">By continuing, you agree to OmniMedia’s </string>
     <string name="terms_of_service">Terms of Service</string>
-    <string name="terms_middle">\nand </string>
+    <string name="terms_middle"> and </string>
     <string name="privacy_policy">Privacy Policy</string>
     <string name="terms_suffix">.</string>
     <!-- AUTHENTICATION (ERRORS) -->
@@ -87,8 +87,29 @@
     <string name="synopsis_empty">Description is not available yet.</string>
     <string name="cast">Cast</string>
     <string name="directed_by">Directed by %1$s</string>
-    <string name="ratings_count">(%1$d ratings)</string>
+    <string name="ratings_count">(%1$d)</string>
     <string name="read_more">Read more</string>
+    <!-- REVIEWS & RATINGS -->
+    <string name="review_write_title">Write Review</string>
+    <string name="review_edit_title">Edit Review</string>
+    <string name="review_rating_label">RATING (1 TO 10)</string>
+    <string name="review_hint">Write your thoughts about the movie...</string>
+    <string name="review_contains_spoilers">Contains spoilers</string>
+    <string name="review_publish_button">Publish Review</string>
+    <string name="review_save_rating_button">Save Rating</string>
+    <string name="review_rate_after_add_title">Rate this title (optional)</string>
+    <string name="review_rate_after_add_subtitle">Tap 1 to 10 to set your rating</string>
+    <string name="review_rate_locked_subtitle">Available for Watched, Favorites, or Dropped titles</string>
+    <string name="review_tmdb_label">TMDb</string>
+    <string name="review_omni_label">Omni</string>
+    <string name="review_no_ratings_yet">No ratings</string>
+    <string name="review_your_rating_badge">Your rating: %1$d/10</string>
+    <string name="review_section_title">Community Reviews</string>
+    <string name="review_see_all">All Reviews</string>
+    <string name="review_empty_media">No reviews yet. Be the first to share your thoughts!</string>
+    <string name="review_spoiler_warning">Contains spoilers — tap to reveal</string>
+    <string name="review_published_success">Saved successfully!</string>
+    <string name="review_done_button">Done</string>
     <!-- GENRES -->
     <string name="genre_action">Action</string>
     <string name="genre_adventure">Adventure</string>
@@ -145,15 +166,15 @@
     <string name="profile_genres_empty_hint">Choose up to 5 favorite genres in profile settings</string>
     <string name="profile_edit_genres_label">Favorite Genres (%1$d / 5)</string>
     <string name="profile_friends">Friends</string>
-    <string name="profile_friends_empty">You don\'t have any friends yet</string>
+    <string name="profile_friends_empty">You don’t have any friends yet</string>
     <string name="profile_friends_empty_hint">Add friends to see their watchlists and reviews</string>
     <string name="profile_see_all">See All</string>
     <string name="profile_more_friends">+16 more</string>
     <string name="profile_find_friends">Find Friends</string>
     <string name="profile_my_reviews">My Reviews</string>
     <string name="profile_recent_reviews">Recent Reviews</string>
-    <string name="profile_reviews_empty">You haven\'t written any reviews yet</string>
-    <string name="profile_reviews_empty_hint">Share your thoughts on movies, series, and anime you\'ve watched</string>
+    <string name="profile_reviews_empty">You haven’t written any reviews yet</string>
+    <string name="profile_reviews_empty_hint">Share your thoughts on movies, series, and anime you’ve watched</string>
     <string name="profile_view_all_reviews">View All Reviews</string>
     <string name="profile_likes">likes</string>
     <string name="profile_edit_avatar_title">Choose Avatar</string>

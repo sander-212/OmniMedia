@@ -26,12 +26,12 @@
     <string name="sign_up">Зареєструватися</string>
     <string name="create_account">Створити акаунт</string>
     <string name="start_tracking_movies">Почніть відстежувати фільми, серіали та аніме</string>
-    <string name="username">Ім\'я користувача</string>
+    <string name="username">Ім’я користувача</string>
     <string name="username_placeholder">sander-212</string>
     <!-- AUTHENTICATION (FORGOT PASSWORD) -->
     <string name="forgot_password">Забули пароль?</string>
     <string name="reset_password">Відновити пароль</string>
-    <string name="reset_password_desc">Введіть email, прив\'язаний до вашого акаунту, і ми надішлемо інструкції для відновлення.</string>
+    <string name="reset_password_desc">Введіть email, прив’язаний до вашого акаунту, і ми надішлемо інструкції для відновлення.</string>
     <string name="check_your_email">Перевірте пошту</string>
     <string name="send_instructions">Надіслати інструкції</string>
     <string name="reset_link_sent">Ми надіслали посилання для відновлення пароля на вашу пошту.</string>
@@ -39,7 +39,7 @@
     <!-- AUTHENTICATION (TERMS) -->
     <string name="terms_prefix">Продовжуючи, ви погоджуєтесь з </string>
     <string name="terms_of_service">Умовами використання</string>
-    <string name="terms_middle">\nта </string>
+    <string name="terms_middle"> та </string>
     <string name="privacy_policy">Політикою конфіденційності</string>
     <string name="terms_suffix"> OmniMedia.</string>
     <!-- AUTHENTICATION (ERRORS) -->
@@ -54,7 +54,7 @@
     <string name="error_password_uppercase">Пароль має починатися з великої літери.</string>
     <string name="error_password_digit">Пароль має містити хоча б одну цифру.</string>
     <string name="error_empty_fields">Поля не можуть бути порожніми.</string>
-    <string name="error_network">Помилка мережі. Перевірте з\'єднання з інтернетом.</string>
+    <string name="error_network">Помилка мережі. Перевірте з’єднання з інтернетом.</string>
     <string name="error_unknown">Сталася невідома помилка. Спробуйте пізніше.</string>
     <!-- BOTTOM NAVIGATION -->
     <string name="tab_home">Головна</string>
@@ -87,8 +87,29 @@
     <string name="synopsis_empty">Опис поки що недоступний.</string>
     <string name="cast">Актори</string>
     <string name="directed_by">Режисер: %1$s</string>
-    <string name="ratings_count">(оцінок: %1$d)</string>
+    <string name="ratings_count">(%1$d)</string>
     <string name="read_more">Читати далі</string>
+    <!-- REVIEWS & RATINGS -->
+    <string name="review_write_title">Написати відгук</string>
+    <string name="review_edit_title">Редагувати відгук</string>
+    <string name="review_rating_label">ОЦІНКА (ВІД 1 ДО 10)</string>
+    <string name="review_hint">Напишіть свої враження про переглянуте...</string>
+    <string name="review_contains_spoilers">Містить спойлери</string>
+    <string name="review_publish_button">Опублікувати відгук</string>
+    <string name="review_save_rating_button">Зберегти оцінку</string>
+    <string name="review_rate_after_add_title">Оцінити (необов’язково)</string>
+    <string name="review_rate_after_add_subtitle">Оберіть оцінку від 1 до 10</string>
+    <string name="review_rate_locked_subtitle">Доступно лише для списків «Переглянуто», «Улюблені» або «Покинуто»</string>
+    <string name="review_tmdb_label">TMDb</string>
+    <string name="review_omni_label">Omni</string>
+    <string name="review_no_ratings_yet">Немає оцінок</string>
+    <string name="review_your_rating_badge">Ваша оцінка: %1$d/10</string>
+    <string name="review_section_title">Відгуки у застосунку</string>
+    <string name="review_see_all">Всі відгуки</string>
+    <string name="review_empty_media">Відгуків поки немає. Будьте першим, хто поділиться враженнями!</string>
+    <string name="review_spoiler_warning">Містить спойлери — натисніть, щоб показати</string>
+    <string name="review_published_success">Успішно збережено!</string>
+    <string name="review_done_button">Готово</string>
     <!-- GENRES -->
     <string name="genre_action">Бойовик</string>
     <string name="genre_adventure">Пригоди</string>
