@@ -35,7 +35,9 @@ fun createTmdbHttpClient(): HttpClient {
                 protocol = URLProtocol.HTTPS
                 host = "api.themoviedb.org"
                 path("3/")
-                parameters.append("language", getDeviceLanguage())
+                if (!parameters.contains("language")) {
+                    parameters.append("language", getDeviceLanguage())
+                }
             }
             header(HttpHeaders.Authorization, "Bearer ${BuildKonfig.TMDB_API_KEY}")
             header(HttpHeaders.ContentType, ContentType.Application.Json)

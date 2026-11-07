@@ -8,10 +8,11 @@ import org.jetbrains.compose.resources.StringResource
 @Immutable
 data class SearchFilterState(
     val selectedGenres: Set<Int> = emptySet(),
-    val selectedDecade: Int? = null,
+    val selectedDecades: Set<Int> = emptySet(),
     val exactYear: String = "",
     val selectedCertification: String? = null
 )
+
 data class SearchState(
     val query: String = "",
     val selectedCategoryIndex: Int = 0,
@@ -41,7 +42,7 @@ sealed interface SearchEvent {
     data object OnRetry : SearchEvent
     data class SetFilterSheetVisibility(val isVisible: Boolean) : SearchEvent
     data class ToggleGenreFilter(val genreId: Int) : SearchEvent
-    data class SetDecadeFilter(val decade: Int?) : SearchEvent
+    data class ToggleDecadeFilter(val decade: Int) : SearchEvent
     data class SetExactYearFilter(val year: String) : SearchEvent
     data class SetCertificationFilter(val cert: String?) : SearchEvent
     data object ApplyFilters : SearchEvent

@@ -19,42 +19,61 @@ class SearchScreenModel(
 ) : StateScreenModel<SearchState>(SearchState()) {
 
     private var searchJob: Job? = null
-    private val allGenres = listOf(
-        GenreUiModel(28, Res.string.genre_action, Color(0xFFD32F2F)),       // Глубокий красный
-        GenreUiModel(12, Res.string.genre_adventure, Color(0xFFF57C00)),    // Насыщенный оранжевый
-        GenreUiModel(16, Res.string.genre_animation, Color(0xFF2E7D32)),    // Изумрудный зеленый
-        GenreUiModel(35, Res.string.genre_comedy, Color(0xFFF57F17)),       // Глубокий желто-оранжевый (Amber)
-        GenreUiModel(80, Res.string.genre_crime, Color(0xFF1565C0)),        // Насыщенный синий
-        GenreUiModel(99, Res.string.genre_documentary, Color(0xFF6A1B9A)),  // Глубокий фиолетовый
-        GenreUiModel(18, Res.string.genre_drama, Color(0xFF00838F)),        // Темный циан
-        GenreUiModel(10751, Res.string.genre_family, Color(0xFF0277BD)),    // Насыщенный голубой
-        GenreUiModel(14, Res.string.genre_fantasy, Color(0xFF4527A0)),      // Темно-фиолетовый (Indigo)
-        GenreUiModel(36, Res.string.genre_history, Color(0xFF4E342E)),      // Темно-коричневый
-        GenreUiModel(27, Res.string.genre_horror, Color(0xFF37474F)),       // Сине-серый (мрачный)
-        GenreUiModel(10402, Res.string.genre_music, Color(0xFFC2185B)),     // Яркий розово-красный (Pink)
-        GenreUiModel(9648, Res.string.genre_mystery, Color(0xFF283593)),    // Глубокий индиго
-        GenreUiModel(10749, Res.string.genre_romance, Color(0xFFD84315)),   // Темный красно-оранжевый
-        GenreUiModel(878, Res.string.genre_scifi, Color(0xFF00695C)),       // Темный Teal
-        GenreUiModel(53, Res.string.genre_thriller, Color(0xFF424242)),     // Темно-серый
-        GenreUiModel(10752, Res.string.genre_war, Color(0xFF558B2F)),       // Оливковый
-        GenreUiModel(37, Res.string.genre_western, Color(0xFF6D4C41)),      // Коричневый
-        GenreUiModel(10762, Res.string.genre_kids, Color(0xFFE91E63)),      // Яркий розовый
-        GenreUiModel(10764, Res.string.genre_reality, Color(0xFF9C27B0)),   // Классический фиолетовый
-        GenreUiModel(10767, Res.string.genre_talk, Color(0xFF009688))       // Классический Teal
+
+    private val masterGenres = listOf(
+        GenreUiModel(28, Res.string.genre_action, Color(0xFFD32F2F)),       // Бойовик
+        GenreUiModel(12, Res.string.genre_adventure, Color(0xFFF57C00)),    // Пригоди
+        GenreUiModel(16, Res.string.genre_animation, Color(0xFF2E7D32)),    // Анімація
+        GenreUiModel(35, Res.string.genre_comedy, Color(0xFFF57F17)),       // Комедія
+        GenreUiModel(80, Res.string.genre_crime, Color(0xFF1565C0)),        // Кримінал
+        GenreUiModel(99, Res.string.genre_documentary, Color(0xFF6A1B9A)),  // Документальний
+        GenreUiModel(18, Res.string.genre_drama, Color(0xFF00838F)),        // Драма
+        GenreUiModel(10751, Res.string.genre_family, Color(0xFF0277BD)),    // Сімейний
+        GenreUiModel(14, Res.string.genre_fantasy, Color(0xFF4527A0)),      // Фентезі
+        GenreUiModel(36, Res.string.genre_history, Color(0xFF4E342E)),      // Історія
+        GenreUiModel(27, Res.string.genre_horror, Color(0xFF37474F)),       // Жахи
+        GenreUiModel(10402, Res.string.genre_music, Color(0xFFC2185B)),     // Музика
+        GenreUiModel(9648, Res.string.genre_mystery, Color(0xFF283593)),    // Детектив
+        GenreUiModel(10749, Res.string.genre_romance, Color(0xFFD84315)),   // Мелодрама
+        GenreUiModel(878, Res.string.genre_scifi, Color(0xFF00695C)),       // Фантастика
+        GenreUiModel(53, Res.string.genre_thriller, Color(0xFF424242)),     // Трилер
+        GenreUiModel(10752, Res.string.genre_war, Color(0xFF558B2F)),       // Військовий
+        GenreUiModel(37, Res.string.genre_western, Color(0xFF6D4C41)),      // Вестерн
+        GenreUiModel(10762, Res.string.genre_kids, Color(0xFFE91E63)),      // Дитячий
+        GenreUiModel(10764, Res.string.genre_reality, Color(0xFF9C27B0)),   // Реаліті
+        GenreUiModel(10767, Res.string.genre_talk, Color(0xFF009688))       // Ток-шоу
     )
+
+    // Жанри, яких не буває в Аніме (Документальний, Вестерн, Реаліті, Ток-шоу)
+    private val animeExcludedGenreIds = setOf(16, 99, 37, 10764, 10767)
+
+    // Жанри, яких не буває в повнометражних Фільмах (Реаліті, Ток-шоу)
+    private val movieExcludedGenreIds = setOf(10764, 10767)
+
+    private fun getGenresForCategory(categoryIndex: Int): List<GenreUiModel> {
+        return when (categoryIndex) {
+            1 -> masterGenres.filterNot { it.id in movieExcludedGenreIds }
+            3 -> masterGenres.filterNot { it.id in animeExcludedGenreIds }
+            else -> masterGenres
+        }
+    }
 
     init {
         loadData()
     }
 
     private fun loadData() {
-        val randomSelection = allGenres.shuffled().take(6)
+        val randomSelection = masterGenres
+            .filterNot { it.id in setOf(10764, 10767) }
+            .shuffled()
+            .take(6)
+
         mutableState.update {
             it.copy(
                 isLoading = true,
                 error = null,
                 randomGenres = randomSelection,
-                allGenres = allGenres
+                allGenres = getGenresForCategory(it.selectedCategoryIndex)
             )
         }
 
@@ -74,10 +93,20 @@ class SearchScreenModel(
         when (event) {
             is SearchEvent.OnQueryChanged -> {
                 mutableState.update { it.copy(query = event.query) }
-                performSearch(event.query, state.value.selectedCategoryIndex)
+                applyFiltersAndSearch(debounce = true)
             }
             is SearchEvent.OnCategorySelected -> {
-                mutableState.update { it.copy(selectedCategoryIndex = event.index) }
+                val allowedGenres = getGenresForCategory(event.index)
+                val allowedIds = allowedGenres.map { it.id }.toSet()
+                mutableState.update { state ->
+                    state.copy(
+                        selectedCategoryIndex = event.index,
+                        allGenres = allowedGenres,
+                        filters = state.filters.copy(
+                            selectedGenres = state.filters.selectedGenres.intersect(allowedIds)
+                        )
+                    )
+                }
                 applyFiltersAndSearch()
             }
             SearchEvent.OnRetry -> loadData()
@@ -94,18 +123,20 @@ class SearchScreenModel(
                 applyFiltersAndSearch()
             }
 
-            is SearchEvent.SetDecadeFilter -> {
-                mutableState.update {
-                    it.copy(filters = it.filters.copy(selectedDecade = event.decade, exactYear = ""))
+            is SearchEvent.ToggleDecadeFilter -> {
+                mutableState.update { state ->
+                    val current = state.filters.selectedDecades.toMutableSet()
+                    if (current.contains(event.decade)) current.remove(event.decade) else current.add(event.decade)
+                    state.copy(filters = state.filters.copy(selectedDecades = current, exactYear = ""))
                 }
                 applyFiltersAndSearch()
             }
 
             is SearchEvent.SetExactYearFilter -> {
                 mutableState.update {
-                    it.copy(filters = it.filters.copy(exactYear = event.year, selectedDecade = null))
+                    it.copy(filters = it.filters.copy(exactYear = event.year, selectedDecades = emptySet()))
                 }
-                applyFiltersAndSearch()
+                applyFiltersAndSearch(debounce = true)
             }
 
             is SearchEvent.SetCertificationFilter -> {
@@ -133,21 +164,34 @@ class SearchScreenModel(
         }
     }
 
-    private fun applyFiltersAndSearch(isLoadMore: Boolean = false) {
-        val hasFilters = state.value.filters.selectedGenres.isNotEmpty() ||
-                state.value.filters.selectedDecade != null ||
-                state.value.filters.exactYear.isNotEmpty() ||
-                state.value.filters.selectedCertification != null
+    private fun applyFiltersAndSearch(isLoadMore: Boolean = false, debounce: Boolean = false) {
+        val currentState = state.value
+        val hasFilters = currentState.filters.selectedGenres.isNotEmpty() ||
+                currentState.filters.selectedDecades.isNotEmpty() ||
+                currentState.filters.exactYear.isNotEmpty() ||
+                currentState.filters.selectedCertification != null
 
-        if (state.value.query.isNotBlank() || hasFilters) {
-            performSearch(state.value.query, state.value.selectedCategoryIndex, isLoadMore)
+        if (currentState.query.isNotBlank() || hasFilters || currentState.selectedCategoryIndex != 0) {
+            performSearch(
+                query = currentState.query,
+                categoryIndex = currentState.selectedCategoryIndex,
+                isLoadMore = isLoadMore,
+                debounce = debounce
+            )
         } else {
+            searchJob?.cancel()
             mutableState.update {
                 it.copy(searchResults = emptyList(), isSearching = false, currentPage = 1, canLoadMore = true)
             }
         }
     }
-    private fun performSearch(query: String, categoryIndex: Int, isLoadMore: Boolean = false) {
+
+    private fun performSearch(
+        query: String,
+        categoryIndex: Int,
+        isLoadMore: Boolean = false,
+        debounce: Boolean = false
+    ) {
         if (!isLoadMore) {
             searchJob?.cancel()
         } else if (state.value.isPaginating || !state.value.canLoadMore) {
@@ -157,7 +201,7 @@ class SearchScreenModel(
         val currentFilters = state.value.filters
         val domainFilters = SearchFilters(
             genres = currentFilters.selectedGenres,
-            decade = currentFilters.selectedDecade,
+            decades = currentFilters.selectedDecades,
             exactYear = currentFilters.exactYear,
             certification = currentFilters.selectedCertification
         )
@@ -168,8 +212,17 @@ class SearchScreenModel(
             if (isLoadMore) {
                 mutableState.update { it.copy(isPaginating = true) }
             } else {
-                mutableState.update { it.copy(isSearching = true, searchResults = emptyList(), canLoadMore = true, currentPage = 1) }
-                delay(500)
+                mutableState.update {
+                    it.copy(
+                        isSearching = true,
+                        searchResults = emptyList(),
+                        canLoadMore = true,
+                        currentPage = 1
+                    )
+                }
+                if (debounce) {
+                    delay(400)
+                }
             }
 
             searchMediaUseCase(query, categoryIndex, domainFilters, pageToLoad).fold(
@@ -177,7 +230,7 @@ class SearchScreenModel(
                     mutableState.update { currentState ->
                         if (isLoadMore) {
                             currentState.copy(
-                                searchResults = currentState.searchResults + newItems,
+                                searchResults = (currentState.searchResults + newItems).distinctBy { it.id },
                                 currentPage = pageToLoad,
                                 isPaginating = false,
                                 canLoadMore = newItems.isNotEmpty()

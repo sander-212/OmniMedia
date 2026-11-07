@@ -105,11 +105,11 @@ class SearchScreen : Screen {
             Spacer(modifier = Modifier.height(24.dp))
 
             val hasActiveFilters = state.filters.selectedGenres.isNotEmpty() ||
-                    state.filters.selectedDecade != null ||
+                    state.filters.selectedDecades.isNotEmpty() ||
                     state.filters.exactYear.isNotEmpty() ||
                     state.filters.selectedCertification != null
 
-            if (state.query.isNotBlank() || hasActiveFilters) {
+            if (state.query.isNotBlank() || hasActiveFilters || state.selectedCategoryIndex != 0) {
                 if (state.isSearching) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
@@ -169,7 +169,7 @@ class SearchScreen : Screen {
                     }
                 } else if (state.error != null && state.trendingItems.isEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth().height(165.dp), contentAlignment = Alignment.Center) {
-                        Text(text = "Error loading trends", color = Color.Red)
+                        Text(text = stringResource(Res.string.error_loading), color = Color.Red)
                     }
                 } else {
                     LazyRow(
@@ -486,8 +486,8 @@ fun FilterBottomSheetContent(
             decades.forEach { (year, label) ->
                 FilterChipUI(
                     text = label,
-                    isSelected = filters.selectedDecade == year,
-                    onClick = { onEvent(SearchEvent.SetDecadeFilter(if (filters.selectedDecade == year) null else year)) },
+                    isSelected = filters.selectedDecades.contains(year),
+                    onClick = { onEvent(SearchEvent.ToggleDecadeFilter(year)) },
                     selectedBgColor = primary,
                     unselectedBgColor = chipBg,
                     unselectedTextColor = chipTextUnselected
@@ -557,4 +557,3 @@ fun FilterChipUI(text: String, isSelected: Boolean, onClick: () -> Unit, selecte
         )
     }
 }
-

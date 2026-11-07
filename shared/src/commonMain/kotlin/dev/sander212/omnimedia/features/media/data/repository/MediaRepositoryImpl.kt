@@ -1,5 +1,6 @@
 package dev.sander212.omnimedia.features.media.data.repository
 
+import dev.sander212.omnimedia.core.utils.getDeviceLanguage
 import dev.sander212.omnimedia.features.media.data.mapper.toDomain
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaDetailDto
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponse
@@ -11,6 +12,7 @@ import dev.sander212.omnimedia.features.media.domain.model.SearchFilters
 import dev.sander212.omnimedia.features.media.domain.repository.MediaRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import kotlinx.coroutines.async
@@ -21,18 +23,203 @@ class MediaRepositoryImpl(
 ) : MediaRepository {
 
     private val ANIME_KEYWORD = "210024"
-    private val ADULT_KEYWORDS = "209714,11059,195669"
-    private val ANIME_AND_ADULT_KEYWORDS = "$ANIME_KEYWORD,$ADULT_KEYWORDS"
+    private val ADULT_KEYWORDS = "209714|11059|195669"
+    private val ANIME_AND_ADULT_KEYWORDS = "$ANIME_KEYWORD|$ADULT_KEYWORDS"
+
+    private val ANIME_EXCLUDED_GENRES_SET = setOf(10767, 10764, 10763, 99)
+    private val ANIME_EXCLUDED_TV_GENRES = "10767|10764|10763|99"
+
+    private fun isAnimeDto(dto: MediaListResponseDto): Boolean {
+        return dto.originalLanguage == "ja" && dto.genreIds?.contains(16) == true
+    }
+
+    private fun isValidAnimeItem(dto: MediaListResponseDto): Boolean {
+        val genres = dto.genreIds.orEmpty()
+        return genres.none { it in ANIME_EXCLUDED_GENRES_SET }
+    }
+
+    private fun isSafeTitle(dto: MediaListResponseDto): Boolean {
+        val titleLower = (dto.title ?: dto.name ?: "").lowercase()
+        return !titleLower.contains("hentai") && !titleLower.contains("porn")
+    }
+
+    private fun String.containsUnreadableScript(): Boolean {
+        return this.any { ch ->
+            ch in '\u3040'..'\u30FF' ||
+            ch in '\u4E00'..'\u9FFF' ||
+            ch in '\u3400'..'\u4DBF' ||
+            ch in '\uAC00'..'\uD7AF'
+        }
+    }
+
+    private suspend fun fetchListWithFallback(
+        endpoint: String,
+        block: HttpRequestBuilder.() -> Unit
+    ): List<MediaListResponseDto> {
+        val primaryResults = httpClient.get(endpoint) {
+            block()
+        }.body<MediaListResponse>().results
+
+        val deviceLang = getDeviceLanguage()
+        if (deviceLang.startsWith("en", ignoreCase = true) || primaryResults.isEmpty()) {
+            return primaryResults
+        }
+
+        val needsEnglishFallback = primaryResults.any { dto ->
+            val rawTitle = dto.title ?: dto.name ?: ""
+            rawTitle.isBlank() || rawTitle.containsUnreadableScript() || dto.posterPath.isNullOrBlank()
+        }
+
+        if (!needsEnglishFallback) {
+            return primaryResults
+        }
+
+        return try {
+            val enResults = httpClient.get(endpoint) {
+                block()
+                parameter("language", "en-US")
+            }.body<MediaListResponse>().results
+
+            val enMap = enResults.associateBy { it.id }
+
+            primaryResults.map { dto ->
+                val enDto = enMap[dto.id] ?: return@map dto
+                val rawTitle = dto.title ?: dto.name ?: ""
+                val useEnTitle = rawTitle.isBlank() || rawTitle.containsUnreadableScript()
+
+                dto.copy(
+                    title = if (dto.title != null && useEnTitle) (enDto.title ?: dto.title) else dto.title,
+                    name = if (dto.name != null && useEnTitle) (enDto.name ?: dto.name) else dto.name,
+                    posterPath = dto.posterPath?.takeIf { it.isNotBlank() } ?: enDto.posterPath
+                )
+            }
+        } catch (e: Exception) {
+            primaryResults
+        }
+    }
+
+    private fun mapToMovieGenres(genres: Set<Int>): Set<Int> {
+        return genres.mapNotNull { id ->
+            when (id) {
+                10762 -> 10751
+                10764, 10767 -> null
+                else -> id
+            }
+        }.toSet()
+    }
+
+    private fun mapToTvDirectGenres(genres: Set<Int>): Set<Int> {
+        return genres.mapNotNull { id ->
+            when (id) {
+                28, 12 -> 10759
+                878, 14 -> 10765
+                10752 -> 10768
+                53 -> 9648
+                10749, 27, 36, 10402 -> null
+                else -> id
+            }
+        }.toSet()
+    }
+
+    private fun mapToTvKeywords(genres: Set<Int>): String? {
+        val keywordIds = mutableListOf<String>()
+        if (10749 in genres) { // Romance
+            keywordIds.addAll(listOf("9840", "267998", "14636", "195722", "255259"))
+        }
+        if (27 in genres) { // Horror
+            keywordIds.addAll(listOf("315058", "6152", "161261", "12377", "13141", "256183"))
+        }
+        if (36 in genres) { // History
+            keywordIds.addAll(listOf("15060", "210608", "1462", "233450", "5091"))
+        }
+        if (10402 in genres) { // Music
+            keywordIds.addAll(listOf("6029", "4344", "18001", "241738", "196205", "162795"))
+        }
+        return keywordIds.distinct().joinToString("|").takeIf { it.isNotEmpty() }
+    }
+
+    private fun mapToTvFallbackGenres(genres: Set<Int>): Set<Int> {
+        return genres.flatMap { id ->
+            when (id) {
+                28, 12 -> listOf(10759)
+                878, 14 -> listOf(10765)
+                10752 -> listOf(10768)
+                53 -> listOf(9648, 80, 10759) // Thriller on TV -> Mystery, Crime, Action & Adventure
+                10749 -> listOf(18, 35)       // Romance -> Drama, Comedy
+                27 -> listOf(9648, 10765)     // Horror -> Mystery, Sci-Fi & Fantasy
+                36 -> listOf(10768, 18)       // History -> War & Politics, Drama
+                10402 -> listOf(35, 18)       // Music -> Comedy, Drama
+                else -> listOf(id)
+            }
+        }.toSet()
+    }
+
+    private fun matchesClientSideGenres(dtoGenreIds: List<Int>?, selectedGenres: Set<Int>): Boolean {
+        if (selectedGenres.isEmpty()) return true
+        val actualIds = dtoGenreIds?.toSet() ?: return false
+        return selectedGenres.any { selected ->
+            val equivalents = when (selected) {
+                28, 12 -> setOf(selected, 10759)
+                14, 878 -> setOf(selected, 10765)
+                10752 -> setOf(10752, 10768)
+                53 -> setOf(53, 9648, 80, 10759)
+                27 -> setOf(27, 9648, 10765)
+                10749 -> setOf(10749, 18, 35)
+                36 -> setOf(36, 10768, 18)
+                10402 -> setOf(10402, 35, 18)
+                10762 -> setOf(10762, 10751)
+                else -> setOf(selected)
+            }
+            actualIds.any { it in equivalents }
+        }
+    }
+
+    private fun matchesDateFilters(dto: MediaListResponseDto, filters: SearchFilters?): Boolean {
+        if (filters == null) return true
+        if (filters.exactYear.isEmpty() && filters.decades.isEmpty()) return true
+        val dateString = dto.releaseDate ?: dto.firstAirDate ?: ""
+        val releaseYear = dateString.substringBefore("-").toIntOrNull() ?: return false
+        return when {
+            filters.exactYear.isNotEmpty() -> releaseYear.toString() == filters.exactYear
+            filters.decades.isNotEmpty() -> filters.decades.any { decade -> releaseYear in decade..(decade + 9) }
+            else -> true
+        }
+    }
+
+    private fun matchesClientSideCert(dto: MediaListResponseDto, rawCert: String?, selectedGenres: Set<Int>): Boolean {
+        if (rawCert.isNullOrBlank()) return true
+        val genres = dto.genreIds.orEmpty().toSet()
+        return when (rawCert) {
+            "G", "TV-G" -> {
+                val forbidden = setOf(27, 53, 80, 10752, 10768) - selectedGenres
+                genres.none { it in forbidden }
+            }
+            "PG", "TV-PG" -> {
+                val forbidden = setOf(27, 80) - selectedGenres
+                genres.none { it in forbidden }
+            }
+            "PG-13", "TV-14" -> {
+                val forbidden = setOf(10762) - selectedGenres
+                genres.none { it in forbidden }
+            }
+            "R", "NC-17", "TV-MA" -> {
+                val forbidden = setOf(10762, 10751) - selectedGenres
+                genres.none { it in forbidden }
+            }
+            else -> true
+        }
+    }
 
     override suspend fun getTrendingMovies(): Result<List<MediaPreview>> {
         return try {
-            val response = httpClient.get("discover/movie") {
+            val results = fetchListWithFallback("discover/movie") {
                 parameter("sort_by", "popularity.desc")
                 parameter("include_adult", "false")
                 parameter("vote_count.gte", "50")
                 parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
-            }.body<MediaListResponse>()
-            val items = response.results
+            }
+            val items = results
+                .filter { !isAnimeDto(it) && isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
             Result.success(items)
@@ -43,13 +230,14 @@ class MediaRepositoryImpl(
 
     override suspend fun getTrendingSerials(): Result<List<MediaPreview>> {
         return try {
-            val response = httpClient.get("discover/tv") {
+            val results = fetchListWithFallback("discover/tv") {
                 parameter("sort_by", "popularity.desc")
                 parameter("include_adult", "false")
                 parameter("vote_count.gte", "50")
                 parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
-            }.body<MediaListResponse>()
-            val items = response.results
+            }
+            val items = results
+                .filter { !isAnimeDto(it) && isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
             Result.success(items)
@@ -62,33 +250,35 @@ class MediaRepositoryImpl(
         return try {
             coroutineScope {
                 val tvAnimeDeferred = async {
-                    httpClient.get("discover/tv") {
+                    fetchListWithFallback("discover/tv") {
                         parameter("with_genres", "16")
+                        parameter("without_genres", ANIME_EXCLUDED_TV_GENRES)
                         parameter("with_original_language", "ja")
-                        parameter("with_keywords", ANIME_KEYWORD)
                         parameter("without_keywords", ADULT_KEYWORDS)
                         parameter("sort_by", "popularity.desc")
                         parameter("include_adult", "false")
                         parameter("vote_count.gte", "50")
-                    }.body<MediaListResponse>()
+                    }
                 }
 
                 val movieAnimeDeferred = async {
-                    httpClient.get("discover/movie") {
+                    fetchListWithFallback("discover/movie") {
                         parameter("with_genres", "16")
+                        parameter("without_genres", "99")
                         parameter("with_original_language", "ja")
-                        parameter("with_keywords", ANIME_KEYWORD)
                         parameter("without_keywords", ADULT_KEYWORDS)
                         parameter("sort_by", "popularity.desc")
                         parameter("include_adult", "false")
                         parameter("vote_count.gte", "50")
-                    }.body<MediaListResponse>()
+                    }
                 }
 
-                val tvAnime = tvAnimeDeferred.await().results
-                val movieAnime = movieAnimeDeferred.await().results
+                val tvAnime = tvAnimeDeferred.await()
+                val movieAnime = movieAnimeDeferred.await()
 
                 val combinedAnime = (tvAnime + movieAnime)
+                    .filter { isSafeTitle(it) && isValidAnimeItem(it) }
+                    .distinctBy { it.id }
                     .sortedByDescending { it.popularity ?: 0.0 }
                     .take(20)
                     .map { it.toDomain() }
@@ -104,8 +294,10 @@ class MediaRepositoryImpl(
     override suspend fun getMediaDetails(id: Int, isMovie: Boolean): Result<MediaDetail> {
         return try {
             val path = if (isMovie) "movie/$id" else "tv/$id"
+            val lang = getDeviceLanguage().substringBefore("-").lowercase()
             val response = httpClient.get(path) {
-                parameter("append_to_response", "credits,videos")
+                parameter("append_to_response", "credits,videos,translations")
+                parameter("include_video_language", "$lang,en,ja,null")
             }.body<MediaDetailDto>()
 
             Result.success(response.toDomain())
@@ -116,35 +308,60 @@ class MediaRepositoryImpl(
 
     override suspend fun getMediaList(type: MediaType, page: Int): Result<List<MediaPreview>> {
         return try {
-            val response = when (type) {
-                MediaType.MOVIE -> httpClient.get("discover/movie") {
+            val results = when (type) {
+                MediaType.MOVIE -> fetchListWithFallback("discover/movie") {
                     parameter("page", page)
                     parameter("sort_by", "popularity.desc")
                     parameter("include_adult", "false")
                     parameter("vote_count.gte", "50")
                     parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
-                }.body<MediaListResponse>()
+                }.filter { !isAnimeDto(it) }
 
-                MediaType.SERIAL -> httpClient.get("discover/tv") {
+                MediaType.SERIAL -> fetchListWithFallback("discover/tv") {
                     parameter("page", page)
                     parameter("sort_by", "popularity.desc")
                     parameter("include_adult", "false")
                     parameter("vote_count.gte", "50")
                     parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
-                }.body<MediaListResponse>()
+                }.filter { !isAnimeDto(it) }
 
-                MediaType.ANIME -> httpClient.get("discover/tv") {
-                    parameter("page", page)
-                    parameter("with_genres", "16")
-                    parameter("with_original_language", "ja")
-                    parameter("with_keywords", ANIME_KEYWORD)
-                    parameter("without_keywords", ADULT_KEYWORDS)
-                    parameter("sort_by", "popularity.desc")
-                    parameter("include_adult", "false")
-                    parameter("vote_count.gte", "50")
-                }.body<MediaListResponse>()
+                MediaType.ANIME -> coroutineScope {
+                    val tvDeferred = async {
+                        try {
+                            fetchListWithFallback("discover/tv") {
+                                parameter("page", page)
+                                parameter("with_genres", "16")
+                                parameter("without_genres", ANIME_EXCLUDED_TV_GENRES)
+                                parameter("with_original_language", "ja")
+                                parameter("without_keywords", ADULT_KEYWORDS)
+                                parameter("sort_by", "popularity.desc")
+                                parameter("include_adult", "false")
+                                parameter("vote_count.gte", "30")
+                            }
+                        } catch (e: Exception) { emptyList() }
+                    }
+                    val movieDeferred = async {
+                        try {
+                            fetchListWithFallback("discover/movie") {
+                                parameter("page", page)
+                                parameter("with_genres", "16")
+                                parameter("without_genres", "99")
+                                parameter("with_original_language", "ja")
+                                parameter("without_keywords", ADULT_KEYWORDS)
+                                parameter("sort_by", "popularity.desc")
+                                parameter("include_adult", "false")
+                                parameter("vote_count.gte", "30")
+                            }
+                        } catch (e: Exception) { emptyList() }
+                    }
+                    (tvDeferred.await() + movieDeferred.await())
+                        .filter { isValidAnimeItem(it) }
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.popularity ?: 0.0 }
+                }
             }
-            val items = response.results
+            val items = results
+                .filter { isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
             Result.success(items)
@@ -155,16 +372,13 @@ class MediaRepositoryImpl(
 
     override suspend fun getTrendingAll(): Result<List<MediaPreview>> {
         return try {
-            val response = httpClient.get("trending/all/week") {
+            val results = fetchListWithFallback("trending/all/week") {
                 parameter("include_adult", "false")
-            }.body<MediaListResponse>()
+            }
 
-            val items = response.results
+            val items = results
                 .filter { it.title != null || it.name != null }
-                .filter { dto ->
-                    val titleLower = (dto.title ?: dto.name ?: "").lowercase()
-                    !titleLower.contains("hentai") && !titleLower.contains("porn")
-                }
+                .filter { isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
             Result.success(items)
@@ -176,37 +390,48 @@ class MediaRepositoryImpl(
     override suspend fun getMediaByGenre(genreId: Int, page: Int): Result<List<MediaPreview>> {
         return try {
             coroutineScope {
+                val genreSet = setOf(genreId)
+                val movieGenres = mapToMovieGenres(genreSet)
+                val tvDirectGenres = mapToTvDirectGenres(genreSet)
+                val tvKeywords = mapToTvKeywords(genreSet)
+
                 val tvDeferred = async {
                     try {
-                        httpClient.get("discover/tv") {
-                            parameter("with_genres", genreId.toString())
+                        fetchListWithFallback("discover/tv") {
+                            if (genreId == 53) {
+                                parameter("with_genres", "9648|80")
+                            } else if (tvDirectGenres.isNotEmpty()) {
+                                parameter("with_genres", tvDirectGenres.joinToString(","))
+                            }
+                            if (tvKeywords != null) {
+                                parameter("with_keywords", tvKeywords)
+                            }
                             parameter("page", page)
                             parameter("sort_by", "popularity.desc")
                             parameter("include_adult", "false")
                             parameter("without_keywords", ADULT_KEYWORDS)
-                        }.body<MediaListResponse>()
-                    } catch (e: Exception) { null }
+                        }
+                    } catch (e: Exception) { emptyList() }
                 }
                 val movieDeferred = async {
+                    if (movieGenres.isEmpty()) return@async emptyList<MediaListResponseDto>()
                     try {
-                        httpClient.get("discover/movie") {
-                            parameter("with_genres", genreId.toString())
+                        fetchListWithFallback("discover/movie") {
+                            parameter("with_genres", movieGenres.joinToString(","))
                             parameter("page", page)
                             parameter("sort_by", "popularity.desc")
                             parameter("include_adult", "false")
                             parameter("without_keywords", ADULT_KEYWORDS)
-                        }.body<MediaListResponse>()
-                    } catch (e: Exception) { null }
+                        }
+                    } catch (e: Exception) { emptyList() }
                 }
 
-                val tvResults = tvDeferred.await()?.results ?: emptyList()
-                val movieResults = movieDeferred.await()?.results ?: emptyList()
+                val tvResults = tvDeferred.await()
+                val movieResults = movieDeferred.await()
 
                 val combined = (tvResults + movieResults)
-                    .filter { dto ->
-                        val titleLower = (dto.title ?: dto.name ?: "").lowercase()
-                        !titleLower.contains("hentai") && !titleLower.contains("porn")
-                    }
+                    .filter { isSafeTitle(it) }
+                    .distinctBy { it.id }
                     .sortedByDescending { it.popularity ?: 0.0 }
                     .map { it.toDomain() }
                     .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
@@ -225,76 +450,192 @@ class MediaRepositoryImpl(
         filters: SearchFilters?
     ): Result<List<MediaPreview>> {
         return try {
+            val selectedGenres = filters?.genres.orEmpty()
+            val selectedDecades = filters?.decades.orEmpty()
+            val rawCert = filters?.certification?.takeIf { it.isNotEmpty() }
+
             val rawResults = if (query.isNotBlank()) {
-                val response = when (categoryIndex) {
-                    1 -> httpClient.get("search/movie") {
-                        parameter("query", query)
-                        parameter("page", page)
-                        parameter("include_adult", "false")
-                    }.body<MediaListResponse>()
-                    2 -> httpClient.get("search/tv") {
-                        parameter("query", query)
-                        parameter("page", page)
-                        parameter("include_adult", "false")
-                    }.body<MediaListResponse>()
-                    else -> httpClient.get("search/multi") {
-                        parameter("query", query)
-                        parameter("page", page)
-                        parameter("include_adult", "false")
-                    }.body<MediaListResponse>()
+                coroutineScope {
+                    val endpoint = when (categoryIndex) {
+                        1 -> "search/movie"
+                        2 -> "search/tv"
+                        else -> "search/multi"
+                    }
+
+                    val primaryDeferred = async {
+                        fetchListWithFallback(endpoint) {
+                            parameter("query", query)
+                            parameter("page", page)
+                            parameter("include_adult", "false")
+                        }
+                    }
+
+                    val enDeferred = async {
+                        if (getDeviceLanguage().startsWith("en", ignoreCase = true)) {
+                            emptyList()
+                        } else {
+                            try {
+                                httpClient.get(endpoint) {
+                                    parameter("query", query)
+                                    parameter("page", page)
+                                    parameter("include_adult", "false")
+                                    parameter("language", "en-US")
+                                }.body<MediaListResponse>().results
+                            } catch (e: Exception) {
+                                emptyList()
+                            }
+                        }
+                    }
+
+                    val primaryList = primaryDeferred.await()
+                    val enList = enDeferred.await()
+                    val enMap = enList.associateBy { it.id }
+
+                    val mergedPrimary = primaryList.map { dto ->
+                        val enDto = enMap[dto.id] ?: return@map dto
+                        val rawTitle = dto.title ?: dto.name ?: ""
+                        val useEnTitle = rawTitle.isBlank() || rawTitle.containsUnreadableScript()
+                        dto.copy(
+                            title = if (dto.title != null && useEnTitle) (enDto.title ?: dto.title) else dto.title,
+                            name = if (dto.name != null && useEnTitle) (enDto.name ?: dto.name) else dto.name,
+                            posterPath = dto.posterPath?.takeIf { it.isNotBlank() } ?: enDto.posterPath
+                        )
+                    }
+
+                    val primaryIds = mergedPrimary.map { it.id }.toSet()
+                    val additionalFromEn = enList.filter { it.id !in primaryIds }
+                    mergedPrimary + additionalFromEn
                 }
-                response.results
             } else {
                 coroutineScope {
-                    val movieGenreParam = filters?.genres?.joinToString(",")?.takeIf { it.isNotEmpty() }
-                    val tvGenreParam = filters?.genres?.map { id ->
-                        when (id) {
-                            28, 12 -> 10759
-                            878, 14 -> 10765
-                            10752 -> 10768
-                            else -> id
-                        }
-                    }?.toSet()?.joinToString(",")?.takeIf { it.isNotEmpty() }
+                    val movieGenres = mapToMovieGenres(selectedGenres)
+                    val hasOnlyTvGenres = selectedGenres.isNotEmpty() && movieGenres.isEmpty()
+
+                    val tvDirectGenres = mapToTvDirectGenres(selectedGenres)
+                    val tvKeywords = mapToTvKeywords(selectedGenres)
+                    val tvFallbackGenres = mapToTvFallbackGenres(selectedGenres)
 
                     val yearParam = filters?.exactYear?.takeIf { it.isNotEmpty() }
-                    val dateGte = filters?.decade?.let { "$it-01-01" }
-                    val dateLte = filters?.decade?.let { "${it + 9}-12-31" }
-
-                    val rawCert = filters?.certification?.takeIf { it.isNotEmpty() }
+                    val minDecade = selectedDecades.minOrNull()
+                    val maxDecade = selectedDecades.maxOrNull()
+                    val dateGte = minDecade?.let { "$it-01-01" }
+                    val dateLte = maxDecade?.let { "${it + 9}-12-31" }
 
                     val movieCert = when (rawCert) {
                         "TV-14" -> "PG-13"
                         "TV-MA" -> "R"
+                        "TV-PG" -> "PG"
+                        "TV-G" -> "G"
                         else -> rawCert
                     }
 
-                    val tvCert = when (rawCert) {
-                        "PG-13" -> "TV-14"
-                        "R", "NC-17" -> "TV-MA"
-                        "PG" -> "TV-PG"
-                        "G" -> "TV-G"
-                        else -> rawCert
-                    }
+                    val movieWithoutGenres = buildSet {
+                        if (categoryIndex == 3) add(99)
+                        when (rawCert) {
+                            "G", "TV-G" -> addAll(setOf(27, 53, 80, 10752) - selectedGenres)
+                            "PG", "TV-PG" -> addAll(setOf(27, 80) - selectedGenres)
+                            "R", "NC-17", "TV-MA" -> addAll(setOf(10751, 10762) - selectedGenres)
+                        }
+                    }.joinToString("|").takeIf { it.isNotEmpty() }
+
+                    val tvWithoutGenres = buildSet {
+                        if (categoryIndex == 3) addAll(ANIME_EXCLUDED_GENRES_SET)
+                        when (rawCert) {
+                            "G", "TV-G" -> addAll(setOf(80, 9648, 10768) - tvDirectGenres)
+                            "PG", "TV-PG" -> addAll(setOf(80, 10768) - tvDirectGenres)
+                            "PG-13", "TV-14" -> addAll(setOf(10762) - tvDirectGenres)
+                            "R", "NC-17", "TV-MA" -> addAll(setOf(10762, 10751) - tvDirectGenres)
+                        }
+                    }.joinToString("|").takeIf { it.isNotEmpty() }
+
+                    val tvWithoutKeywords = buildList {
+                        if (categoryIndex == 2) add(ANIME_KEYWORD)
+                        addAll(ADULT_KEYWORDS.split("|"))
+                        when (rawCert) {
+                            "G", "TV-G", "PG", "TV-PG" -> addAll(listOf("315058", "9714", "10714", "12565", "256183"))
+                        }
+                    }.distinct().joinToString("|")
 
                     val movieDeferred = async {
-                        if (categoryIndex == 2 || categoryIndex == 3) return@async emptyList<MediaListResponseDto>()
+                        if (categoryIndex == 2 || hasOnlyTvGenres) return@async emptyList<MediaListResponseDto>()
                         try {
-                            httpClient.get("discover/movie") {
-                                parameter("page", page)
-                                parameter("sort_by", "popularity.desc")
-                                parameter("include_adult", "false")
-                                parameter("without_keywords", ADULT_KEYWORDS)
+                            suspend fun queryMovies(
+                                genreParam: String?,
+                                certMode: String = "exact" // "exact", "broad", "none"
+                            ): List<MediaListResponseDto> {
+                                return fetchListWithFallback("discover/movie") {
+                                    parameter("page", page)
+                                    parameter("sort_by", "popularity.desc")
+                                    parameter("include_adult", "false")
 
-                                movieGenreParam?.let { parameter("with_genres", it) }
-                                yearParam?.let { parameter("primary_release_year", it) }
-                                dateGte?.let { parameter("primary_release_date.gte", it) }
-                                dateLte?.let { parameter("primary_release_date.lte", it) }
+                                    if (categoryIndex == 3) {
+                                        parameter("with_original_language", "ja")
+                                        parameter("without_keywords", ADULT_KEYWORDS)
+                                    } else if (categoryIndex == 1) {
+                                        parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
+                                    } else {
+                                        parameter("without_keywords", ADULT_KEYWORDS)
+                                    }
 
-                                movieCert?.let {
-                                    parameter("certification_country", "US")
-                                    parameter("certification", it)
+                                    movieWithoutGenres?.let { parameter("without_genres", it) }
+                                    genreParam?.let { parameter("with_genres", it) }
+                                    yearParam?.let { parameter("primary_release_year", it) }
+                                    dateGte?.let { parameter("primary_release_date.gte", it) }
+                                    dateLte?.let { parameter("primary_release_date.lte", it) }
+
+                                    if (movieCert != null && certMode != "none") {
+                                        parameter("certification_country", "US")
+                                        when (certMode) {
+                                            "exact" -> parameter("certification", movieCert)
+                                            "broad" -> when (movieCert) {
+                                                // У 70-х та на початку 80-х рейтингу PG-13 ще не існувало (був PG або R), а NC-17 з'явився лише у 1990
+                                                "PG-13" -> parameter("certification.lte", "PG-13")
+                                                "NC-17" -> parameter("certification.gte", "R")
+                                                "G" -> parameter("certification.lte", "PG")
+                                                else -> parameter("certification", movieCert)
+                                            }
+                                        }
+                                    }
                                 }
-                            }.body<MediaListResponse>().results
+                            }
+
+                            val primaryGenreParam = if (categoryIndex == 3) {
+                                (movieGenres + 16).joinToString(",")
+                            } else {
+                                movieGenres.joinToString(",").takeIf { it.isNotEmpty() }
+                            }
+
+                            var results = queryMovies(primaryGenreParam, certMode = "exact")
+
+                            // Якщо точний сертифікат дав мало результатів (наприклад, PG-13 або NC-17 у 70-х/80-х роках), розширюємо діапазон сертифіката
+                            if (results.size < 6 && movieCert != null) {
+                                val broadCertResults = queryMovies(primaryGenreParam, certMode = "broad")
+                                results = (results + broadCertResults).distinctBy { it.id }
+                            }
+
+                            // Для японських аніме-фільмів або старих фільмів без американського сертифіката
+                            if (results.size < 6 && movieCert != null) {
+                                val noCertResults = queryMovies(primaryGenreParam, certMode = "none")
+                                    .filter { matchesClientSideCert(it, rawCert, selectedGenres) }
+                                results = (results + noCertResults).distinctBy { it.id }
+                            }
+
+                            // Якщо обрано кілька жанрів через І (кома) і результатів мало — доповнюємо через АБО (pipe)
+                            if (results.size < 6 && movieGenres.size > 1) {
+                                val broader = if (categoryIndex == 3) {
+                                    queryMovies("16", certMode = "none")
+                                        .filter { matchesClientSideGenres(it.genreIds, selectedGenres) && matchesClientSideCert(it, rawCert, selectedGenres) }
+                                } else {
+                                    queryMovies(movieGenres.joinToString("|"), certMode = if (movieCert != null) "broad" else "none")
+                                }
+                                results = (results + broader).distinctBy { it.id }
+                            }
+
+                            if (categoryIndex == 1) {
+                                results.filter { !isAnimeDto(it) }
+                            } else {
+                                results
+                            }
                         } catch (e: Exception) {
                             emptyList()
                         }
@@ -303,77 +644,129 @@ class MediaRepositoryImpl(
                     val tvDeferred = async {
                         if (categoryIndex == 1) return@async emptyList<MediaListResponseDto>()
                         try {
-                            httpClient.get("discover/tv") {
-                                parameter("page", page)
-                                parameter("sort_by", "popularity.desc")
-                                parameter("include_adult", "false")
+                            suspend fun queryTv(
+                                genreParam: String?,
+                                keywordParam: String?
+                            ): List<MediaListResponseDto> {
+                                return fetchListWithFallback("discover/tv") {
+                                    parameter("page", page)
+                                    parameter("sort_by", "popularity.desc")
+                                    parameter("include_adult", "false")
 
-                                if (categoryIndex == 3) {
-                                    parameter("with_original_language", "ja")
-                                    parameter("with_keywords", ANIME_KEYWORD)
-                                    parameter("without_keywords", ADULT_KEYWORDS)
-                                    val animeGenres = if (tvGenreParam != null) "$tvGenreParam,16" else "16"
-                                    parameter("with_genres", animeGenres)
-                                } else {
-                                    tvGenreParam?.let { parameter("with_genres", it) }
-                                    if (categoryIndex == 2) {
-                                        parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
-                                    } else {
-                                        parameter("without_keywords", ADULT_KEYWORDS)
+                                    if (categoryIndex == 3) {
+                                        parameter("with_original_language", "ja")
                                     }
-                                }
 
-                                yearParam?.let { parameter("first_air_date_year", it) }
-                                dateGte?.let { parameter("first_air_date.gte", it) }
-                                dateLte?.let { parameter("first_air_date.lte", it) }
+                                    parameter("without_keywords", tvWithoutKeywords)
+                                    tvWithoutGenres?.let { parameter("without_genres", it) }
 
-                                tvCert?.let {
-                                    parameter("certification_country", "US")
-                                    parameter("certification", it)
+                                    genreParam?.let { parameter("with_genres", it) }
+                                    keywordParam?.let { parameter("with_keywords", it) }
+
+                                    yearParam?.let { parameter("first_air_date_year", it) }
+                                    dateGte?.let { parameter("first_air_date.gte", it) }
+                                    dateLte?.let { parameter("first_air_date.lte", it) }
                                 }
-                            }.body<MediaListResponse>().results
+                            }
+
+                            // Якщо жанри не обрані, але обрано віковий рейтинг — підбираємо відповідні вікові жанри для TV/Аніме
+                            val defaultCertTvGenres: String? = if (selectedGenres.isEmpty() && rawCert != null) {
+                                when (rawCert) {
+                                    "G", "TV-G" -> if (categoryIndex == 3) "16,10751" else "10762|10751"
+                                    "PG", "TV-PG" -> if (categoryIndex == 3) "16,10751" else "10751|10762|16|35"
+                                    "PG-13", "TV-14" -> if (categoryIndex == 3) "16,10759" else "10759|10765|18|35|9648"
+                                    "R", "NC-17", "TV-MA" -> if (categoryIndex == 3) "16,9648" else "80|9648|10768|18"
+                                    else -> null
+                                }
+                            } else null
+
+                            val primaryTvGenres = when {
+                                defaultCertTvGenres != null -> defaultCertTvGenres
+                                categoryIndex == 3 -> (tvDirectGenres + 16).joinToString(",")
+                                selectedGenres == setOf(53) -> "9648|80" // Для трилерів у серіалах беремо Детектив АБО Кримінал
+                                else -> tvDirectGenres.joinToString(",").takeIf { it.isNotEmpty() }
+                            }
+
+                            var results = queryTv(primaryTvGenres, tvKeywords)
+
+                            // Якщо для Аніме обрано віковий рейтинг без жанру, або обрано Трилер (53) — доповнюємо суміжними жанрами
+                            if (categoryIndex == 3 && results.size < 10) {
+                                if (selectedGenres.isEmpty() && rawCert in setOf("R", "NC-17", "TV-MA")) {
+                                    val actionMature = queryTv("16,10759", keywordParam = "315058|6152|161261|9714|12565|256183")
+                                    val crimeMature = queryTv("16,80", keywordParam = null)
+                                    results = (results + actionMature + crimeMature).distinctBy { it.id }
+                                } else if (53 in selectedGenres) {
+                                    val crimeAnime = queryTv("16,80", tvKeywords)
+                                    val actionThrillerAnime = queryTv("16,10759", tvKeywords)
+                                    results = (results + crimeAnime + actionThrillerAnime).distinctBy { it.id }
+                                }
+                            }
+
+                            // Якщо жанри з тегами (Романтика, Жахи, Історія, Музика) або вузька комбінація з десятиліттям дали мало результатів — доповнюємо TV-жанрами
+                            if (results.size < 6 && (tvKeywords != null || selectedGenres.isNotEmpty())) {
+                                if (categoryIndex == 3) {
+                                    val fallbackGenresList = tvFallbackGenres.map { g -> queryTv("16,$g", keywordParam = null) }.flatten()
+                                    results = (results + fallbackGenresList).distinctBy { it.id }
+                                } else {
+                                    val fallbackParam = tvFallbackGenres.joinToString("|").takeIf { it.isNotEmpty() }
+                                    val fallbackResults = queryTv(fallbackParam, keywordParam = null)
+                                    results = (results + fallbackResults).distinctBy { it.id }
+                                }
+                            }
+
+                            // Якщо все одно мало результатів для Аніме за старі десятиліття (70s/80s) — беремо все аніме цього періоду з клієнтською фільтрацією жанру
+                            if (results.size < 6 && categoryIndex == 3 && selectedGenres.isNotEmpty()) {
+                                val periodAnime = queryTv("16", keywordParam = null)
+                                    .filter { matchesClientSideGenres(it.genreIds, selectedGenres) }
+                                results = (results + periodAnime).distinctBy { it.id }
+                            }
+
+                            if (categoryIndex == 2) {
+                                results.filter { !isAnimeDto(it) }
+                            } else if (categoryIndex == 3) {
+                                results.filter { isValidAnimeItem(it) }
+                            } else {
+                                results
+                            }
                         } catch (e: Exception) {
                             emptyList()
                         }
                     }
 
-                    (movieDeferred.await() + tvDeferred.await()).sortedByDescending { it.popularity ?: 0.0 }
+                    (movieDeferred.await() + tvDeferred.await())
+                        .distinctBy { it.id }
+                        .filter { matchesDateFilters(it, filters) && matchesClientSideCert(it, rawCert, selectedGenres) }
+                        .sortedByDescending { it.popularity ?: 0.0 }
                 }
             }
 
-            var filtered = rawResults.filter { it.title != null || it.name != null }
-
-            filtered = filtered.filter { dto ->
-                val titleLower = (dto.title ?: dto.name ?: "").lowercase()
-                !titleLower.contains("hentai") && !titleLower.contains("porn")
-            }
+            var filtered = rawResults
+                .filter { it.title != null || it.name != null }
+                .filter { isSafeTitle(it) }
 
             if (query.isNotBlank()) {
                 filtered = filtered.filter { dto ->
-                    val isAnime = dto.originalLanguage == "ja" && dto.genreIds?.contains(16) == true
+                    val isAnime = isAnimeDto(dto)
                     when (categoryIndex) {
-                        2 -> !isAnime
-                        3 -> isAnime
+                        1 -> dto.title != null && !isAnime
+                        2 -> dto.name != null && !isAnime
+                        3 -> isAnime && isValidAnimeItem(dto)
                         else -> true
                     }
                 }
 
                 if (filters != null) {
                     filtered = filtered.filter { dto ->
-                        val matchGenre = if (filters.genres.isEmpty()) true else dto.genreIds?.any { it in filters.genres } == true
-                        val dateString = dto.releaseDate ?: dto.firstAirDate ?: ""
-                        val releaseYear = dateString.substringBefore("-").toIntOrNull()
-                        val matchYear = when {
-                            filters.exactYear.isNotEmpty() -> releaseYear?.toString() == filters.exactYear
-                            filters.decade != null -> releaseYear != null && releaseYear in filters.decade until (filters.decade + 10)
-                            else -> true
-                        }
-                        matchGenre && matchYear
+                        val matchGenre = matchesClientSideGenres(dto.genreIds, filters.genres)
+                        val matchYear = matchesDateFilters(dto, filters)
+                        val matchCert = matchesClientSideCert(dto, rawCert, filters.genres)
+                        matchGenre && matchYear && matchCert
                     }
                 }
             }
 
             val items = filtered
+                .distinctBy { it.id }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") }
 

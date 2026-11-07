@@ -266,8 +266,10 @@ private fun ProfileStatsCard(state: ProfileState, cardColor: Color, onBgColor: C
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 200.dp)
             .background(cardColor, RoundedCornerShape(24.dp))
-            .padding(20.dp)
+            .padding(20.dp),
+        contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
@@ -275,7 +277,7 @@ private fun ProfileStatsCard(state: ProfileState, cardColor: Color, onBgColor: C
                 contentDescription = "Avatar",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(90.dp)
+                    .size(135.dp)
                     .clip(CircleShape)
             )
             Spacer(modifier = Modifier.width(24.dp))
@@ -330,13 +332,13 @@ private fun StatItem(
         Text(
             text = value,
             color = onBgColor,
-            fontSize = 20.sp,
+            fontSize = 23.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
             text = label,
             color = secondaryTextColor,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
