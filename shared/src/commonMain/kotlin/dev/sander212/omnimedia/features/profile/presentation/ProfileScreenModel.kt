@@ -13,6 +13,8 @@ import dev.sander212.omnimedia.features.user.domain.usecase.UploadAvatarUseCase
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.*
 
 class ProfileScreenModel(
     private val getUserProfileUseCase: GetUserProfileUseCase,
@@ -21,7 +23,30 @@ class ProfileScreenModel(
     private val getLibraryItemsUseCase: GetLibraryItemsUseCase
 ) : StateScreenModel<ProfileState>(ProfileState()) {
 
+    private val allGenreOptions = listOf(
+        ProfileGenreOption(28, Res.string.genre_action),
+        ProfileGenreOption(12, Res.string.genre_adventure),
+        ProfileGenreOption(16, Res.string.genre_animation),
+        ProfileGenreOption(35, Res.string.genre_comedy),
+        ProfileGenreOption(80, Res.string.genre_crime),
+        ProfileGenreOption(99, Res.string.genre_documentary),
+        ProfileGenreOption(18, Res.string.genre_drama),
+        ProfileGenreOption(10751, Res.string.genre_family),
+        ProfileGenreOption(14, Res.string.genre_fantasy),
+        ProfileGenreOption(36, Res.string.genre_history),
+        ProfileGenreOption(27, Res.string.genre_horror),
+        ProfileGenreOption(10402, Res.string.genre_music),
+        ProfileGenreOption(9648, Res.string.genre_mystery),
+        ProfileGenreOption(10749, Res.string.genre_romance),
+        ProfileGenreOption(878, Res.string.genre_scifi),
+        ProfileGenreOption(53, Res.string.genre_thriller),
+        ProfileGenreOption(10752, Res.string.genre_war),
+        ProfileGenreOption(37, Res.string.genre_western),
+        ProfileGenreOption(10762, Res.string.genre_kids)
+    )
+
     init {
+        mutableState.update { it.copy(availableGenres = allGenreOptions) }
         loadUserProfile()
         observeLibraryStats()
     }
@@ -38,12 +63,15 @@ class ProfileScreenModel(
 
             val result = getUserProfileUseCase(currentUser.uid)
             result.onSuccess { profile ->
+                val validGenreIds = allGenreOptions.map { it.id }.toSet()
                 mutableState.update { state ->
                     state.copy(
                         isLoading = false,
                         username = profile.username,
-                        bio = profile.bio ?: "Розкажіть трохи про себе... Натисніть іконку редагування, щоб додати опис.",
-                        avatarUrl = profile.avatarUrl ?: "https://ui-avatars.com/api/?name=${profile.username}&background=5A75B3&color=fff&size=256"
+                        bio = profile.bio ?: "",
+                        avatarUrl = profile.avatarUrl
+                            ?: "https://ui-avatars.com/api/?name=${profile.username}&background=5A75B3&color=fff&size=256",
+                        favoriteGenreIds = profile.favoriteGenres.filter { it in validGenreIds }.take(5)
                     )
                 }
             }.onFailure {
@@ -87,6 +115,7 @@ class ProfileScreenModel(
                         isEditingProfile = true,
                         editUsername = it.username,
                         editBio = it.bio,
+                        editFavoriteGenreIds = it.favoriteGenreIds,
                         selectedAvatarBytes = null
                     )
                 }
@@ -101,6 +130,17 @@ class ProfileScreenModel(
             }
             is ProfileEvent.OnBioChanged -> {
                 mutableState.update { it.copy(editBio = event.bio) }
+            }
+            is ProfileEvent.OnToggleFavoriteGenre -> {
+                mutableState.update { state ->
+                    val current = state.editFavoriteGenreIds.toMutableList()
+                    if (current.contains(event.genreId)) {
+                        current.remove(event.genreId)
+                    } else if (current.size < 5) {
+                        current.add(event.genreId)
+                    }
+                    state.copy(editFavoriteGenreIds = current)
+                }
             }
             is ProfileEvent.OnAvatarSelected -> {
                 mutableState.update { it.copy(selectedAvatarBytes = event.bytes) }
@@ -126,9 +166,10 @@ class ProfileScreenModel(
 
             val updateResult = updateUserProfileUseCase(
                 uid = uid,
-                username = currentState.editUsername,
-                bio = currentState.editBio,
-                avatarUrl = newAvatarUrl
+                username = currentState.editUsername.trim(),
+                bio = currentState.editBio.trim(),
+                avatarUrl = newAvatarUrl,
+                favoriteGenres = currentState.editFavoriteGenreIds
             )
 
             updateResult.onSuccess {
@@ -136,8 +177,9 @@ class ProfileScreenModel(
                     state.copy(
                         isEditingProfile = false,
                         isSavingChanges = false,
-                        username = state.editUsername,
-                        bio = state.editBio,
+                        username = state.editUsername.trim(),
+                        bio = state.editBio.trim(),
+                        favoriteGenreIds = state.editFavoriteGenreIds,
                         avatarUrl = newAvatarUrl ?: state.avatarUrl
                     )
                 }

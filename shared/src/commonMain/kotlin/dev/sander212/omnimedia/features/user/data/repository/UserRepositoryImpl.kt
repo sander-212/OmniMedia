@@ -10,17 +10,19 @@ import dev.sander212.omnimedia.features.user.domain.model.UserProfile
 class UserRepositoryImpl : UserRepository {
     override suspend fun createUserProfile(uid: String, username: String, email: String): Result<Unit> {
         return try {
-            val userData = mapOf(
-                "uid" to uid,
-                "username" to username,
-                "email" to email,
-                "createdAt" to FieldValue.serverTimestamp
-            )
+            val docRef = Firebase.firestore.collection("users").document(uid)
+            val snapshot = docRef.get()
 
-            Firebase.firestore
-                .collection("users")
-                .document(uid)
-                .set(userData, merge = true)
+            if (!snapshot.exists) {
+                val userData = mapOf(
+                    "uid" to uid,
+                    "username" to username,
+                    "email" to email,
+                    "favoriteGenres" to emptyList<Int>(),
+                    "createdAt" to FieldValue.serverTimestamp
+                )
+                docRef.set(userData, merge = true)
+            }
 
             Result.success(Unit)
         } catch (e: Exception) {
@@ -28,11 +30,18 @@ class UserRepositoryImpl : UserRepository {
         }
     }
 
-    override suspend fun updateUserProfile(uid: String, username: String, bio: String, avatarUrl: String?): Result<Unit> {
+    override suspend fun updateUserProfile(
+        uid: String,
+        username: String,
+        bio: String,
+        avatarUrl: String?,
+        favoriteGenres: List<Int>
+    ): Result<Unit> {
         return try {
             val updates = mutableMapOf<String, Any>(
                 "username" to username,
-                "bio" to bio
+                "bio" to bio,
+                "favoriteGenres" to favoriteGenres.take(5)
             )
             if (avatarUrl != null) {
                 updates["avatarUrl"] = avatarUrl
@@ -41,7 +50,7 @@ class UserRepositoryImpl : UserRepository {
             Firebase.firestore
                 .collection("users")
                 .document(uid)
-                .update(updates)
+                .set(updates, merge = true)
 
             Result.success(Unit)
         } catch (e: Exception) {
@@ -68,18 +77,29 @@ class UserRepositoryImpl : UserRepository {
             val snapshot = Firebase.firestore.collection("users").document(uid).get()
 
             if (snapshot.exists) {
-                val username = snapshot.get<String>("username")
-                val email = snapshot.get<String>("email")
+                val username = try { snapshot.get<String>("username") } catch (e: Exception) { "" }
+                val email = try { snapshot.get<String>("email") } catch (e: Exception) { "" }
 
                 val bio = try { snapshot.get<String>("bio") } catch (e: Exception) { null }
                 val avatarUrl = try { snapshot.get<String>("avatarUrl") } catch (e: Exception) { null }
+
+                val favoriteGenres = try {
+                    snapshot.get<List<Int>>("favoriteGenres")
+                } catch (e: Exception) {
+                    try {
+                        snapshot.get<List<Long>>("favoriteGenres").map { it.toInt() }
+                    } catch (e2: Exception) {
+                        emptyList()
+                    }
+                }
 
                 val userProfile = UserProfile(
                     uid = uid,
                     username = username,
                     email = email,
                     bio = if (bio.isNullOrBlank()) null else bio,
-                    avatarUrl = if (avatarUrl.isNullOrBlank()) null else avatarUrl
+                    avatarUrl = if (avatarUrl.isNullOrBlank()) null else avatarUrl,
+                    favoriteGenres = favoriteGenres
                 )
                 Result.success(userProfile)
             } else {

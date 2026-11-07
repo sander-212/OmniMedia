@@ -5,5 +5,6 @@ data class UserProfile(
     val username: String,
     val email: String,
     val bio: String?,
-    val avatarUrl: String?
+    val avatarUrl: String?,
+    val favoriteGenres: List<Int> = emptyList()
 )

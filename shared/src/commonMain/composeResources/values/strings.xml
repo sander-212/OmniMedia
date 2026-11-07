@@ -118,7 +118,7 @@
     <string name="filter_age_rating">AGE RATING</string>
     <string name="filter_apply">Apply Filters</string>
     <!-- Library -->
-    <string name="library_title">My с</string>
+    <string name="library_title">My Library</string>
     <string name="library_tab_movies">Movies</string>
     <string name="library_tab_series">Series</string>
     <string name="library_tab_anime">Anime</string>
@@ -127,7 +127,7 @@
     <string name="library_list_plan_to_watch">Plan to Watch</string>
     <string name="library_list_watched">Watched</string>
     <string name="library_list_dropped">Dropped</string>
-    <string name="library_items_count">1$d items</string>
+    <string name="library_items_count">%1$d items</string>
     <string name="library_list_empty">The list is empty</string>
     <string name="remove_from_list">Remove from list</string>
     <string name="library_choose_list">Choose list:</string>
@@ -137,13 +137,21 @@
     <string name="profile_anime">Anime</string>
     <string name="profile_total_watched">Total Watched</string>
     <string name="profile_bio">Bio</string>
+    <string name="profile_bio_empty">Tell a bit about yourself... Tap the edit icon to add a bio.</string>
     <string name="profile_favorite_genres">Favorite Genres</string>
+    <string name="profile_genres_empty">No favorite genres selected yet</string>
+    <string name="profile_genres_empty_hint">Tap to choose up to 5 favorite genres</string>
+    <string name="profile_edit_genres_label">Favorite Genres (%1$d / 5)</string>
     <string name="profile_friends">Friends</string>
+    <string name="profile_friends_empty">You don\'t have any friends yet</string>
+    <string name="profile_friends_empty_hint">Add friends to see their watchlists and reviews</string>
     <string name="profile_see_all">See All</string>
     <string name="profile_more_friends">+16 more</string>
     <string name="profile_find_friends">Find Friends</string>
     <string name="profile_my_reviews">My Reviews</string>
     <string name="profile_recent_reviews">Recent Reviews</string>
+    <string name="profile_reviews_empty">You haven\'t written any reviews yet</string>
+    <string name="profile_reviews_empty_hint">Share your thoughts on movies, series, and anime you\'ve watched</string>
     <string name="profile_view_all_reviews">View All Reviews</string>
     <string name="profile_likes">likes</string>
     <string name="profile_edit_avatar_title">Choose Avatar</string>
