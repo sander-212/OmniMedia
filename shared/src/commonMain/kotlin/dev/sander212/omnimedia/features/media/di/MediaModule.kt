@@ -16,7 +16,7 @@ val mediaModule = module {
     single<MediaRepository> { MediaRepositoryImpl(get()) }
     factory { GetHomeMediaUseCase(get()) }
     factory { GetMediaDetailUseCase(get()) }
-    factory { MediaDetailScreenModel(get(), get(), get(), get(), get(), get(), get()) }
+    factory { MediaDetailScreenModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     factory { GetMediaListUseCase(get()) }
     factory { MediaListScreenModel(get(), get()) }
     factory { GetTrendingAllUseCase(get()) }

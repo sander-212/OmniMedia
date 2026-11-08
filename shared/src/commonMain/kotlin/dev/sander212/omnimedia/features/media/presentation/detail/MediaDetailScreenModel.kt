@@ -11,6 +11,7 @@ import dev.sander212.omnimedia.features.media.domain.usecase.GetMediaDetailUseCa
 import dev.sander212.omnimedia.features.review.domain.usecase.GetMediaReviewsUseCase
 import dev.sander212.omnimedia.features.review.domain.usecase.RemoveUserReviewUseCase
 import dev.sander212.omnimedia.features.review.domain.usecase.SubmitReviewUseCase
+import dev.sander212.omnimedia.features.review.domain.usecase.ToggleReviewLikeUseCase
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -21,7 +22,8 @@ class MediaDetailScreenModel(
     private val removeMediaFromListUseCase: RemoveMediaFromListUseCase,
     private val getMediaReviewsUseCase: GetMediaReviewsUseCase,
     private val submitReviewUseCase: SubmitReviewUseCase,
-    private val removeUserReviewUseCase: RemoveUserReviewUseCase
+    private val removeUserReviewUseCase: RemoveUserReviewUseCase,
+    private val toggleReviewLikeUseCase: ToggleReviewLikeUseCase
 ) : StateScreenModel<MediaDetailState>(MediaDetailState()) {
 
     fun onEvent(event: MediaDetailEvent) {
@@ -147,6 +149,64 @@ class MediaDetailScreenModel(
                             )
                         }
                     }
+                }
+            }
+
+            is MediaDetailEvent.OnToggleReviewLike -> {
+                val review = event.review
+                if (review.isOwnReview) return
+
+                val optimisticLiked = !review.isLikedByCurrentUser
+                val optimisticCount = if (optimisticLiked) {
+                    review.likesCount + 1
+                } else {
+                    (review.likesCount - 1).coerceAtLeast(0)
+                }
+
+                mutableState.update { current ->
+                    current.copy(
+                        reviews = current.reviews.map { item ->
+                            if (item.userId == review.userId) {
+                                item.copy(
+                                    isLikedByCurrentUser = optimisticLiked,
+                                    likesCount = optimisticCount
+                                )
+                            } else item
+                        }
+                    )
+                }
+
+                screenModelScope.launch {
+                    toggleReviewLikeUseCase(
+                        mediaId = review.mediaId,
+                        mediaType = review.mediaType,
+                        reviewAuthorId = review.userId
+                    ).onSuccess { updatedReview ->
+                        mutableState.update { current ->
+                            current.copy(
+                                reviews = current.reviews.map { item ->
+                                    if (item.userId == updatedReview.userId) updatedReview else item
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            is MediaDetailEvent.OnDeleteOwnReview -> {
+                val item = state.value.mediaPreview ?: return
+                // Видаляємо лише текст відгуку, залишаючи рейтинг користувача незмінним
+                mutableState.update { current ->
+                    current.copy(
+                        reviews = current.reviews.filterNot { it.isOwnReview },
+                        omniRating = current.omniRating.copy(
+                            currentUserReview = current.omniRating.currentUserReview?.copy(text = "", containsSpoilers = false)
+                        )
+                    )
+                }
+                screenModelScope.launch {
+                    removeUserReviewUseCase.deleteReviewTextOnly(item.id, item.mediaType)
+                    loadReviewsAndRating(item)
                 }
             }
 

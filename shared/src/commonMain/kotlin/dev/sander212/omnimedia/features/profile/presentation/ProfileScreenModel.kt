@@ -11,6 +11,7 @@ import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUs
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.review.domain.usecase.GetUserReviewsUseCase
+import dev.sander212.omnimedia.features.review.domain.usecase.RemoveUserReviewUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.GetUserProfileUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.UpdateUserProfileUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.UploadAvatarUseCase
@@ -30,7 +31,8 @@ class ProfileScreenModel(
     private val authRepository: AuthRepository,
     private val signOutUseCase: SignOutUseCase,
     private val changePasswordUseCase: ChangePasswordUseCase,
-    private val getUserReviewsUseCase: GetUserReviewsUseCase
+    private val getUserReviewsUseCase: GetUserReviewsUseCase,
+    private val removeUserReviewUseCase: RemoveUserReviewUseCase
 ) : StateScreenModel<ProfileState>(ProfileState()) {
 
     private var libraryStatsJob: Job? = null
@@ -117,10 +119,15 @@ class ProfileScreenModel(
                     }
                     val yearPart = if (rev.mediaYear.isNotBlank()) "${rev.mediaYear} • $typeLabel" else typeLabel
                     ReviewPreview(
+                        mediaId = rev.mediaId,
+                        mediaType = rev.mediaType,
                         title = rev.mediaTitle,
+                        releaseYear = rev.mediaYear,
+                        posterUrl = rev.posterUrl,
                         yearType = yearPart,
                         rating = rev.rating,
                         text = rev.text,
+                        containsSpoilers = rev.containsSpoilers,
                         timeAgo = "",
                         likes = rev.likesCount
                     )
@@ -230,6 +237,28 @@ class ProfileScreenModel(
             is ProfileEvent.OnSubmitChangePasswordClicked -> submitChangePassword()
             is ProfileEvent.OnDismissPasswordSuccess -> {
                 mutableState.update { it.copy(isPasswordChangedSuccess = false) }
+            }
+
+            is ProfileEvent.OnRequestDeleteReview -> {
+                mutableState.update { it.copy(reviewToDelete = event.review) }
+            }
+            is ProfileEvent.OnDismissDeleteReviewDialog -> {
+                mutableState.update { it.copy(reviewToDelete = null) }
+            }
+            is ProfileEvent.OnConfirmDeleteReview -> {
+                val target = mutableState.value.reviewToDelete ?: return
+                mutableState.update { state ->
+                    state.copy(
+                        reviewToDelete = null,
+                        reviews = state.reviews.filterNot {
+                            it.mediaId == target.mediaId && it.mediaType == target.mediaType
+                        }
+                    )
+                }
+                screenModelScope.launch {
+                    // Видаляємо лише текст відгуку, залишаючи оцінку фільму незмінною
+                    removeUserReviewUseCase.deleteReviewTextOnly(target.mediaId, target.mediaType)
+                }
             }
 
             is ProfileEvent.OnSignOutClicked -> {

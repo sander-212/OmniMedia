@@ -110,6 +110,9 @@
     <string name="review_spoiler_warning">Contains spoilers — tap to reveal</string>
     <string name="review_published_success">Saved successfully!</string>
     <string name="review_done_button">Done</string>
+    <string name="review_delete_title">Delete Review?</string>
+    <string name="review_delete_confirm_message">Are you sure you want to delete your review? This action cannot be undone.</string>
+    <string name="review_delete_confirm_button">Delete</string>
     <!-- GENRES -->
     <string name="genre_action">Action</string>
     <string name="genre_adventure">Adventure</string>

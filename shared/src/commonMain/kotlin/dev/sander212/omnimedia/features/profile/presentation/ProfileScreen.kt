@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Person
@@ -51,6 +52,9 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.review.presentation.WriteReviewScreen
 import io.github.vinceglb.filekit.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.core.PickerMode
 import io.github.vinceglb.filekit.core.PickerType
@@ -75,6 +79,53 @@ class ProfileScreen : Screen {
         val onBgColor = if (isDark) Color.White else Color.Black
         val secondaryTextColor = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)
         val primaryBlue = Color(0xFF5A75B3)
+
+        if (state.reviewToDelete != null) {
+            AlertDialog(
+                onDismissRequest = { screenModel.onEvent(ProfileEvent.OnDismissDeleteReviewDialog) },
+                containerColor = cardColor,
+                title = {
+                    Text(
+                        text = stringResource(Res.string.review_delete_title),
+                        color = onBgColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(Res.string.review_delete_confirm_message),
+                        color = secondaryTextColor,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { screenModel.onEvent(ProfileEvent.OnConfirmDeleteReview) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.review_delete_confirm_button),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { screenModel.onEvent(ProfileEvent.OnDismissDeleteReviewDialog) }
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.profile_cancel_button),
+                            color = secondaryTextColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            )
+        }
 
         if (state.isLoading) {
             Box(
@@ -285,7 +336,33 @@ class ProfileScreen : Screen {
                     )
 
                     state.reviews.forEach { review ->
-                        ReviewCard(review, cardColor, onBgColor, secondaryTextColor, primaryBlue)
+                        ReviewCard(
+                            review = review,
+                            cardColor = cardColor,
+                            onBgColor = onBgColor,
+                            secondaryTextColor = secondaryTextColor,
+                            primaryBlue = primaryBlue,
+                            onEditClick = {
+                                val preview = MediaPreview(
+                                    id = review.mediaId,
+                                    title = review.title,
+                                    posterUrl = review.posterUrl,
+                                    rating = review.rating.toString(),
+                                    isMovie = review.mediaType == MediaType.MOVIE,
+                                    mediaType = review.mediaType
+                                )
+                                navigator.push(
+                                    WriteReviewScreen(
+                                        mediaPreview = preview,
+                                        releaseYear = review.releaseYear,
+                                        initialRating = review.rating,
+                                        initialText = review.text,
+                                        initialSpoilers = review.containsSpoilers
+                                    )
+                                )
+                            },
+                            onDeleteClick = { screenModel.onEvent(ProfileEvent.OnRequestDeleteReview(review)) }
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
@@ -492,7 +569,15 @@ private fun SectionTitle(title: String, color: Color) {
 }
 
 @Composable
-private fun ReviewCard(review: ReviewPreview, cardColor: Color, onBgColor: Color, secondaryTextColor: Color, primaryBlue: Color) {
+private fun ReviewCard(
+    review: ReviewPreview,
+    cardColor: Color,
+    onBgColor: Color,
+    secondaryTextColor: Color,
+    primaryBlue: Color,
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -500,32 +585,116 @@ private fun ReviewCard(review: ReviewPreview, cardColor: Color, onBgColor: Color
             .padding(16.dp)
     ) {
         Column {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = review.title, color = onBgColor, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(text = review.yearType, color = secondaryTextColor, fontSize = 12.sp)
+                    Text(
+                        text = review.title,
+                        color = onBgColor,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = review.yearType,
+                        color = secondaryTextColor,
+                        fontSize = 12.sp
+                    )
                 }
-                Box(
-                    modifier = Modifier
-                        .background(primaryBlue, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = review.rating.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .background(primaryBlue, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = review.rating.toString(),
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(primaryBlue.copy(alpha = 0.16f))
+                            .clickable { onEditClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Edit Review",
+                            tint = primaryBlue,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFE53935).copy(alpha = 0.14f))
+                            .clickable { onDeleteClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "Delete Review",
+                            tint = Color(0xFFE53935),
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
-            Text(text = review.text, color = secondaryTextColor, fontSize = 14.sp, lineHeight = 20.sp)
+            Text(
+                text = review.text,
+                color = secondaryTextColor,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
             Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(text = review.timeAgo, color = secondaryTextColor, fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(imageVector = Icons.Outlined.FavoriteBorder, contentDescription = "Likes", tint = secondaryTextColor, modifier = Modifier.size(14.dp))
+                    Icon(
+                        imageVector = Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Likes",
+                        tint = secondaryTextColor,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = "${review.likes} ${stringResource(Res.string.profile_likes)}", color = secondaryTextColor, fontSize = 12.sp)
+                    Text(
+                        text = "${review.likes} ${stringResource(Res.string.profile_likes)}",
+                        color = secondaryTextColor,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }

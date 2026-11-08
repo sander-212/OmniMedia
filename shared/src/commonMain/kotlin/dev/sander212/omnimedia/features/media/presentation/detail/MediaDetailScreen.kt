@@ -179,6 +179,23 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
                                 initialReviews = state.reviews
                             )
                         )
+                    },
+                    onLikeReview = { review ->
+                        screenModel.onEvent(MediaDetailEvent.OnToggleReviewLike(review))
+                    },
+                    onEditOwnReview = { review ->
+                        navigator.push(
+                            WriteReviewScreen(
+                                mediaPreview = item,
+                                releaseYear = state.detail?.releaseYear ?: review.mediaYear,
+                                initialRating = review.rating,
+                                initialText = review.text,
+                                initialSpoilers = review.containsSpoilers
+                            )
+                        )
+                    },
+                    onDeleteOwnReview = {
+                        screenModel.onEvent(MediaDetailEvent.OnDeleteOwnReview)
                     }
                 )
 
@@ -848,7 +865,10 @@ fun CastSection(cast: List<CastMember>) {
 @Composable
 fun ReviewsSection(
     reviews: List<MediaReview>,
-    onSeeAllClick: () -> Unit
+    onSeeAllClick: () -> Unit,
+    onLikeReview: (MediaReview) -> Unit,
+    onEditOwnReview: (MediaReview) -> Unit,
+    onDeleteOwnReview: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val cardColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
@@ -909,7 +929,12 @@ fun ReviewsSection(
                     cardColor = cardColor,
                     onBgColor = onBgColor,
                     secondaryText = secondaryText,
-                    primaryBlue = primaryBlue
+                    primaryBlue = primaryBlue,
+                    onLikeClick = { onLikeReview(review) },
+                    onEditClick = if (review.isOwnReview) {
+                        { onEditOwnReview(review) }
+                    } else null,
+                    onDeleteClick = if (review.isOwnReview) onDeleteOwnReview else null
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }

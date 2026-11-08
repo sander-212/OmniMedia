@@ -10,8 +10,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,7 +35,15 @@ import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.usecase.GetMediaReviewsUseCase
+import dev.sander212.omnimedia.features.review.domain.usecase.RemoveUserReviewUseCase
+import dev.sander212.omnimedia.features.review.domain.usecase.ToggleReviewLikeUseCase
+import kotlinx.coroutines.launch
 import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.profile_cancel_button
+import omnimedia.shared.generated.resources.profile_likes
+import omnimedia.shared.generated.resources.review_delete_confirm_button
+import omnimedia.shared.generated.resources.review_delete_confirm_message
+import omnimedia.shared.generated.resources.review_delete_title
 import omnimedia.shared.generated.resources.review_empty_media
 import omnimedia.shared.generated.resources.review_see_all
 import omnimedia.shared.generated.resources.review_spoiler_warning
@@ -47,6 +59,9 @@ data class MediaReviewsScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val getMediaReviewsUseCase = koinInject<GetMediaReviewsUseCase>()
+        val toggleReviewLikeUseCase = koinInject<ToggleReviewLikeUseCase>()
+        val removeUserReviewUseCase = koinInject<RemoveUserReviewUseCase>()
+        val coroutineScope = rememberCoroutineScope()
 
         var reviews by remember { mutableStateOf(initialReviews) }
         var isLoading by remember { mutableStateOf(initialReviews.isEmpty()) }
@@ -57,6 +72,59 @@ data class MediaReviewsScreen(
                     reviews = loadedReviews
                 }
             isLoading = false
+        }
+
+        val handleToggleLike: (MediaReview) -> Unit = { target ->
+            if (!target.isOwnReview) {
+                val optimisticLiked = !target.isLikedByCurrentUser
+                val optimisticCount = if (optimisticLiked) {
+                    target.likesCount + 1
+                } else {
+                    (target.likesCount - 1).coerceAtLeast(0)
+                }
+                reviews = reviews.map { item ->
+                    if (item.userId == target.userId) {
+                        item.copy(
+                            isLikedByCurrentUser = optimisticLiked,
+                            likesCount = optimisticCount
+                        )
+                    } else item
+                }
+                coroutineScope.launch {
+                    toggleReviewLikeUseCase(
+                        mediaId = target.mediaId,
+                        mediaType = target.mediaType,
+                        reviewAuthorId = target.userId
+                    ).onSuccess { updated ->
+                        reviews = reviews.map { item ->
+                            if (item.userId == updated.userId) updated else item
+                        }
+                    }
+                }
+            }
+        }
+
+        val handleDeleteOwnReview: (MediaReview) -> Unit = { target ->
+            if (target.isOwnReview) {
+                reviews = reviews.filterNot { it.userId == target.userId }
+                coroutineScope.launch {
+                    removeUserReviewUseCase.deleteReviewTextOnly(target.mediaId, target.mediaType)
+                }
+            }
+        }
+
+        val handleEditOwnReview: (MediaReview) -> Unit = { target ->
+            if (target.isOwnReview) {
+                navigator.push(
+                    WriteReviewScreen(
+                        mediaPreview = mediaPreview,
+                        releaseYear = target.mediaYear,
+                        initialRating = target.rating,
+                        initialText = target.text,
+                        initialSpoilers = target.containsSpoilers
+                    )
+                )
+            }
         }
 
         val isDark = isSystemInDarkTheme()
@@ -150,7 +218,14 @@ data class MediaReviewsScreen(
                                     cardColor = cardColor,
                                     onBgColor = onBgColor,
                                     secondaryText = secondaryText,
-                                    primaryBlue = primaryBlue
+                                    primaryBlue = primaryBlue,
+                                    onLikeClick = { handleToggleLike(review) },
+                                    onEditClick = if (review.isOwnReview) {
+                                        { handleEditOwnReview(review) }
+                                    } else null,
+                                    onDeleteClick = if (review.isOwnReview) {
+                                        { handleDeleteOwnReview(review) }
+                                    } else null
                                 )
                             }
                         }
@@ -167,14 +242,69 @@ fun MediaReviewItemCard(
     cardColor: Color,
     onBgColor: Color,
     secondaryText: Color,
-    primaryBlue: Color
+    primaryBlue: Color,
+    onLikeClick: (() -> Unit)? = null,
+    onEditClick: (() -> Unit)? = null,
+    onDeleteClick: (() -> Unit)? = null
 ) {
     var spoilerRevealed by remember(review.id) { mutableStateOf(!review.containsSpoilers) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val ratingColor = when {
         review.rating >= 7 -> Color(0xFF1DB954)
         review.rating >= 5 -> Color(0xFFF59E0B)
         else -> Color(0xFFE53935)
+    }
+
+    val likeActiveColor = Color(0xFFE53935)
+    val canLike = !review.isOwnReview && onLikeClick != null
+
+    if (showDeleteConfirm && onDeleteClick != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = cardColor,
+            title = {
+                Text(
+                    text = stringResource(Res.string.review_delete_title),
+                    color = onBgColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 19.sp
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(Res.string.review_delete_confirm_message),
+                    color = secondaryText,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteClick()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = stringResource(Res.string.review_delete_confirm_button),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(
+                        text = stringResource(Res.string.profile_cancel_button),
+                        color = secondaryText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        )
     }
 
     Column(
@@ -215,27 +345,67 @@ fun MediaReviewItemCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Box(
-                modifier = Modifier
-                    .background(ratingColor, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "${review.rating}/10",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .background(ratingColor, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${review.rating}/10",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                if (review.isOwnReview && onEditClick != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(primaryBlue.copy(alpha = 0.16f))
+                            .clickable { onEditClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Edit Review",
+                            tint = primaryBlue,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                if (review.isOwnReview && onDeleteClick != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFE53935).copy(alpha = 0.14f))
+                            .clickable { showDeleteConfirm = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "Delete Review",
+                            tint = Color(0xFFE53935),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -273,6 +443,54 @@ fun MediaReviewItemCard(
                 fontSize = 14.sp,
                 lineHeight = 20.sp
             )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val pillBgColor = when {
+                review.isLikedByCurrentUser -> likeActiveColor.copy(alpha = 0.14f)
+                else -> secondaryText.copy(alpha = 0.1f)
+            }
+            val iconTint = when {
+                review.isLikedByCurrentUser -> likeActiveColor
+                else -> secondaryText
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(pillBgColor)
+                    .then(
+                        if (canLike) {
+                            Modifier.clickable { onLikeClick?.invoke() }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (review.isLikedByCurrentUser) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Likes",
+                    tint = iconTint,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "${review.likesCount} ${stringResource(Res.string.profile_likes)}",
+                    color = if (review.isLikedByCurrentUser) likeActiveColor else secondaryText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }

@@ -7,11 +7,9 @@ data class HomeState(
     val movies: List<MediaPreview> = emptyList(),
     val serials: List<MediaPreview> = emptyList(),
     val anime: List<MediaPreview> = emptyList(),
-    val error: String? = null,
-    val isLoggedOut: Boolean = false
+    val error: String? = null
 )
 
 sealed interface HomeEvent {
-    data object OnSignOutClicked : HomeEvent
     data object OnRetryClicked : HomeEvent
 }

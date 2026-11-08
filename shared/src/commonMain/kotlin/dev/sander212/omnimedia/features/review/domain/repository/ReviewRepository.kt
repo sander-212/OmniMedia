@@ -24,6 +24,17 @@ interface ReviewRepository {
         mediaType: MediaType
     ): Result<Unit>
 
+    suspend fun removeUserReviewTextOnly(
+        mediaId: Int,
+        mediaType: MediaType
+    ): Result<Unit>
+
+    suspend fun toggleReviewLike(
+        mediaId: Int,
+        mediaType: MediaType,
+        reviewAuthorId: String
+    ): Result<MediaReview>
+
     suspend fun getMediaReviewsAndRating(
         mediaId: Int,
         mediaType: MediaType

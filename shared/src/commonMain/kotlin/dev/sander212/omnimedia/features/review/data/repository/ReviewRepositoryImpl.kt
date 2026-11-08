@@ -21,6 +21,17 @@ import kotlin.math.roundToInt
 import kotlin.time.Clock
 
 @Serializable
+data class MediaStatsDto(
+    val mediaKey: String = "",
+    val mediaId: Int = 0,
+    val mediaType: String = "MOVIE",
+    val ratingSum: Long = 0L,
+    val voteCount: Int = 0,
+    val averageRating: Double = 0.0,
+    val updatedAt: Long = 0L
+)
+
+@Serializable
 data class ReviewDto(
     val id: String = "",
     val mediaKey: String = "",
@@ -36,6 +47,7 @@ data class ReviewDto(
     val text: String = "",
     val containsSpoilers: Boolean = false,
     val likesCount: Int = 0,
+    val likedBy: List<String> = emptyList(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
@@ -56,43 +68,19 @@ class ReviewRepositoryImpl : ReviewRepository {
 
     override suspend fun refreshAllRatings() {
         runCatching {
-            val currentUid = auth.currentUser?.uid
-            // Map of mediaKey -> Map of userId -> rating
-            val grouped = mutableMapOf<String, MutableMap<String, Int>>()
+            val formattedMap = mutableMapOf<String, String>()
 
             runCatching {
-                val globalSnap = firestore.collection("reviews").get()
-                for (doc in globalSnap.documents) {
+                val statsSnap = firestore.collection("media_stats").get()
+                for (doc in statsSnap.documents) {
                     runCatching {
-                        val dto = doc.data<ReviewDto>()
-                        if (dto.mediaKey.isNotBlank() && dto.userId.isNotBlank() && dto.rating in 1..10) {
-                            grouped.getOrPut(dto.mediaKey) { mutableMapOf() }[dto.userId] = dto.rating
+                        val dto = doc.data<MediaStatsDto>()
+                        if (dto.mediaKey.isNotBlank() && dto.voteCount > 0 && dto.averageRating > 0.0) {
+                            val rounded = (dto.averageRating * 10.0).roundToInt() / 10.0
+                            formattedMap[dto.mediaKey] = rounded.toString()
                         }
                     }
                 }
-            }
-
-            if (currentUid != null) {
-                runCatching {
-                    val userSnap = firestore.collection("users")
-                        .document(currentUid)
-                        .collection("reviews")
-                        .get()
-                    for (doc in userSnap.documents) {
-                        runCatching {
-                            val dto = doc.data<ReviewDto>()
-                            if (dto.mediaKey.isNotBlank() && dto.rating in 1..10) {
-                                grouped.getOrPut(dto.mediaKey) { mutableMapOf() }[currentUid] = dto.rating
-                            }
-                        }
-                    }
-                }
-            }
-
-            val formattedMap = grouped.mapValues { (_, userRatings) ->
-                val avg = userRatings.values.average()
-                val rounded = (avg * 10.0).roundToInt() / 10.0
-                rounded.toString()
             }
 
             _mediaRatingsFlow.value = formattedMap
@@ -112,6 +100,7 @@ class ReviewRepositoryImpl : ReviewRepository {
             val mediaKey = "${mediaPreview.mediaType.name}_${mediaPreview.id}"
             val docId = "${mediaKey}_${uid}"
             val now = Clock.System.now().toEpochMilliseconds()
+            val clampedRating = rating.coerceIn(1, 10)
 
             var username = currentUser.displayName ?: "User"
             var avatarUrl: String? = currentUser.photoURL
@@ -125,25 +114,15 @@ class ReviewRepositoryImpl : ReviewRepository {
                 }
             }
 
-            var existingDto: ReviewDto? = null
-            if (text == null || containsSpoilers == null) {
-                existingDto = runCatching {
-                    val userReviewDoc = firestore.collection("users")
-                        .document(uid)
-                        .collection("reviews")
-                        .document(mediaKey)
-                        .get()
-                    if (userReviewDoc.exists) userReviewDoc.data<ReviewDto>() else null
-                }.getOrNull() ?: runCatching {
-                    val globalDoc = firestore.collection("reviews").document(docId).get()
-                    if (globalDoc.exists) globalDoc.data<ReviewDto>() else null
-                }.getOrNull()
-            }
+            val existingDto = readMediaReviewDoc(mediaKey, uid)
+            val previousRating = existingDto?.rating?.takeIf { it in 1..10 }
 
             val finalText = text?.trim() ?: existingDto?.text ?: ""
             val finalSpoilers = containsSpoilers ?: existingDto?.containsSpoilers ?: false
             val finalCreatedAt = existingDto?.createdAt?.takeIf { it > 0L } ?: now
             val finalYear = releaseYear.ifBlank { existingDto?.mediaYear ?: "" }
+            val existingLikedBy = existingDto?.likedBy ?: emptyList()
+            val existingLikesCount = maxOf(existingDto?.likesCount ?: 0, existingLikedBy.size)
 
             val dto = ReviewDto(
                 id = docId,
@@ -156,15 +135,23 @@ class ReviewRepositoryImpl : ReviewRepository {
                 userId = uid,
                 username = username,
                 userAvatarUrl = avatarUrl,
-                rating = rating.coerceIn(1, 10),
+                rating = clampedRating,
                 text = finalText,
                 containsSpoilers = finalSpoilers,
-                likesCount = existingDto?.likesCount ?: 0,
+                likesCount = existingLikesCount,
+                likedBy = existingLikedBy,
                 createdAt = finalCreatedAt,
                 updatedAt = now
             )
 
-            val userSaveResult = runCatching {
+            val mediaReviewSave = runCatching {
+                firestore.collection("media_stats")
+                    .document(mediaKey)
+                    .collection("reviews")
+                    .document(uid)
+                    .set(dto)
+            }
+            val userReviewSave = runCatching {
                 firestore.collection("users")
                     .document(uid)
                     .collection("reviews")
@@ -172,17 +159,19 @@ class ReviewRepositoryImpl : ReviewRepository {
                     .set(dto)
             }
 
-            val globalSaveResult = runCatching {
-                firestore.collection("reviews")
-                    .document(docId)
-                    .set(dto)
+            if (mediaReviewSave.isFailure && userReviewSave.isFailure) {
+                throw (mediaReviewSave.exceptionOrNull() ?: userReviewSave.exceptionOrNull() ?: Exception("Failed to save review"))
             }
 
-            if (userSaveResult.isFailure && globalSaveResult.isFailure) {
-                throw (globalSaveResult.exceptionOrNull() ?: userSaveResult.exceptionOrNull() ?: Exception("Failed to save review"))
-            }
+            updateAggregatedStatsOnUpsert(
+                mediaKey = mediaKey,
+                mediaId = mediaPreview.id,
+                mediaType = mediaPreview.mediaType,
+                previousRating = previousRating,
+                newRating = clampedRating,
+                now = now
+            )
 
-            getMediaReviewsAndRating(mediaPreview.id, mediaPreview.mediaType)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -197,6 +186,18 @@ class ReviewRepositoryImpl : ReviewRepository {
             val uid = auth.currentUser?.uid ?: return Result.success(Unit)
             val mediaKey = "${mediaType.name}_${mediaId}"
             val docId = "${mediaKey}_${uid}"
+            val now = Clock.System.now().toEpochMilliseconds()
+
+            val existingDto = readMediaReviewDoc(mediaKey, uid)
+            val oldRating = existingDto?.rating?.takeIf { it in 1..10 }
+
+            runCatching {
+                firestore.collection("media_stats")
+                    .document(mediaKey)
+                    .collection("reviews")
+                    .document(uid)
+                    .delete()
+            }
 
             runCatching {
                 firestore.collection("users")
@@ -212,9 +213,111 @@ class ReviewRepositoryImpl : ReviewRepository {
                     .delete()
             }
 
-            // Refresh rating for this media item
-            getMediaReviewsAndRating(mediaId, mediaType)
+            if (oldRating != null) {
+                updateAggregatedStatsOnRemove(
+                    mediaKey = mediaKey,
+                    mediaId = mediaId,
+                    mediaType = mediaType,
+                    removedRating = oldRating,
+                    now = now
+                )
+            }
+
             Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun removeUserReviewTextOnly(
+        mediaId: Int,
+        mediaType: MediaType
+    ): Result<Unit> {
+        return try {
+            val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+            val mediaKey = "${mediaType.name}_${mediaId}"
+            val now = Clock.System.now().toEpochMilliseconds()
+
+            val existingDto = readMediaReviewDoc(mediaKey, uid) ?: return Result.success(Unit)
+
+            val updatedDto = existingDto.copy(
+                text = "",
+                containsSpoilers = false,
+                likesCount = 0,
+                likedBy = emptyList(),
+                updatedAt = now
+            )
+
+            runCatching {
+                firestore.collection("media_stats")
+                    .document(mediaKey)
+                    .collection("reviews")
+                    .document(uid)
+                    .set(updatedDto)
+            }
+
+            runCatching {
+                firestore.collection("users")
+                    .document(uid)
+                    .collection("reviews")
+                    .document(mediaKey)
+                    .set(updatedDto)
+            }
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun toggleReviewLike(
+        mediaId: Int,
+        mediaType: MediaType,
+        reviewAuthorId: String
+    ): Result<MediaReview> {
+        return try {
+            val currentUid = auth.currentUser?.uid ?: throw Exception("User is not authenticated")
+            if (currentUid == reviewAuthorId) {
+                throw Exception("Cannot like your own review")
+            }
+
+            val mediaKey = "${mediaType.name}_${mediaId}"
+            val reviewDocRef = firestore.collection("media_stats")
+                .document(mediaKey)
+                .collection("reviews")
+                .document(reviewAuthorId)
+
+            val snap = reviewDocRef.get()
+            if (!snap.exists) {
+                throw Exception("Review not found")
+            }
+            val currentDto = snap.data<ReviewDto>()
+
+            val currentLikedBy = currentDto.likedBy.toMutableSet()
+            if (currentLikedBy.contains(currentUid)) {
+                currentLikedBy.remove(currentUid)
+            } else {
+                currentLikedBy.add(currentUid)
+            }
+
+            val updatedList = currentLikedBy.toList()
+            val updatedDto = currentDto.copy(
+                likedBy = updatedList,
+                likesCount = updatedList.size
+            )
+
+            runCatching {
+                reviewDocRef.set(updatedDto)
+            }
+            runCatching {
+                firestore.collection("users")
+                    .document(reviewAuthorId)
+                    .collection("reviews")
+                    .document(mediaKey)
+                    .set(updatedDto)
+            }
+
+            Result.success(updatedDto.toDomain(currentUid))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -228,63 +331,113 @@ class ReviewRepositoryImpl : ReviewRepository {
             val currentUid = auth.currentUser?.uid
             val mediaKey = "${mediaType.name}_${mediaId}"
 
-            val byUserMap = linkedMapOf<String, MediaReview>()
+            val statsDoc = runCatching {
+                firestore.collection("media_stats").document(mediaKey).get()
+            }.getOrNull()
 
+            if (statsDoc == null || !statsDoc.exists) {
+                runCatching {
+                    val orphanSnap = firestore.collection("media_stats")
+                        .document(mediaKey)
+                        .collection("reviews")
+                        .get()
+                    for (doc in orphanSnap.documents) {
+                        runCatching { doc.reference.delete() }
+                    }
+                }
+                if (currentUid != null) {
+                    runCatching {
+                        firestore.collection("users")
+                            .document(currentUid)
+                            .collection("reviews")
+                            .document(mediaKey)
+                            .delete()
+                    }
+                }
+                _mediaRatingsFlow.update { currentMap ->
+                    val mutable = currentMap.toMutableMap()
+                    mutable.remove(mediaKey)
+                    mutable
+                }
+                return Result.success(OmniRatingSummary() to emptyList())
+            }
+
+            var statsDto = runCatching { statsDoc.data<MediaStatsDto>() }.getOrNull()
+
+            val reviewsByUser = linkedMapOf<String, ReviewDto>()
+            var orphansRemoved = false
             runCatching {
-                val querySnapshot = firestore.collection("reviews")
-                    .where { "mediaKey" equalTo mediaKey }
+                val subSnap = firestore.collection("media_stats")
+                    .document(mediaKey)
+                    .collection("reviews")
                     .get()
-                for (doc in querySnapshot.documents) {
+                for (doc in subSnap.documents) {
                     runCatching {
                         val dto = doc.data<ReviewDto>()
-                        val domain = dto.toDomain()
-                        if (domain.userId.isNotBlank() && domain.rating in 1..10) {
-                            byUserMap[domain.userId] = domain
+                        if (dto.userId.isNotBlank() && dto.rating in 1..10) {
+                            val userDoc = runCatching {
+                                firestore.collection("users").document(dto.userId).get()
+                            }.getOrNull()
+                            if (userDoc != null && !userDoc.exists) {
+                                runCatching { doc.reference.delete() }
+                                orphansRemoved = true
+                            } else {
+                                reviewsByUser[dto.userId] = dto
+                            }
                         }
                     }
                 }
             }
 
-            if (currentUid != null && !byUserMap.containsKey(currentUid)) {
-                runCatching {
-                    val userDoc = firestore.collection("users")
-                        .document(currentUid)
-                        .collection("reviews")
-                        .document(mediaKey)
-                        .get()
-                    if (userDoc.exists) {
-                        val dto = userDoc.data<ReviewDto>()
-                        val domain = dto.toDomain()
-                        if (domain.rating in 1..10) {
-                            byUserMap[currentUid] = domain
-                        }
+            if (orphansRemoved) {
+                val newCount = reviewsByUser.size
+                if (newCount == 0) {
+                    runCatching { firestore.collection("media_stats").document(mediaKey).delete() }
+                    _mediaRatingsFlow.update { currentMap ->
+                        val mutable = currentMap.toMutableMap()
+                        mutable.remove(mediaKey)
+                        mutable
+                    }
+                    return Result.success(OmniRatingSummary() to emptyList())
+                } else {
+                    val newSum = reviewsByUser.values.sumOf { it.rating.toLong() }
+                    val newAvg = newSum.toDouble() / newCount.toDouble()
+                    val updatedStats = MediaStatsDto(
+                        mediaKey = mediaKey,
+                        mediaId = mediaId,
+                        mediaType = mediaType.name,
+                        ratingSum = newSum,
+                        voteCount = newCount,
+                        averageRating = newAvg,
+                        updatedAt = Clock.System.now().toEpochMilliseconds()
+                    )
+                    statsDto = updatedStats
+                    runCatching {
+                        firestore.collection("media_stats").document(mediaKey).set(updatedStats)
                     }
                 }
             }
 
-            val allEntries = byUserMap.values.toList()
-            val voteCount = allEntries.size
-            val averageRating = if (voteCount > 0) {
-                allEntries.sumOf { it.rating }.toDouble() / voteCount.toDouble()
-            } else {
-                0.0
-            }
+            val finalVoteCount = statsDto?.voteCount ?: 0
+            val finalAverage = statsDto?.averageRating ?: 0.0
 
-            val currentUserEntry = currentUid?.let { byUserMap[it] }
-            val writtenReviews = allEntries
+            val currentUserDto = if (currentUid != null) reviewsByUser[currentUid] else null
+            val currentUserDomain = currentUserDto?.toDomain(currentUid)
+            val writtenReviews = reviewsByUser.values
                 .filter { it.text.isNotBlank() }
                 .sortedByDescending { it.createdAt }
+                .map { it.toDomain(currentUid) }
 
             val summary = OmniRatingSummary(
-                averageRating = averageRating,
-                voteCount = voteCount,
-                currentUserRating = currentUserEntry?.rating,
-                currentUserReview = currentUserEntry
+                averageRating = finalAverage,
+                voteCount = finalVoteCount,
+                currentUserRating = currentUserDomain?.rating,
+                currentUserReview = currentUserDomain
             )
 
             _mediaRatingsFlow.update { currentMap ->
                 val mutable = currentMap.toMutableMap()
-                if (voteCount > 0) {
+                if (finalVoteCount > 0 && finalAverage > 0.0) {
                     mutable[mediaKey] = summary.formattedAverage
                 } else {
                     mutable.remove(mediaKey)
@@ -300,6 +453,7 @@ class ReviewRepositoryImpl : ReviewRepository {
 
     override suspend fun getUserReviews(userId: String): Result<List<MediaReview>> {
         return try {
+            val currentUid = auth.currentUser?.uid
             val reviewsMap = linkedMapOf<String, MediaReview>()
 
             runCatching {
@@ -310,23 +464,30 @@ class ReviewRepositoryImpl : ReviewRepository {
                 for (doc in snapshot.documents) {
                     runCatching {
                         val dto = doc.data<ReviewDto>()
-                        if (dto.text.isNotBlank()) {
-                            reviewsMap[dto.mediaKey] = dto.toDomain()
-                        }
-                    }
-                }
-            }
+                        if (dto.mediaKey.isNotBlank()) {
+                            val mediaReviewDoc = runCatching {
+                                firestore.collection("media_stats")
+                                    .document(dto.mediaKey)
+                                    .collection("reviews")
+                                    .document(userId)
+                                    .get()
+                            }.getOrNull()
 
-            if (reviewsMap.isEmpty()) {
-                runCatching {
-                    val snapshot = firestore.collection("reviews")
-                        .where { "userId" equalTo userId }
-                        .get()
-                    for (doc in snapshot.documents) {
-                        runCatching {
-                            val dto = doc.data<ReviewDto>()
-                            if (dto.text.isNotBlank()) {
-                                reviewsMap[dto.mediaKey] = dto.toDomain()
+                            val statsDoc = runCatching {
+                                firestore.collection("media_stats")
+                                    .document(dto.mediaKey)
+                                    .get()
+                            }.getOrNull()
+
+                            if (mediaReviewDoc != null && !mediaReviewDoc.exists || (statsDoc != null && !statsDoc.exists)) {
+                                runCatching { doc.reference.delete() }
+                            } else if (dto.text.isNotBlank()) {
+                                val latestDto = if (mediaReviewDoc != null && mediaReviewDoc.exists) {
+                                    runCatching { mediaReviewDoc.data<ReviewDto>() }.getOrDefault(dto)
+                                } else dto
+                                if (latestDto.text.isNotBlank()) {
+                                    reviewsMap[dto.mediaKey] = latestDto.toDomain(currentUid)
+                                }
                             }
                         }
                     }
@@ -340,8 +501,120 @@ class ReviewRepositoryImpl : ReviewRepository {
         }
     }
 
-    private fun ReviewDto.toDomain(): MediaReview {
+    private suspend fun readMediaReviewDoc(mediaKey: String, uid: String): ReviewDto? {
+        return runCatching {
+            val statsDoc = firestore.collection("media_stats").document(mediaKey).get()
+            if (!statsDoc.exists) return null
+
+            val doc = firestore.collection("media_stats")
+                .document(mediaKey)
+                .collection("reviews")
+                .document(uid)
+                .get()
+            if (doc.exists) doc.data<ReviewDto>() else null
+        }.getOrNull()
+    }
+
+    private suspend fun updateAggregatedStatsOnUpsert(
+        mediaKey: String,
+        mediaId: Int,
+        mediaType: MediaType,
+        previousRating: Int?,
+        newRating: Int,
+        now: Long
+    ) {
+        val statsRef = firestore.collection("media_stats").document(mediaKey)
+        val existingStats = runCatching {
+            val snap = statsRef.get()
+            if (snap.exists) snap.data<MediaStatsDto>() else null
+        }.getOrNull()
+
+        val oldCount = existingStats?.voteCount ?: 0
+        val oldSum = existingStats?.ratingSum ?: 0L
+
+        val newCount = if (previousRating == null) {
+            oldCount + 1
+        } else {
+            oldCount.coerceAtLeast(1)
+        }
+
+        val newSum = if (previousRating == null) {
+            oldSum + newRating
+        } else {
+            (oldSum - previousRating + newRating).coerceAtLeast(newRating.toLong())
+        }
+
+        val newAvg = if (newCount > 0) newSum.toDouble() / newCount.toDouble() else 0.0
+
+        val updatedStats = MediaStatsDto(
+            mediaKey = mediaKey,
+            mediaId = mediaId,
+            mediaType = mediaType.name,
+            ratingSum = newSum,
+            voteCount = newCount,
+            averageRating = newAvg,
+            updatedAt = now
+        )
+
+        runCatching {
+            statsRef.set(updatedStats)
+        }
+
+        val rounded = (newAvg * 10.0).roundToInt() / 10.0
+        _mediaRatingsFlow.update { currentMap ->
+            val mutable = currentMap.toMutableMap()
+            mutable[mediaKey] = rounded.toString()
+            mutable
+        }
+    }
+
+    private suspend fun updateAggregatedStatsOnRemove(
+        mediaKey: String,
+        mediaId: Int,
+        mediaType: MediaType,
+        removedRating: Int,
+        now: Long
+    ) {
+        val statsRef = firestore.collection("media_stats").document(mediaKey)
+        val existingStats = runCatching {
+            val snap = statsRef.get()
+            if (snap.exists) snap.data<MediaStatsDto>() else null
+        }.getOrNull() ?: return
+
+        val newCount = (existingStats.voteCount - 1).coerceAtLeast(0)
+        val newSum = (existingStats.ratingSum - removedRating).coerceAtLeast(0L)
+        val newAvg = if (newCount > 0) newSum.toDouble() / newCount.toDouble() else 0.0
+
+        if (newCount == 0) {
+            runCatching { statsRef.delete() }
+            _mediaRatingsFlow.update { currentMap ->
+                val mutable = currentMap.toMutableMap()
+                mutable.remove(mediaKey)
+                mutable
+            }
+        } else {
+            val updatedStats = MediaStatsDto(
+                mediaKey = mediaKey,
+                mediaId = mediaId,
+                mediaType = mediaType.name,
+                ratingSum = newSum,
+                voteCount = newCount,
+                averageRating = newAvg,
+                updatedAt = now
+            )
+            runCatching { statsRef.set(updatedStats) }
+            val rounded = (newAvg * 10.0).roundToInt() / 10.0
+            _mediaRatingsFlow.update { currentMap ->
+                val mutable = currentMap.toMutableMap()
+                mutable[mediaKey] = rounded.toString()
+                mutable
+            }
+        }
+    }
+
+    private fun ReviewDto.toDomain(currentUid: String?): MediaReview {
         val parsedType = runCatching { MediaType.valueOf(mediaType) }.getOrDefault(MediaType.MOVIE)
+        val effectiveLikesCount = maxOf(likesCount, likedBy.size)
         return MediaReview(
             id = id,
             mediaId = mediaId,
@@ -355,8 +628,10 @@ class ReviewRepositoryImpl : ReviewRepository {
             rating = rating,
             text = text,
             containsSpoilers = containsSpoilers,
-            likesCount = likesCount,
-            createdAt = createdAt
+            likesCount = effectiveLikesCount,
+            createdAt = createdAt,
+            isLikedByCurrentUser = currentUid != null && likedBy.contains(currentUid),
+            isOwnReview = currentUid != null && userId == currentUid
         )
     }
 }

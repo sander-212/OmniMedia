@@ -14,6 +14,19 @@ class UserRepositoryImpl : UserRepository {
             val snapshot = docRef.get()
 
             if (!snapshot.exists) {
+                runCatching {
+                    val staleReviews = docRef.collection("reviews").get()
+                    for (doc in staleReviews.documents) {
+                        runCatching { doc.reference.delete() }
+                    }
+                }
+                runCatching {
+                    val staleLibrary = docRef.collection("library").get()
+                    for (doc in staleLibrary.documents) {
+                        runCatching { doc.reference.delete() }
+                    }
+                }
+
                 val userData = mapOf(
                     "uid" to uid,
                     "username" to username,

@@ -110,6 +110,9 @@
     <string name="review_spoiler_warning">Містить спойлери — натисніть, щоб показати</string>
     <string name="review_published_success">Успішно збережено!</string>
     <string name="review_done_button">Готово</string>
+    <string name="review_delete_title">Видалити відгук?</string>
+    <string name="review_delete_confirm_message">Ви впевнені, що хочете видалити свій відгук? Цю дію неможливо скасувати.</string>
+    <string name="review_delete_confirm_button">Видалити</string>
     <!-- GENRES -->
     <string name="genre_action">Бойовик</string>
     <string name="genre_adventure">Пригоди</string>

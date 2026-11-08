@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,7 +37,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
-import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
 import dev.sander212.omnimedia.features.library.presentation.LibraryScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
@@ -62,12 +60,6 @@ class HomeScreen : Screen {
         val state by screenModel.state.collectAsState()
 
         var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-
-        LaunchedEffect(state.isLoggedOut) {
-            if (state.isLoggedOut) {
-                navigator.replaceAll(WelcomeScreen())
-            }
-        }
 
         Scaffold(
             bottomBar = {
@@ -103,7 +95,7 @@ class HomeScreen : Screen {
                                     .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                             ) {
-                                HomeTopBar(onSignOutClick = { screenModel.onEvent(HomeEvent.OnSignOutClicked) })
+                                HomeTopBar()
 
                                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -154,7 +146,7 @@ class HomeScreen : Screen {
 }
 
 @Composable
-fun HomeTopBar(onSignOutClick: () -> Unit) {
+fun HomeTopBar() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -164,8 +156,7 @@ fun HomeTopBar(onSignOutClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
-                .clickable { onSignOutClick() },
+                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(

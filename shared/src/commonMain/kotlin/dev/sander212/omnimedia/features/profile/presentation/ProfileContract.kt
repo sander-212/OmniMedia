@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.features.profile.presentation
 
 import androidx.compose.runtime.Immutable
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import org.jetbrains.compose.resources.StringResource
 
 data class UserStats(
@@ -11,10 +12,15 @@ data class UserStats(
 )
 
 data class ReviewPreview(
+    val mediaId: Int,
+    val mediaType: MediaType,
     val title: String,
+    val releaseYear: String,
+    val posterUrl: String,
     val yearType: String,
     val rating: Int,
     val text: String,
+    val containsSpoilers: Boolean,
     val timeAgo: String,
     val likes: Int
 )
@@ -53,7 +59,8 @@ data class ProfileState(
     val isPasswordChangedSuccess: Boolean = false,
 
     val friendsAvatars: List<String> = emptyList(),
-    val reviews: List<ReviewPreview> = emptyList()
+    val reviews: List<ReviewPreview> = emptyList(),
+    val reviewToDelete: ReviewPreview? = null
 )
 
 sealed interface ProfileEvent {
@@ -74,6 +81,10 @@ sealed interface ProfileEvent {
     data class OnConfirmNewPasswordChanged(val password: String) : ProfileEvent
     data object OnSubmitChangePasswordClicked : ProfileEvent
     data object OnDismissPasswordSuccess : ProfileEvent
+
+    data class OnRequestDeleteReview(val review: ReviewPreview) : ProfileEvent
+    data object OnConfirmDeleteReview : ProfileEvent
+    data object OnDismissDeleteReviewDialog : ProfileEvent
 
     data object OnSignOutClicked : ProfileEvent
 }

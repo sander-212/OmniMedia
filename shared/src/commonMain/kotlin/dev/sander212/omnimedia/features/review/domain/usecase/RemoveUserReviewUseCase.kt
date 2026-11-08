@@ -9,4 +9,8 @@ class RemoveUserReviewUseCase(
     suspend operator fun invoke(mediaId: Int, mediaType: MediaType): Result<Unit> {
         return reviewRepository.removeUserRatingAndReview(mediaId, mediaType)
     }
+
+    suspend fun deleteReviewTextOnly(mediaId: Int, mediaType: MediaType): Result<Unit> {
+        return reviewRepository.removeUserReviewTextOnly(mediaId, mediaType)
+    }
 }

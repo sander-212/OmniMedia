@@ -30,6 +30,8 @@ sealed interface MediaDetailEvent {
     data class SetAddSheetVisibility(val isVisible: Boolean) : MediaDetailEvent
     data class OnConfirmAddToList(val listType: LibraryListType) : MediaDetailEvent
     data class OnQuickRateSelected(val rating: Int) : MediaDetailEvent
+    data class OnToggleReviewLike(val review: MediaReview) : MediaDetailEvent
+    data object OnDeleteOwnReview : MediaDetailEvent
     data object ClearMessages : MediaDetailEvent
 
     data object OnTrailerClicked : MediaDetailEvent

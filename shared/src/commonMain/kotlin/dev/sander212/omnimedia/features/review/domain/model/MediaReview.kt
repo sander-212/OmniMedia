@@ -17,7 +17,9 @@ data class MediaReview(
     val text: String,
     val containsSpoilers: Boolean,
     val likesCount: Int,
-    val createdAt: Long
+    val createdAt: Long,
+    val isLikedByCurrentUser: Boolean = false,
+    val isOwnReview: Boolean = false
 )
 
 data class OmniRatingSummary(
