@@ -1,0 +1,218 @@
+package dev.sander212.omnimedia.features.profile.presentation
+
+import cafe.adriel.voyager.core.model.StateScreenModel
+import cafe.adriel.voyager.core.model.screenModelScope
+import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
+import dev.sander212.omnimedia.features.library.presentation.LibraryListType
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.review.domain.usecase.GetUserReviewsUseCase
+import dev.sander212.omnimedia.features.review.domain.usecase.ToggleReviewLikeUseCase
+import dev.sander212.omnimedia.features.user.domain.usecase.GetUserProfileUseCase
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import omnimedia.shared.generated.resources.*
+
+class UserProfileScreenModel(
+    private val getUserProfileUseCase: GetUserProfileUseCase,
+    private val getLibraryItemsUseCase: GetLibraryItemsUseCase,
+    private val getUserReviewsUseCase: GetUserReviewsUseCase,
+    private val toggleReviewLikeUseCase: ToggleReviewLikeUseCase
+) : StateScreenModel<UserProfileState>(UserProfileState()) {
+
+    private var libraryStatsJob: Job? = null
+
+    private val allGenreOptions = listOf(
+        ProfileGenreOption(28, Res.string.genre_action),
+        ProfileGenreOption(12, Res.string.genre_adventure),
+        ProfileGenreOption(16, Res.string.genre_animation),
+        ProfileGenreOption(35, Res.string.genre_comedy),
+        ProfileGenreOption(80, Res.string.genre_crime),
+        ProfileGenreOption(99, Res.string.genre_documentary),
+        ProfileGenreOption(18, Res.string.genre_drama),
+        ProfileGenreOption(10751, Res.string.genre_family),
+        ProfileGenreOption(14, Res.string.genre_fantasy),
+        ProfileGenreOption(36, Res.string.genre_history),
+        ProfileGenreOption(27, Res.string.genre_horror),
+        ProfileGenreOption(10402, Res.string.genre_music),
+        ProfileGenreOption(9648, Res.string.genre_mystery),
+        ProfileGenreOption(10749, Res.string.genre_romance),
+        ProfileGenreOption(878, Res.string.genre_scifi),
+        ProfileGenreOption(53, Res.string.genre_thriller),
+        ProfileGenreOption(10752, Res.string.genre_war),
+        ProfileGenreOption(37, Res.string.genre_western),
+        ProfileGenreOption(10762, Res.string.genre_kids)
+    )
+
+    fun onEvent(event: UserProfileEvent) {
+        when (event) {
+            is UserProfileEvent.OnInit -> {
+                loadProfile(
+                    userId = event.userId,
+                    initialUsername = event.initialUsername,
+                    initialAvatarUrl = event.initialAvatarUrl
+                )
+            }
+            is UserProfileEvent.OnToggleReviewLike -> {
+                handleToggleLike(event.review)
+            }
+        }
+    }
+
+    private fun loadProfile(
+        userId: String,
+        initialUsername: String,
+        initialAvatarUrl: String?
+    ) {
+        val fallbackName = initialUsername.ifBlank { "User" }
+        val fallbackAvatar = initialAvatarUrl?.takeIf { it.isNotBlank() }
+            ?: "https://ui-avatars.com/api/?name=$fallbackName&background=5A75B3&color=fff&size=256"
+
+        val shouldShowLoading = mutableState.value.userId != userId || mutableState.value.username.isBlank()
+
+        mutableState.update {
+            it.copy(
+                isLoading = shouldShowLoading,
+                userId = userId,
+                username = it.username.ifBlank { fallbackName },
+                avatarUrl = it.avatarUrl.ifBlank { fallbackAvatar },
+                availableGenres = allGenreOptions
+            )
+        }
+
+        observeUserLibraryStats(userId)
+
+        screenModelScope.launch {
+            val validGenreIds = allGenreOptions.map { it.id }.toSet()
+
+            getUserProfileUseCase(userId).onSuccess { profile ->
+                val resolvedName = profile.username.ifBlank { fallbackName }
+                val resolvedAvatar = profile.avatarUrl?.takeIf { it.isNotBlank() }
+                    ?: initialAvatarUrl?.takeIf { it.isNotBlank() }
+                    ?: "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
+
+                mutableState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        username = resolvedName,
+                        bio = profile.bio ?: "",
+                        avatarUrl = resolvedAvatar,
+                        favoriteGenreIds = profile.favoriteGenres.filter { it in validGenreIds }.take(5)
+                    )
+                }
+            }.onFailure {
+                mutableState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        username = state.username.ifBlank { fallbackName },
+                        avatarUrl = state.avatarUrl.ifBlank { fallbackAvatar }
+                    )
+                }
+            }
+
+            getUserReviewsUseCase(userId).onSuccess { userReviews ->
+                val items = userReviews.map { rev ->
+                    val typeLabel = when (rev.mediaType) {
+                        MediaType.MOVIE -> "Movie"
+                        MediaType.SERIAL -> "Series"
+                        MediaType.ANIME -> "Anime"
+                    }
+                    val yearPart = if (rev.mediaYear.isNotBlank()) "${rev.mediaYear} • $typeLabel" else typeLabel
+                    UserProfileReviewItem(
+                        mediaId = rev.mediaId,
+                        mediaType = rev.mediaType,
+                        title = rev.mediaTitle,
+                        releaseYear = rev.mediaYear,
+                        posterUrl = rev.posterUrl,
+                        yearType = yearPart,
+                        rating = rev.rating,
+                        text = rev.text,
+                        containsSpoilers = rev.containsSpoilers,
+                        likes = rev.likesCount,
+                        isLikedByCurrentUser = rev.isLikedByCurrentUser,
+                        isOwnReview = rev.isOwnReview
+                    )
+                }
+                mutableState.update { it.copy(reviews = items) }
+            }
+        }
+    }
+
+    private fun observeUserLibraryStats(userId: String) {
+        libraryStatsJob?.cancel()
+        libraryStatsJob = screenModelScope.launch {
+            getLibraryItemsUseCase(userId)
+                .catch { /* Ignore permission errors */ }
+                .collectLatest { items ->
+                    val watchedAndFavoriteItems = items.filter {
+                        it.listType == LibraryListType.WATCHED || it.listType == LibraryListType.FAVORITES
+                    }
+
+                    val moviesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.MOVIE.name }
+                    val seriesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.SERIAL.name }
+                    val animeCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.ANIME.name }
+                    val totalWatchedCount = watchedAndFavoriteItems.size
+
+                    mutableState.update { state ->
+                        state.copy(
+                            stats = UserStats(
+                                movies = moviesCount,
+                                series = seriesCount,
+                                anime = animeCount,
+                                totalWatched = totalWatchedCount
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun handleToggleLike(target: UserProfileReviewItem) {
+        if (target.isOwnReview) return
+        val authorId = mutableState.value.userId
+        if (authorId.isBlank()) return
+
+        val optimisticLiked = !target.isLikedByCurrentUser
+        val optimisticCount = if (optimisticLiked) {
+            target.likes + 1
+        } else {
+            (target.likes - 1).coerceAtLeast(0)
+        }
+
+        mutableState.update { state ->
+            state.copy(
+                reviews = state.reviews.map { rev ->
+                    if (rev.mediaId == target.mediaId && rev.mediaType == target.mediaType) {
+                        rev.copy(
+                            isLikedByCurrentUser = optimisticLiked,
+                            likes = optimisticCount
+                        )
+                    } else rev
+                }
+            )
+        }
+
+        screenModelScope.launch {
+            toggleReviewLikeUseCase(
+                mediaId = target.mediaId,
+                mediaType = target.mediaType,
+                reviewAuthorId = authorId
+            ).onSuccess { updated ->
+                mutableState.update { state ->
+                    state.copy(
+                        reviews = state.reviews.map { rev ->
+                            if (rev.mediaId == updated.mediaId && rev.mediaType == updated.mediaType) {
+                                rev.copy(
+                                    isLikedByCurrentUser = updated.isLikedByCurrentUser,
+                                    likes = updated.likesCount
+                                )
+                            } else rev
+                        }
+                    )
+                }
+            }
+        }
+    }
+}

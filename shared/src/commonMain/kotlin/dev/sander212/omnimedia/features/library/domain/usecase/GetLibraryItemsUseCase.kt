@@ -5,7 +5,11 @@ import dev.sander212.omnimedia.features.library.domain.repository.LibraryReposit
 import kotlinx.coroutines.flow.Flow
 
 class GetLibraryItemsUseCase(private val repository: LibraryRepository) {
-    operator fun invoke(): Flow<List<LibraryItem>> {
-        return repository.getLibraryItemsFlow()
+    operator fun invoke(userId: String? = null): Flow<List<LibraryItem>> {
+        return if (userId.isNullOrBlank()) {
+            repository.getLibraryItemsFlow()
+        } else {
+            repository.getUserLibraryItemsFlow(userId)
+        }
     }
 }

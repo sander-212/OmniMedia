@@ -9,5 +9,6 @@ interface LibraryRepository {
     suspend fun addMediaToList(item: MediaPreview, listType: LibraryListType): Result<Unit>
     suspend fun getMediaListType(mediaId: Int): Result<LibraryListType?>
     fun getLibraryItemsFlow(): Flow<List<LibraryItem>>
+    fun getUserLibraryItemsFlow(userId: String): Flow<List<LibraryItem>>
     suspend fun removeMediaFromList(mediaId: Int): Result<Unit>
 }

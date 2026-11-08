@@ -33,6 +33,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.profile.presentation.UserProfileScreen
 import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.usecase.GetMediaReviewsUseCase
 import dev.sander212.omnimedia.features.review.domain.usecase.RemoveUserReviewUseCase
@@ -219,6 +220,17 @@ data class MediaReviewsScreen(
                                     onBgColor = onBgColor,
                                     secondaryText = secondaryText,
                                     primaryBlue = primaryBlue,
+                                    onUserClick = if (!review.isOwnReview && review.userId.isNotBlank()) {
+                                        {
+                                            navigator.push(
+                                                UserProfileScreen(
+                                                    userId = review.userId,
+                                                    initialUsername = review.username,
+                                                    initialAvatarUrl = review.userAvatarUrl
+                                                )
+                                            )
+                                        }
+                                    } else null,
                                     onLikeClick = { handleToggleLike(review) },
                                     onEditClick = if (review.isOwnReview) {
                                         { handleEditOwnReview(review) }
@@ -243,6 +255,7 @@ fun MediaReviewItemCard(
     onBgColor: Color,
     secondaryText: Color,
     primaryBlue: Color,
+    onUserClick: (() -> Unit)? = null,
     onLikeClick: (() -> Unit)? = null,
     onEditClick: (() -> Unit)? = null,
     onDeleteClick: (() -> Unit)? = null
@@ -310,7 +323,15 @@ fun MediaReviewItemCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
             .background(cardColor, RoundedCornerShape(16.dp))
+            .then(
+                if (onUserClick != null) {
+                    Modifier.clickable { onUserClick() }
+                } else {
+                    Modifier
+                }
+            )
             .padding(16.dp)
     ) {
         Row(

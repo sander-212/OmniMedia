@@ -41,7 +41,8 @@ import org.jetbrains.compose.resources.stringResource
 
 data class LibraryListDetailsScreen(
     val listType: LibraryListType,
-    val mediaType: MediaType
+    val mediaType: MediaType,
+    val userId: String? = null
 ) : Screen {
 
     @Composable
@@ -53,8 +54,8 @@ data class LibraryListDetailsScreen(
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         val onBgColor = MaterialTheme.colorScheme.onBackground
 
-        LaunchedEffect(Unit) {
-            screenModel.loadList(listType, mediaType)
+        LaunchedEffect(listType, mediaType, userId) {
+            screenModel.loadList(listType, mediaType, userId)
         }
 
         val titleRes = when (listType) {

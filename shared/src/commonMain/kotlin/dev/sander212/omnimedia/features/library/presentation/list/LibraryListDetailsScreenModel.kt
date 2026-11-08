@@ -19,9 +19,9 @@ class LibraryListDetailsScreenModel(
     private val getLibraryItemsUseCase: GetLibraryItemsUseCase
 ) : StateScreenModel<LibraryListDetailsState>(LibraryListDetailsState()) {
 
-    fun loadList(listType: LibraryListType, mediaType: MediaType) {
+    fun loadList(listType: LibraryListType, mediaType: MediaType, userId: String? = null) {
         screenModelScope.launch {
-            getLibraryItemsUseCase().collectLatest { allItems ->
+            getLibraryItemsUseCase(userId).collectLatest { allItems ->
                 val filtered = allItems
                     .filter { it.listType == listType && it.mediaType == mediaType.name }
                     .sortedByDescending { it.addedAt }

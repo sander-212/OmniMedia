@@ -5,6 +5,7 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import dev.sander212.omnimedia.features.library.domain.model.LibraryItem
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -14,10 +15,27 @@ class LibraryScreenModel(
 ) : StateScreenModel<LibraryState>(LibraryState()) {
 
     private var allLibraryItems: List<LibraryItem> = emptyList()
+    private var loadJob: Job? = null
+    private var currentUserId: String? = null
 
     init {
-        screenModelScope.launch {
-            getLibraryItemsUseCase().collectLatest { items ->
+        observeLibrary(userId = null)
+    }
+
+    fun loadForUser(userId: String?, initialCategoryIndex: Int = 0) {
+        mutableState.update { it.copy(selectedCategoryIndex = initialCategoryIndex) }
+        if (currentUserId != userId || loadJob == null) {
+            currentUserId = userId
+            observeLibrary(userId = userId)
+        } else {
+            updateCountsForCurrentTab()
+        }
+    }
+
+    private fun observeLibrary(userId: String?) {
+        loadJob?.cancel()
+        loadJob = screenModelScope.launch {
+            getLibraryItemsUseCase(userId).collectLatest { items ->
                 allLibraryItems = items
                 updateCountsForCurrentTab()
             }

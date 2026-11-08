@@ -48,6 +48,7 @@ import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.profile.presentation.UserProfileScreen
 import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.model.OmniRatingSummary
 import dev.sander212.omnimedia.features.review.presentation.MediaReviewItemCard
@@ -179,6 +180,17 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
                                 initialReviews = state.reviews
                             )
                         )
+                    },
+                    onReviewAuthorClick = { review ->
+                        if (!review.isOwnReview && review.userId.isNotBlank()) {
+                            navigator.push(
+                                UserProfileScreen(
+                                    userId = review.userId,
+                                    initialUsername = review.username,
+                                    initialAvatarUrl = review.userAvatarUrl
+                                )
+                            )
+                        }
                     },
                     onLikeReview = { review ->
                         screenModel.onEvent(MediaDetailEvent.OnToggleReviewLike(review))
@@ -866,6 +878,7 @@ fun CastSection(cast: List<CastMember>) {
 fun ReviewsSection(
     reviews: List<MediaReview>,
     onSeeAllClick: () -> Unit,
+    onReviewAuthorClick: (MediaReview) -> Unit,
     onLikeReview: (MediaReview) -> Unit,
     onEditOwnReview: (MediaReview) -> Unit,
     onDeleteOwnReview: () -> Unit
@@ -930,6 +943,9 @@ fun ReviewsSection(
                     onBgColor = onBgColor,
                     secondaryText = secondaryText,
                     primaryBlue = primaryBlue,
+                    onUserClick = if (!review.isOwnReview && review.userId.isNotBlank()) {
+                        { onReviewAuthorClick(review) }
+                    } else null,
                     onLikeClick = { onLikeReview(review) },
                     onEditClick = if (review.isOwnReview) {
                         { onEditOwnReview(review) }

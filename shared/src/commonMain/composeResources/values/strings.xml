@@ -188,6 +188,18 @@
     <string name="profile_save_button">Save</string>
     <string name="profile_avatar_preview_cd">Avatar Preview</string>
     <string name="profile_change_photo_cd">Change photo</string>
+    <string name="user_profile_library">Library</string>
+    <string name="user_profile_movies_lists">Movies Lists</string>
+    <string name="user_profile_series_lists">Series Lists</string>
+    <string name="user_profile_anime_lists">Anime Lists</string>
+    <string name="user_profile_bio_empty">This user hasn’t added a bio yet.</string>
+    <string name="user_profile_genres_empty">No favorite genres selected</string>
+    <string name="user_profile_genres_empty_hint">This user hasn’t chosen favorite genres yet</string>
+    <string name="user_profile_friends_empty">No friends yet</string>
+    <string name="user_profile_friends_empty_hint">This user’s friends list is empty</string>
+    <string name="user_profile_reviews">Reviews</string>
+    <string name="user_profile_reviews_empty">No reviews written yet</string>
+    <string name="user_profile_reviews_empty_hint">This user hasn’t published any reviews yet</string>
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_account">ACCOUNT</string>

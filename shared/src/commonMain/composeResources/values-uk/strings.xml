@@ -188,6 +188,18 @@
     <string name="profile_save_button">Зберегти</string>
     <string name="profile_avatar_preview_cd">Попередній перегляд аватара</string>
     <string name="profile_change_photo_cd">Змінити фото</string>
+    <string name="user_profile_library">Бібліотека</string>
+    <string name="user_profile_movies_lists">Списки фільмів</string>
+    <string name="user_profile_series_lists">Списки серіалів</string>
+    <string name="user_profile_anime_lists">Списки аніме</string>
+    <string name="user_profile_bio_empty">Користувач ще не додав біографію.</string>
+    <string name="user_profile_genres_empty">Улюблені жанри не обрано</string>
+    <string name="user_profile_genres_empty_hint">Користувач ще не обрав улюблені жанри</string>
+    <string name="user_profile_friends_empty">Поки немає друзів</string>
+    <string name="user_profile_friends_empty_hint">Список друзів цього користувача порожній</string>
+    <string name="user_profile_reviews">Відгуки</string>
+    <string name="user_profile_reviews_empty">Відгуків поки немає</string>
+    <string name="user_profile_reviews_empty_hint">Користувач ще не опублікував жодного відгуку</string>
     <!-- Settings -->
     <string name="settings_title">Налаштування</string>
     <string name="settings_section_account">АКАУНТ</string>

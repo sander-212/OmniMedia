@@ -55,6 +55,11 @@ class LibraryRepositoryImpl : LibraryRepository {
 
     override fun getLibraryItemsFlow(): Flow<List<LibraryItem>> {
         val userId = auth.currentUser?.uid ?: return flowOf(emptyList())
+        return getUserLibraryItemsFlow(userId)
+    }
+
+    override fun getUserLibraryItemsFlow(userId: String): Flow<List<LibraryItem>> {
+        if (userId.isBlank()) return flowOf(emptyList())
 
         return firestore.collection("users").document(userId).collection("library")
             .snapshots()

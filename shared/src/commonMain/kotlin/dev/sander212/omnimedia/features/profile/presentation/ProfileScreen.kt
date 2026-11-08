@@ -52,6 +52,8 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.review.presentation.WriteReviewScreen
@@ -335,7 +337,7 @@ class ProfileScreen : Screen {
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
 
-                    state.reviews.forEach { review ->
+                    state.reviews.take(3).forEach { review ->
                         ReviewCard(
                             review = review,
                             cardColor = cardColor,
@@ -367,7 +369,16 @@ class ProfileScreen : Screen {
                     }
 
                     OutlinedButton(
-                        onClick = { /* TODO */ },
+                        onClick = {
+                            val currentUid = Firebase.auth.currentUser?.uid ?: return@OutlinedButton
+                            navigator.push(
+                                UserReviewsListScreen(
+                                    userId = currentUid,
+                                    username = state.username,
+                                    isOwnProfile = true
+                                )
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         border = BorderStroke(1.dp, primaryBlue),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryBlue),
