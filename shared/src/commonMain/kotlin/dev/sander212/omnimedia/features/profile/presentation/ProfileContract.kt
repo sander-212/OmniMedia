@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.features.profile.presentation
 
 import androidx.compose.runtime.Immutable
+import dev.sander212.omnimedia.features.friends.domain.model.FriendUser
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import org.jetbrains.compose.resources.StringResource
 
@@ -58,6 +59,7 @@ data class ProfileState(
     val passwordError: String? = null,
     val isPasswordChangedSuccess: Boolean = false,
 
+    val friends: List<FriendUser> = emptyList(),
     val friendsAvatars: List<String> = emptyList(),
     val reviews: List<ReviewPreview> = emptyList(),
     val reviewToDelete: ReviewPreview? = null

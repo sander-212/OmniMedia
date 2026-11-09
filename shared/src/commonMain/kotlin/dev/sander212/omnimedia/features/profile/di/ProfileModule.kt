@@ -5,6 +5,6 @@ import dev.sander212.omnimedia.features.profile.presentation.UserProfileScreenMo
 import org.koin.dsl.module
 
 val profileModule = module {
-    factory { ProfileScreenModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
-    factory { UserProfileScreenModel(get(), get(), get(), get()) }
+    factory { ProfileScreenModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    factory { UserProfileScreenModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 }

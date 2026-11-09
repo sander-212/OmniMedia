@@ -12,6 +12,7 @@ import com.mmk.kmpauth.google.GoogleAuthProvider
 import dev.sander212.omnimedia.core.di.appModule
 import dev.sander212.omnimedia.core.ui.theme.OmniMediaTheme
 import dev.sander212.omnimedia.features.auth.di.authModule
+import dev.sander212.omnimedia.features.friends.di.friendsModule
 import dev.sander212.omnimedia.features.home.di.homeModule
 import dev.sander212.omnimedia.features.library.di.libraryModule
 import dev.sander212.omnimedia.features.media.di.mediaModule
@@ -52,7 +53,8 @@ fun App() {
             libraryModule,
             profileModule,
             userModule,
-            reviewModule
+            reviewModule,
+            friendsModule
         )
     }) {
         OmniMediaTheme {

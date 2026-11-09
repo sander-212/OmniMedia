@@ -48,7 +48,7 @@ import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
-import dev.sander212.omnimedia.features.profile.presentation.UserProfileScreen
+import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.model.OmniRatingSummary
 import dev.sander212.omnimedia.features.review.presentation.MediaReviewItemCard
@@ -183,12 +183,10 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
                     },
                     onReviewAuthorClick = { review ->
                         if (!review.isOwnReview && review.userId.isNotBlank()) {
-                            navigator.push(
-                                UserProfileScreen(
-                                    userId = review.userId,
-                                    initialUsername = review.username,
-                                    initialAvatarUrl = review.userAvatarUrl
-                                )
+                            navigator.navigateToUserProfile(
+                                userId = review.userId,
+                                initialUsername = review.username,
+                                initialAvatarUrl = review.userAvatarUrl
                             )
                         }
                     },

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.TurnedInNot
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ class LibraryScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = koinScreenModel<LibraryScreenModel>()
         val state by screenModel.state.collectAsState()
+        LaunchedEffect(Unit) { screenModel.refreshForCurrentUser() }
 
         val isDark = isSystemInDarkTheme()
         val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)

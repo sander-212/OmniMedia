@@ -37,6 +37,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
+import dev.sander212.omnimedia.features.friends.domain.model.FriendRequestStatus
+import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveMailNotificationsUseCase
+import dev.sander212.omnimedia.features.friends.presentation.mail.MailScreen
 import dev.sander212.omnimedia.features.library.presentation.LibraryScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
@@ -51,6 +54,7 @@ import omnimedia.shared.generated.resources.home_movie
 import omnimedia.shared.generated.resources.home_serial
 import omnimedia.shared.generated.resources.see_all
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 
 class HomeScreen : Screen {
     @Composable
@@ -58,6 +62,11 @@ class HomeScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = getScreenModel<HomeScreenModel>()
         val state by screenModel.state.collectAsState()
+        val observeMailUseCase = koinInject<ObserveMailNotificationsUseCase>()
+        val mailNotifications by observeMailUseCase().collectAsState(initial = emptyList())
+        val hasUnreadOrPendingMail = mailNotifications.any {
+            !it.isRead || it.status == FriendRequestStatus.PENDING
+        }
 
         var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -95,7 +104,10 @@ class HomeScreen : Screen {
                                     .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                             ) {
-                                HomeTopBar()
+                                HomeTopBar(
+                                    hasBadge = hasUnreadOrPendingMail,
+                                    onMailClick = { navigator.push(MailScreen()) }
+                                )
 
                                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -146,7 +158,10 @@ class HomeScreen : Screen {
 }
 
 @Composable
-fun HomeTopBar() {
+fun HomeTopBar(
+    hasBadge: Boolean = false,
+    onMailClick: () -> Unit = {}
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -186,7 +201,7 @@ fun HomeTopBar() {
                 .size(48.dp)
                 .background(iconBgColor, CircleShape)
                 .clip(CircleShape)
-                .clickable { /* TODO */ },
+                .clickable { onMailClick() },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -195,6 +210,15 @@ fun HomeTopBar() {
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(26.dp)
             )
+            if (hasBadge) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 10.dp)
+                        .size(10.dp)
+                        .background(Color(0xFFE53935), CircleShape)
+                )
+            }
         }
     }
 }

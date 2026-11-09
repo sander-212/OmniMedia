@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
@@ -48,6 +49,9 @@ data class UserReviewsListScreen(
     val username: String = "",
     val isOwnProfile: Boolean = false
 ) : Screen {
+
+    override val key: ScreenKey
+        get() = "user_reviews_$userId"
 
     @Composable
     override fun Content() {

@@ -294,10 +294,13 @@ class ReviewRepositoryImpl : ReviewRepository {
             val currentDto = snap.data<ReviewDto>()
 
             val currentLikedBy = currentDto.likedBy.toMutableSet()
+            val isLikedNow: Boolean
             if (currentLikedBy.contains(currentUid)) {
                 currentLikedBy.remove(currentUid)
+                isLikedNow = false
             } else {
                 currentLikedBy.add(currentUid)
+                isLikedNow = true
             }
 
             val updatedList = currentLikedBy.toList()
@@ -315,6 +318,48 @@ class ReviewRepositoryImpl : ReviewRepository {
                     .collection("reviews")
                     .document(mediaKey)
                     .set(updatedDto)
+            }
+
+            val notificationDocId = "like_${mediaKey}_${currentUid}"
+            val notificationRef = firestore.collection("users")
+                .document(reviewAuthorId)
+                .collection("notifications")
+                .document(notificationDocId)
+
+            if (isLikedNow) {
+                runCatching {
+                    var senderName = auth.currentUser?.displayName ?: "User"
+                    var senderAvatar: String? = auth.currentUser?.photoURL
+                    val senderDoc = firestore.collection("users").document(currentUid).get()
+                    if (senderDoc.exists) {
+                        val dbName = runCatching { senderDoc.get<String>("username") }.getOrNull()
+                        val dbAvatar = runCatching { senderDoc.get<String>("avatarUrl") }.getOrNull()
+                        if (!dbName.isNullOrBlank()) senderName = dbName
+                        if (!dbAvatar.isNullOrBlank()) senderAvatar = dbAvatar
+                    }
+                    val snippet = currentDto.text.trim().let {
+                        if (it.length > 60) "${it.take(60)}..." else it
+                    }
+                    val notificationData = mapOf(
+                        "id" to notificationDocId,
+                        "type" to "REVIEW_LIKE",
+                        "senderId" to currentUid,
+                        "senderUsername" to senderName,
+                        "senderAvatarUrl" to (senderAvatar ?: ""),
+                        "targetMediaId" to mediaId,
+                        "targetMediaType" to mediaType.name,
+                        "targetMediaTitle" to currentDto.mediaTitle,
+                        "reviewSnippet" to snippet,
+                        "status" to "NONE",
+                        "isRead" to false,
+                        "createdAt" to Clock.System.now().toEpochMilliseconds()
+                    )
+                    notificationRef.set(notificationData)
+                }
+            } else {
+                runCatching {
+                    notificationRef.delete()
+                }
             }
 
             Result.success(updatedDto.toDomain(currentUid))

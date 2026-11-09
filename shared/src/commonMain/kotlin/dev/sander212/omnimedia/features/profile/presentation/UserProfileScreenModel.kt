@@ -2,6 +2,15 @@ package dev.sander212.omnimedia.features.profile.presentation
 
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
+import dev.sander212.omnimedia.features.friends.domain.usecase.AcceptFriendRequestUseCase
+import dev.sander212.omnimedia.features.friends.domain.usecase.GetFriendshipStatusUseCase
+import dev.sander212.omnimedia.features.friends.domain.usecase.GetUserFriendsUseCase
+import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveFriendsUseCase
+import dev.sander212.omnimedia.features.friends.domain.usecase.RemoveFriendUseCase
+import dev.sander212.omnimedia.features.friends.domain.usecase.SendFriendRequestUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
@@ -19,10 +28,17 @@ class UserProfileScreenModel(
     private val getUserProfileUseCase: GetUserProfileUseCase,
     private val getLibraryItemsUseCase: GetLibraryItemsUseCase,
     private val getUserReviewsUseCase: GetUserReviewsUseCase,
-    private val toggleReviewLikeUseCase: ToggleReviewLikeUseCase
+    private val toggleReviewLikeUseCase: ToggleReviewLikeUseCase,
+    private val observeFriendsUseCase: ObserveFriendsUseCase,
+    private val getUserFriendsUseCase: GetUserFriendsUseCase,
+    private val getFriendshipStatusUseCase: GetFriendshipStatusUseCase,
+    private val sendFriendRequestUseCase: SendFriendRequestUseCase,
+    private val acceptFriendRequestUseCase: AcceptFriendRequestUseCase,
+    private val removeFriendUseCase: RemoveFriendUseCase
 ) : StateScreenModel<UserProfileState>(UserProfileState()) {
 
     private var libraryStatsJob: Job? = null
+    private var friendsJob: Job? = null
 
     private val allGenreOptions = listOf(
         ProfileGenreOption(28, Res.string.genre_action),
@@ -58,6 +74,57 @@ class UserProfileScreenModel(
             is UserProfileEvent.OnToggleReviewLike -> {
                 handleToggleLike(event.review)
             }
+            UserProfileEvent.OnSendFriendRequest -> {
+                val targetUid = state.value.userId
+                if (targetUid.isBlank()) return
+                mutableState.update { it.copy(friendshipStatus = FriendshipStatus.REQUEST_SENT) }
+                screenModelScope.launch {
+                    sendFriendRequestUseCase(targetUid)
+                }
+            }
+            UserProfileEvent.OnAcceptFriendRequest -> {
+                val targetUid = state.value.userId
+                if (targetUid.isBlank()) return
+                val notifId = state.value.incomingNotificationId ?: "friend_req_$targetUid"
+                mutableState.update { it.copy(friendshipStatus = FriendshipStatus.FRIEND) }
+                screenModelScope.launch {
+                    acceptFriendRequestUseCase(notifId, targetUid)
+                    getUserFriendsUseCase(targetUid).onSuccess { loadedFriends ->
+                        mutableState.update { state ->
+                            state.copy(
+                                friends = loadedFriends,
+                                friendsAvatars = loadedFriends.map { it.avatarUrl }
+                            )
+                        }
+                    }
+                }
+            }
+            UserProfileEvent.OnRequestRemoveFriend -> {
+                mutableState.update { it.copy(showRemoveFriendDialog = true) }
+            }
+            UserProfileEvent.OnDismissRemoveFriendDialog -> {
+                mutableState.update { it.copy(showRemoveFriendDialog = false) }
+            }
+            UserProfileEvent.OnConfirmRemoveFriend -> {
+                val targetUid = state.value.userId
+                val currentUid = Firebase.auth.currentUser?.uid
+                mutableState.update { state ->
+                    val updatedFriends = if (currentUid != null) {
+                        state.friends.filterNot { it.uid == currentUid }
+                    } else state.friends
+                    state.copy(
+                        showRemoveFriendDialog = false,
+                        friendshipStatus = FriendshipStatus.NONE,
+                        friends = updatedFriends,
+                        friendsAvatars = updatedFriends.map { it.avatarUrl }
+                    )
+                }
+                if (targetUid.isNotBlank()) {
+                    screenModelScope.launch {
+                        removeFriendUseCase(targetUid)
+                    }
+                }
+            }
         }
     }
 
@@ -83,6 +150,7 @@ class UserProfileScreenModel(
         }
 
         observeUserLibraryStats(userId)
+        observeUserFriends(userId)
 
         screenModelScope.launch {
             val validGenreIds = allGenreOptions.map { it.id }.toSet()
@@ -108,6 +176,27 @@ class UserProfileScreenModel(
                         isLoading = false,
                         username = state.username.ifBlank { fallbackName },
                         avatarUrl = state.avatarUrl.ifBlank { fallbackAvatar }
+                    )
+                }
+            }
+
+            getUserFriendsUseCase(userId).onSuccess { loadedFriends ->
+                val currentUid = Firebase.auth.currentUser?.uid
+                val isFriendFromList = currentUid != null && loadedFriends.any { it.uid == currentUid }
+                mutableState.update { state ->
+                    state.copy(
+                        friends = loadedFriends,
+                        friendsAvatars = loadedFriends.map { it.avatarUrl },
+                        friendshipStatus = if (isFriendFromList) FriendshipStatus.FRIEND else state.friendshipStatus
+                    )
+                }
+            }
+
+            getFriendshipStatusUseCase(userId).onSuccess { (status, notifId) ->
+                mutableState.update { state ->
+                    state.copy(
+                        friendshipStatus = status,
+                        incomingNotificationId = notifId
                     )
                 }
             }
@@ -140,20 +229,32 @@ class UserProfileScreenModel(
         }
     }
 
+    private fun observeUserFriends(userId: String) {
+        friendsJob?.cancel()
+        friendsJob = screenModelScope.launch {
+            observeFriendsUseCase(userId)
+                .catch { /* Ignore */ }
+                .collectLatest { friends ->
+                    mutableState.update { state ->
+                        state.copy(
+                            friends = friends,
+                            friendsAvatars = friends.map { it.avatarUrl }
+                        )
+                    }
+                }
+        }
+    }
+
     private fun observeUserLibraryStats(userId: String) {
         libraryStatsJob?.cancel()
         libraryStatsJob = screenModelScope.launch {
             getLibraryItemsUseCase(userId)
                 .catch { /* Ignore permission errors */ }
                 .collectLatest { items ->
-                    val watchedAndFavoriteItems = items.filter {
-                        it.listType == LibraryListType.WATCHED || it.listType == LibraryListType.FAVORITES
-                    }
-
-                    val moviesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.MOVIE.name }
-                    val seriesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.SERIAL.name }
-                    val animeCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.ANIME.name }
-                    val totalWatchedCount = watchedAndFavoriteItems.size
+                    val moviesCount = items.count { it.mediaType == MediaType.MOVIE.name }
+                    val seriesCount = items.count { it.mediaType == MediaType.SERIAL.name }
+                    val animeCount = items.count { it.mediaType == MediaType.ANIME.name }
+                    val totalWatchedCount = items.size
 
                     mutableState.update { state ->
                         state.copy(

@@ -15,17 +15,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,10 +42,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
+import dev.sander212.omnimedia.features.friends.presentation.find.FindFriendsScreen
+import dev.sander212.omnimedia.features.home.presentation.HomeScreen
 import dev.sander212.omnimedia.features.library.presentation.UserLibraryScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
@@ -49,11 +60,48 @@ import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScr
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
+fun Navigator.navigateToUserProfile(
+    userId: String,
+    initialUsername: String = "",
+    initialAvatarUrl: String? = null
+) {
+    if (userId.isBlank()) return
+    val currentUid = Firebase.auth.currentUser?.uid
+
+    if (currentUid != null && userId == currentUid) {
+        if (items.any { it is HomeScreen }) {
+            popUntil { it is HomeScreen }
+        }
+        return
+    }
+
+    val currentScreen = lastItem
+    if (currentScreen is UserProfileScreen && currentScreen.userId == userId) {
+        return
+    }
+
+    if (items.any { it is UserProfileScreen && it.userId == userId }) {
+        popUntil { it is UserProfileScreen && it.userId == userId }
+        return
+    }
+
+    push(
+        UserProfileScreen(
+            userId = userId,
+            initialUsername = initialUsername,
+            initialAvatarUrl = initialAvatarUrl
+        )
+    )
+}
+
 data class UserProfileScreen(
     val userId: String,
     val initialUsername: String = "",
     val initialAvatarUrl: String? = null
 ) : Screen {
+
+    override val key: ScreenKey
+        get() = "user_profile_$userId"
 
     @Composable
     override fun Content() {
@@ -77,6 +125,58 @@ data class UserProfileScreen(
         val onBgColor = if (isDark) Color.White else Color.Black
         val secondaryTextColor = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)
         val primaryBlue = Color(0xFF5A75B3)
+        val removeRed = Color(0xFFE53935)
+
+        if (state.showRemoveFriendDialog) {
+            AlertDialog(
+                onDismissRequest = { screenModel.onEvent(UserProfileEvent.OnDismissRemoveFriendDialog) },
+                containerColor = cardColor,
+                shape = RoundedCornerShape(20.dp),
+                title = {
+                    Text(
+                        text = stringResource(Res.string.find_friends_remove_confirm_title),
+                        color = onBgColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(
+                            Res.string.find_friends_remove_confirm_message,
+                            state.username
+                        ),
+                        color = secondaryTextColor,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { screenModel.onEvent(UserProfileEvent.OnConfirmRemoveFriend) },
+                        colors = ButtonDefaults.buttonColors(containerColor = removeRed),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.find_friends_remove),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { screenModel.onEvent(UserProfileEvent.OnDismissRemoveFriendDialog) }
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.profile_cancel_button),
+                            color = secondaryTextColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            )
+        }
 
         if (state.isLoading) {
             Box(
@@ -117,6 +217,117 @@ data class UserProfileScreen(
                     onBgColor = onBgColor,
                     secondaryTextColor = secondaryTextColor
                 )
+
+                val currentUid = Firebase.auth.currentUser?.uid
+                if (currentUid != null && currentUid != state.userId) {
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    when (state.friendshipStatus) {
+                        FriendshipStatus.NONE -> {
+                            Button(
+                                onClick = { screenModel.onEvent(UserProfileEvent.OnSendFriendRequest) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                                shape = RoundedCornerShape(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Person,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(Res.string.user_profile_add_friend),
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        FriendshipStatus.REQUEST_SENT -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(cardColor)
+                                    .border(1.dp, secondaryTextColor.copy(alpha = 0.28f), RoundedCornerShape(24.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = secondaryTextColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(Res.string.user_profile_request_sent),
+                                        color = secondaryTextColor,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
+                        FriendshipStatus.REQUEST_RECEIVED -> {
+                            Button(
+                                onClick = { screenModel.onEvent(UserProfileEvent.OnAcceptFriendRequest) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                                shape = RoundedCornerShape(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Person,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(Res.string.user_profile_accept_request),
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        FriendshipStatus.FRIEND -> {
+                            OutlinedButton(
+                                onClick = { screenModel.onEvent(UserProfileEvent.OnRequestRemoveFriend) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                border = BorderStroke(1.dp, removeRed.copy(alpha = 0.55f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = removeRed),
+                                shape = RoundedCornerShape(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Person,
+                                    contentDescription = null,
+                                    tint = removeRed,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(Res.string.user_profile_in_friends),
+                                    color = removeRed,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -191,7 +402,7 @@ data class UserProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     UserProfileSectionTitle(stringResource(Res.string.profile_friends), onBgColor)
-                    if (state.friendsAvatars.isNotEmpty()) {
+                    if (state.friends.isNotEmpty()) {
                         Text(
                             text = stringResource(Res.string.profile_see_all),
                             color = primaryBlue,
@@ -199,12 +410,19 @@ data class UserProfileScreen(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .padding(bottom = 12.dp)
-                                .clickable { /* TODO */ }
+                                .clickable {
+                                    navigator.push(
+                                        FindFriendsScreen(
+                                            viewingUserId = state.userId,
+                                            viewingUsername = state.username
+                                        )
+                                    )
+                                }
                         )
                     }
                 }
 
-                if (state.friendsAvatars.isEmpty()) {
+                if (state.friends.isEmpty()) {
                     UserProfileEmptyStateCard(
                         icon = Icons.Outlined.Person,
                         title = stringResource(Res.string.user_profile_friends_empty),
@@ -218,35 +436,79 @@ data class UserProfileScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(cardColor, RoundedCornerShape(12.dp))
-                            .padding(16.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy((-12).dp)
-                        ) {
-                            state.friendsAvatars.take(5).forEach { avatarUrl ->
-                                AsyncImage(
-                                    model = avatarUrl,
-                                    contentDescription = "Friend",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .border(2.dp, cardColor, CircleShape)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardColor, RoundedCornerShape(16.dp))
+                            .clickable {
+                                navigator.push(
+                                    FindFriendsScreen(
+                                        viewingUserId = state.userId,
+                                        viewingUsername = state.username
+                                    )
                                 )
                             }
-                            if (state.friendsAvatars.size > 5) {
-                                Spacer(modifier = Modifier.width(20.dp))
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            state.friends.take(4).forEach { friend ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .widthIn(max = 68.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            navigator.navigateToUserProfile(
+                                                userId = friend.uid,
+                                                initialUsername = friend.username,
+                                                initialAvatarUrl = friend.avatarUrl
+                                            )
+                                        }
+                                        .padding(vertical = 2.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = friend.avatarUrl,
+                                        contentDescription = friend.username,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(CircleShape)
+                                            .border(1.5.dp, primaryBlue.copy(alpha = 0.45f), CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = friend.username,
+                                        color = onBgColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (state.friends.size > 4) {
                                 Box(
                                     modifier = Modifier
-                                        .background(if (isDark) Color(0xFF2A2A2A) else Color(0xFFE0E0E0), CircleShape)
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .background(primaryBlue.copy(alpha = 0.16f), CircleShape)
+                                        .clickable {
+                                            navigator.push(
+                                                FindFriendsScreen(
+                                                    viewingUserId = state.userId,
+                                                    viewingUsername = state.username
+                                                )
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "+${state.friendsAvatars.size - 5}",
-                                        color = secondaryTextColor,
-                                        fontSize = 12.sp
+                                        text = "+${state.friends.size - 4}",
+                                        color = primaryBlue,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }

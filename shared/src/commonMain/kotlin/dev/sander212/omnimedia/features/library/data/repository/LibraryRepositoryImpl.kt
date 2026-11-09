@@ -2,11 +2,13 @@ package dev.sander212.omnimedia.features.library.data.repository
 
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import dev.gitlive.firebase.firestore.DocumentSnapshot
 import dev.gitlive.firebase.firestore.firestore
 import dev.sander212.omnimedia.features.library.domain.model.LibraryItem
 import dev.sander212.omnimedia.features.library.domain.repository.LibraryRepository
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
@@ -65,18 +67,7 @@ class LibraryRepositoryImpl : LibraryRepository {
             .snapshots()
             .map { querySnapshot ->
                 querySnapshot.documents.mapNotNull { doc ->
-                    runCatching {
-                        val dto = doc.data<LibraryItemDto>()
-                        LibraryItem(
-                            mediaId = dto.mediaId,
-                            title = dto.title,
-                            posterUrl = dto.posterUrl,
-                            rating = dto.rating,
-                            mediaType = dto.mediaType,
-                            listType = LibraryListType.valueOf(dto.listType),
-                            addedAt = dto.addedAt
-                        )
-                    }.getOrNull()
+                    parseLibraryDoc(doc)
                 }
             }
             .catch {
@@ -93,15 +84,52 @@ class LibraryRepositoryImpl : LibraryRepository {
                 .get()
 
             if (document.exists) {
-                val item = document.data<LibraryItemDto>()
-                val listType = LibraryListType.valueOf(item.listType)
-                Result.success(listType)
+                val parsed = parseLibraryDoc(document)
+                Result.success(parsed?.listType)
             } else {
                 Result.success(null)
             }
         } catch (e: Exception) {
             Result.success(null)
         }
+    }
+
+    private fun parseLibraryDoc(doc: DocumentSnapshot): LibraryItem? {
+        runCatching {
+            val dto = doc.data<LibraryItemDto>()
+            val parsedListType = runCatching { LibraryListType.valueOf(dto.listType) }.getOrNull()
+                ?: LibraryListType.WATCHED
+            return LibraryItem(
+                mediaId = dto.mediaId,
+                title = dto.title,
+                posterUrl = dto.posterUrl,
+                rating = dto.rating,
+                mediaType = dto.mediaType,
+                listType = parsedListType,
+                addedAt = dto.addedAt
+            )
+        }
+
+        val mediaId = runCatching { doc.get<Int>("mediaId") }.getOrNull()
+            ?: doc.id.toIntOrNull()
+            ?: return null
+        val title = runCatching { doc.get<String>("title") }.getOrNull() ?: ""
+        val posterUrl = runCatching { doc.get<String>("posterUrl") }.getOrNull() ?: ""
+        val rating = runCatching { doc.get<String>("rating") }.getOrNull() ?: "0.0"
+        val mediaType = runCatching { doc.get<String>("mediaType") }.getOrNull() ?: MediaType.MOVIE.name
+        val listTypeStr = runCatching { doc.get<String>("listType") }.getOrNull() ?: LibraryListType.WATCHED.name
+        val listType = runCatching { LibraryListType.valueOf(listTypeStr) }.getOrNull() ?: LibraryListType.WATCHED
+        val addedAt = runCatching { doc.get<Long>("addedAt") }.getOrNull() ?: 0L
+
+        return LibraryItem(
+            mediaId = mediaId,
+            title = title,
+            posterUrl = posterUrl,
+            rating = rating,
+            mediaType = mediaType,
+            listType = listType,
+            addedAt = addedAt
+        )
     }
 
     override suspend fun removeMediaFromList(mediaId: Int): Result<Unit> {

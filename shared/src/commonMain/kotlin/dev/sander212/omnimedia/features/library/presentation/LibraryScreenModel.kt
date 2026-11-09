@@ -2,6 +2,8 @@ package dev.sander212.omnimedia.features.library.presentation
 
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.library.domain.model.LibraryItem
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
@@ -19,14 +21,25 @@ class LibraryScreenModel(
     private var currentUserId: String? = null
 
     init {
-        observeLibrary(userId = null)
+        refreshForCurrentUser()
+    }
+
+    fun refreshForCurrentUser() {
+        val resolvedUid = Firebase.auth.currentUser?.uid
+        if (currentUserId != resolvedUid || loadJob == null || loadJob?.isActive != true) {
+            currentUserId = resolvedUid
+            observeLibrary(userId = resolvedUid)
+        } else {
+            updateCountsForCurrentTab()
+        }
     }
 
     fun loadForUser(userId: String?, initialCategoryIndex: Int = 0) {
+        val resolvedUid = userId ?: Firebase.auth.currentUser?.uid
         mutableState.update { it.copy(selectedCategoryIndex = initialCategoryIndex) }
-        if (currentUserId != userId || loadJob == null) {
-            currentUserId = userId
-            observeLibrary(userId = userId)
+        if (currentUserId != resolvedUid || loadJob == null || loadJob?.isActive != true) {
+            currentUserId = resolvedUid
+            observeLibrary(userId = resolvedUid)
         } else {
             updateCountsForCurrentTab()
         }

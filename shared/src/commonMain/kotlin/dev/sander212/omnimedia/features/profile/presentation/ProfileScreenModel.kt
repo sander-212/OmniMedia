@@ -7,6 +7,8 @@ import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
 import dev.sander212.omnimedia.features.auth.domain.usecase.ChangePasswordUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignOutUseCase
+import dev.sander212.omnimedia.features.friends.domain.usecase.GetUserFriendsUseCase
+import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveFriendsUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
@@ -32,10 +34,13 @@ class ProfileScreenModel(
     private val signOutUseCase: SignOutUseCase,
     private val changePasswordUseCase: ChangePasswordUseCase,
     private val getUserReviewsUseCase: GetUserReviewsUseCase,
-    private val removeUserReviewUseCase: RemoveUserReviewUseCase
+    private val removeUserReviewUseCase: RemoveUserReviewUseCase,
+    private val observeFriendsUseCase: ObserveFriendsUseCase,
+    private val getUserFriendsUseCase: GetUserFriendsUseCase
 ) : StateScreenModel<ProfileState>(ProfileState()) {
 
     private var libraryStatsJob: Job? = null
+    private var friendsJob: Job? = null
 
     private val allGenreOptions = listOf(
         ProfileGenreOption(28, Res.string.genre_action),
@@ -68,10 +73,13 @@ class ProfileScreenModel(
         }
         loadUserProfile(showLoading = true)
         observeLibraryStats()
+        observeFriends()
     }
 
     fun refreshProfile() {
         loadUserProfile(showLoading = mutableState.value.username.isBlank())
+        observeLibraryStats()
+        observeFriends()
     }
 
     private fun loadUserProfile(showLoading: Boolean) {
@@ -110,6 +118,15 @@ class ProfileScreenModel(
                 }
             }
 
+            getUserFriendsUseCase(currentUser.uid).onSuccess { loadedFriends ->
+                mutableState.update { state ->
+                    state.copy(
+                        friends = loadedFriends,
+                        friendsAvatars = loadedFriends.map { it.avatarUrl }
+                    )
+                }
+            }
+
             getUserReviewsUseCase(currentUser.uid).onSuccess { userReviews ->
                 val reviewPreviews = userReviews.map { rev ->
                     val typeLabel = when (rev.mediaType) {
@@ -137,21 +154,34 @@ class ProfileScreenModel(
         }
     }
 
+    private fun observeFriends() {
+        friendsJob?.cancel()
+        friendsJob = screenModelScope.launch {
+            observeFriendsUseCase()
+                .catch { /* Ignore */ }
+                .collectLatest { friends ->
+                    mutableState.update { state ->
+                        state.copy(
+                            friends = friends,
+                            friendsAvatars = friends.map { it.avatarUrl }
+                        )
+                    }
+                }
+        }
+    }
+
     private fun observeLibraryStats() {
+        val currentUid = Firebase.auth.currentUser?.uid ?: return
         libraryStatsJob?.cancel()
         libraryStatsJob = screenModelScope.launch {
-            getLibraryItemsUseCase()
+            getLibraryItemsUseCase(currentUid)
                 .catch { /* Ignore PERMISSION_DENIED when user signs out */ }
                 .collectLatest { items ->
-                    val watchedAndFavoriteItems = items.filter {
-                        it.listType == LibraryListType.WATCHED || it.listType == LibraryListType.FAVORITES
-                    }
+                    val moviesCount = items.count { it.mediaType == MediaType.MOVIE.name }
+                    val seriesCount = items.count { it.mediaType == MediaType.SERIAL.name }
+                    val animeCount = items.count { it.mediaType == MediaType.ANIME.name }
 
-                    val moviesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.MOVIE.name }
-                    val seriesCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.SERIAL.name }
-                    val animeCount = watchedAndFavoriteItems.count { it.mediaType == MediaType.ANIME.name }
-
-                    val totalWatchedCount = watchedAndFavoriteItems.size
+                    val totalWatchedCount = items.size
 
                     mutableState.update { state ->
                         state.copy(
@@ -264,6 +294,7 @@ class ProfileScreenModel(
             is ProfileEvent.OnSignOutClicked -> {
                 screenModelScope.launch {
                     libraryStatsJob?.cancel()
+                    friendsJob?.cancel()
                     signOutUseCase()
                     mutableState.update { it.copy(isLoggedOut = true) }
                 }

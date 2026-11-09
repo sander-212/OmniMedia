@@ -30,6 +30,7 @@ class UserRepositoryImpl : UserRepository {
                 val userData = mapOf(
                     "uid" to uid,
                     "username" to username,
+                    "usernameLowercase" to username.trim().lowercase(),
                     "email" to email,
                     "favoriteGenres" to emptyList<Int>(),
                     "createdAt" to FieldValue.serverTimestamp
@@ -53,6 +54,7 @@ class UserRepositoryImpl : UserRepository {
         return try {
             val updates = mutableMapOf<String, Any>(
                 "username" to username,
+                "usernameLowercase" to username.trim().lowercase(),
                 "bio" to bio,
                 "favoriteGenres" to favoriteGenres.take(5)
             )

@@ -33,7 +33,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
-import dev.sander212.omnimedia.features.profile.presentation.UserProfileScreen
+import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.usecase.GetMediaReviewsUseCase
 import dev.sander212.omnimedia.features.review.domain.usecase.RemoveUserReviewUseCase
@@ -222,12 +222,10 @@ data class MediaReviewsScreen(
                                     primaryBlue = primaryBlue,
                                     onUserClick = if (!review.isOwnReview && review.userId.isNotBlank()) {
                                         {
-                                            navigator.push(
-                                                UserProfileScreen(
-                                                    userId = review.userId,
-                                                    initialUsername = review.username,
-                                                    initialAvatarUrl = review.userAvatarUrl
-                                                )
+                                            navigator.navigateToUserProfile(
+                                                userId = review.userId,
+                                                initialUsername = review.username,
+                                                initialAvatarUrl = review.userAvatarUrl
                                             )
                                         }
                                     } else null,

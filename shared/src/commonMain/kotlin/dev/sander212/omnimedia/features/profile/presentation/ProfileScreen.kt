@@ -54,6 +54,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.features.friends.presentation.find.FindFriendsScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.review.presentation.WriteReviewScreen
@@ -238,7 +239,7 @@ class ProfileScreen : Screen {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SectionTitle(stringResource(Res.string.profile_friends), onBgColor)
-                    if (state.friendsAvatars.isNotEmpty()) {
+                    if (state.friends.isNotEmpty()) {
                         Text(
                             text = stringResource(Res.string.profile_see_all),
                             color = primaryBlue,
@@ -246,12 +247,12 @@ class ProfileScreen : Screen {
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .padding(bottom = 12.dp)
-                                .clickable { /* TODO */ }
+                                .clickable { navigator.push(FindFriendsScreen()) }
                         )
                     }
                 }
 
-                if (state.friendsAvatars.isEmpty()) {
+                if (state.friends.isEmpty()) {
                     ProfileEmptyStateCard(
                         icon = Icons.Outlined.Person,
                         title = stringResource(Res.string.profile_friends_empty),
@@ -259,41 +260,73 @@ class ProfileScreen : Screen {
                         cardColor = cardColor,
                         onBgColor = onBgColor,
                         secondaryTextColor = secondaryTextColor,
-                        primaryBlue = primaryBlue
+                        primaryBlue = primaryBlue,
+                        onClick = { navigator.push(FindFriendsScreen()) }
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(cardColor, RoundedCornerShape(12.dp))
-                            .padding(16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardColor, RoundedCornerShape(16.dp))
+                            .clickable { navigator.push(FindFriendsScreen()) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy((-12).dp)
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            state.friendsAvatars.take(5).forEach { avatarUrl ->
-                                AsyncImage(
-                                    model = avatarUrl,
-                                    contentDescription = "Friend",
-                                    contentScale = ContentScale.Crop,
+                            state.friends.take(4).forEach { friend ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .border(2.dp, cardColor, CircleShape)
-                                )
+                                        .widthIn(max = 68.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            navigator.navigateToUserProfile(
+                                                userId = friend.uid,
+                                                initialUsername = friend.username,
+                                                initialAvatarUrl = friend.avatarUrl
+                                            )
+                                        }
+                                        .padding(vertical = 2.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = friend.avatarUrl,
+                                        contentDescription = friend.username,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(CircleShape)
+                                            .border(1.5.dp, primaryBlue.copy(alpha = 0.45f), CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = friend.username,
+                                        color = onBgColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
-                            if (state.friendsAvatars.size > 5) {
-                                Spacer(modifier = Modifier.width(20.dp))
+                            if (state.friends.size > 4) {
                                 Box(
                                     modifier = Modifier
-                                        .background(if (isDark) Color(0xFF2A2A2A) else Color(0xFFE0E0E0), CircleShape)
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .background(primaryBlue.copy(alpha = 0.16f), CircleShape)
+                                        .clickable { navigator.push(FindFriendsScreen()) },
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "+${state.friendsAvatars.size - 5}",
-                                        color = secondaryTextColor,
-                                        fontSize = 12.sp
+                                        text = "+${state.friends.size - 4}",
+                                        color = primaryBlue,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
@@ -304,7 +337,7 @@ class ProfileScreen : Screen {
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
-                    onClick = { /* TODO */ },
+                    onClick = { navigator.push(FindFriendsScreen()) },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
                     shape = RoundedCornerShape(24.dp)
