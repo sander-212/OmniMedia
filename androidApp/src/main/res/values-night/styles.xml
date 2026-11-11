@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.OmniMedia" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/omni_splash_bg</item>
+        <item name="android:statusBarColor">@color/omni_splash_bg</item>
+        <item name="android:navigationBarColor">@color/omni_splash_bg</item>
+    </style>
+    <color name="omni_splash_bg">#121212</color>
+</resources>
