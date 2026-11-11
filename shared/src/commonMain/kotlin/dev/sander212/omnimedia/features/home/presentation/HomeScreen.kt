@@ -42,6 +42,7 @@ import dev.sander212.omnimedia.core.deeplink.DeepLinkDestination
 import dev.sander212.omnimedia.core.deeplink.DeepLinkHandler
 import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
+import dev.sander212.omnimedia.core.ui.components.OmniHomeSectionsSkeleton
 import dev.sander212.omnimedia.features.friends.domain.model.FriendRequestStatus
 import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveMailNotificationsUseCase
 import dev.sander212.omnimedia.features.friends.presentation.mail.MailScreen
@@ -59,6 +60,7 @@ import omnimedia.shared.generated.resources.home_anime
 import omnimedia.shared.generated.resources.home_movie
 import omnimedia.shared.generated.resources.home_serial
 import omnimedia.shared.generated.resources.see_all
+import omnimedia.shared.generated.resources.try_again
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
@@ -123,10 +125,18 @@ class HomeScreen : Screen {
                 when (selectedTab) {
                     0 -> {
                         if (state.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.align(Alignment.Center),
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                HomeTopBar(
+                                    hasBadge = hasUnreadOrPendingMail,
+                                    onMailClick = { navigator.push(MailScreen()) }
+                                )
+                                Spacer(modifier = Modifier.height(24.dp))
+                                OmniHomeSectionsSkeleton()
+                            }
                         } else if (state.error != null) {
                             Column(
                                 modifier = Modifier.align(Alignment.Center),
@@ -135,7 +145,7 @@ class HomeScreen : Screen {
                                 Text(stringResource(Res.string.error_loading), color = MaterialTheme.colorScheme.onBackground)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
-                                    Text("Спробувати ще раз")
+                                    Text(stringResource(Res.string.try_again))
                                 }
                             }
                         } else {

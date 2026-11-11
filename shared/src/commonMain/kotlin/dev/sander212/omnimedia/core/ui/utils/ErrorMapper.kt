@@ -18,7 +18,7 @@ fun mapErrorMessage(rawMessage: String?): String {
         "Fields cannot be empty" -> stringResource(Res.string.error_empty_fields)
         "Current password is incorrect" -> stringResource(Res.string.error_current_password_incorrect)
         "New password must be different" -> stringResource(Res.string.error_same_password)
-        "Please verify your email address first." -> "Будь ласка, спочатку підтвердіть свій email."
+        "Please verify your email address first." -> stringResource(Res.string.error_verify_email_first)
         else -> {
             val lower = rawMessage.lowercase()
             when {

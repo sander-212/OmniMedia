@@ -50,6 +50,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.core.ui.components.OmniProfileSkeleton
 import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
 import dev.sander212.omnimedia.features.friends.presentation.find.FindFriendsScreen
 import dev.sander212.omnimedia.features.friends.presentation.share.ShareBottomSheet
@@ -194,14 +195,10 @@ data class UserProfileScreen(
         }
 
         if (state.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(bgColor),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = primaryBlue)
-            }
+            OmniProfileSkeleton(
+                isOwnProfile = false,
+                onBackClick = { navigator.pop() }
+            )
         } else {
             Column(
                 modifier = Modifier

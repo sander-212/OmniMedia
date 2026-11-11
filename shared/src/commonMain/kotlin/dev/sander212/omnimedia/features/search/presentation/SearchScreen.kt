@@ -52,6 +52,8 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
+import dev.sander212.omnimedia.core.ui.components.OmniMediaRowSkeleton
+import dev.sander212.omnimedia.core.ui.components.OmniPosterGridSkeleton
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.media.presentation.list.MediaListScreen
@@ -112,12 +114,13 @@ class SearchScreen : Screen {
 
             if (state.query.isNotBlank() || hasActiveFilters || state.selectedCategoryIndex != 0) {
                 if (state.isSearching) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
+                    OmniPosterGridSkeleton()
                 } else if (state.searchResults.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Нічого не знайдено", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                        Text(
+                            text = stringResource(Res.string.search_no_results),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
                     }
                 } else {
                     LazyVerticalGrid(
@@ -165,9 +168,7 @@ class SearchScreen : Screen {
                 Spacer(modifier = Modifier.height(16.dp))
 
                 if (state.isLoading && state.trendingItems.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().height(165.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
+                    OmniMediaRowSkeleton()
                 } else if (state.error != null && state.trendingItems.isEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth().height(165.dp), contentAlignment = Alignment.Center) {
                         Text(text = stringResource(Res.string.error_loading), color = Color.Red)

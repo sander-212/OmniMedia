@@ -36,6 +36,11 @@
     <string name="send_instructions">Send Instructions</string>
     <string name="reset_link_sent">We have sent a password reset link to your email.</string>
     <string name="back_to_sign_in">Back to Sign In</string>
+    <string name="verify_email_title">Verify your email</string>
+    <string name="verify_email_desc">We have sent a verification link to your email address. Please click the link to activate your account.</string>
+    <string name="verify_email_done_button">I have verified my email</string>
+    <string name="verify_email_resend_button">Resend email</string>
+    <string name="error_verify_email_first">Please verify your email address first.</string>
     <!-- AUTHENTICATION (TERMS) -->
     <string name="terms_prefix">By continuing, you agree to OmniMedia’s </string>
     <string name="terms_of_service">Terms of Service</string>
@@ -75,6 +80,7 @@
     <string name="cat_anime">Anime</string>
     <string name="trending_this_week">Trending This Week</string>
     <string name="explore_genres">Explore Genres</string>
+    <string name="search_no_results">Nothing found</string>
     <!-- MEDIA LIST SCREEN -->
     <string name="all_movies">All Movies</string>
     <string name="all_serials">All Serials</string>
@@ -156,6 +162,7 @@
     <string name="library_items_count">%1$d items</string>
     <string name="library_list_empty">The list is empty</string>
     <string name="remove_from_list">Remove from list</string>
+    <string name="removed_from_list_success">Removed from list</string>
     <string name="library_choose_list">Choose list:</string>
     <!-- Profile -->
     <string name="profile_movies">Movies</string>

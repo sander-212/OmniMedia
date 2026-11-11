@@ -47,6 +47,7 @@ class LibraryScreenModel(
 
     private fun observeLibrary(userId: String?) {
         loadJob?.cancel()
+        mutableState.update { it.copy(isLoading = true) }
         loadJob = screenModelScope.launch {
             getLibraryItemsUseCase(userId).collectLatest { items ->
                 allLibraryItems = items
@@ -76,6 +77,7 @@ class LibraryScreenModel(
 
         mutableState.update { currentState ->
             currentState.copy(
+                isLoading = false,
                 favoritesCount = filteredItems.count { it.listType == LibraryListType.FAVORITES },
                 planToWatchCount = filteredItems.count { it.listType == LibraryListType.PLAN_TO_WATCH },
                 watchedCount = filteredItems.count { it.listType == LibraryListType.WATCHED },

@@ -49,6 +49,7 @@ import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.sander212.omnimedia.core.ui.components.OmniUserListSkeleton
 import dev.sander212.omnimedia.features.friends.domain.model.FriendUser
 import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
 import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
@@ -266,14 +267,7 @@ data class FindFriendsScreen(
             val isSearchActive = isOwnList && state.searchQuery.trim().isNotEmpty()
 
             if (state.isLoading || state.isSearching) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = primaryBlue)
-                }
+                OmniUserListSkeleton(modifier = Modifier.weight(1f))
             } else {
                 LazyColumn(
                     modifier = Modifier

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 @Immutable
 data class LibraryState(
+    val isLoading: Boolean = true,
     val selectedCategoryIndex: Int = 0,
     val favoritesCount: Int = 0,
     val planToWatchCount: Int = 0,

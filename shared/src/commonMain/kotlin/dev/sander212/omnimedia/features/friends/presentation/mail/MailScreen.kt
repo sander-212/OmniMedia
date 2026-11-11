@@ -38,6 +38,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.sander212.omnimedia.core.ui.components.OmniUserListSkeleton
 import dev.sander212.omnimedia.features.friends.domain.model.FriendRequestStatus
 import dev.sander212.omnimedia.features.friends.domain.model.MailNotification
 import dev.sander212.omnimedia.features.friends.domain.model.MailNotificationType
@@ -160,14 +161,7 @@ class MailScreen : Screen {
             Spacer(modifier = Modifier.height(20.dp))
 
             if (state.isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = primaryBlue)
-                }
+                OmniUserListSkeleton(modifier = Modifier.weight(1f))
             } else if (filteredNotifications.isEmpty()) {
                 Box(
                     modifier = Modifier

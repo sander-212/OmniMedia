@@ -84,9 +84,9 @@
     <img id="avatarImg" class="avatar" alt="Avatar" />
     <img id="posterImg" class="poster" alt="Poster" />
     <h1 id="title">OmniMedia</h1>
-    <p id="subtitle">Відкриваємо в додатку OmniMedia...</p>
-    <a id="openAppBtn" class="btn" href="omnimedia://">Відкрити в додатку OmniMedia</a>
-    <a id="webFallbackBtn" class="btn btn-secondary" style="display:none;" href="#">Відкрити в браузері (TMDb)</a>
+    <p id="subtitle">Opening in OmniMedia...</p>
+    <a id="openAppBtn" class="btn" href="omnimedia://">Open in OmniMedia</a>
+    <a id="webFallbackBtn" class="btn btn-secondary" style="display:none;" href="#">Open in Browser (TMDb)</a>
   </div>
 
   <script>
@@ -103,6 +103,21 @@
       const logoBox = document.getElementById('logoBox');
 
       const isAndroid = /Android/i.test(navigator.userAgent);
+      const lang = (navigator.language || 'en').toLowerCase();
+      const isUk = lang.startsWith('uk') || lang.startsWith('ru');
+
+      const i18n = {
+        opening: isUk ? 'Відкриваємо в додатку OmniMedia...' : 'Opening in OmniMedia...',
+        openInApp: isUk ? 'Відкрити в додатку OmniMedia' : 'Open in OmniMedia',
+        openInTmdb: isUk ? 'Відкрити в браузері (TMDb)' : 'Open in Browser (TMDb)',
+        profileOnOmni: isUk ? 'Профіль у OmniMedia' : 'Profile on OmniMedia',
+        mediaDefaultTitle: isUk ? 'Тайтл у OmniMedia' : 'Title on OmniMedia',
+        mediaSubtitle: isUk ? 'Дивіться оцінки, рецензії та списки в OmniMedia' : 'Watch ratings, reviews & lists in OmniMedia'
+      };
+
+      subtitleEl.textContent = i18n.opening;
+      openBtn.textContent = i18n.openInApp;
+      fallbackBtn.textContent = i18n.openInTmdb;
 
       let typeParam = params.get('type');
       let uid = params.get('uid');
@@ -129,7 +144,7 @@
 
       if (typeParam === 'user' && uid) {
         titleEl.textContent = username;
-        subtitleEl.textContent = '@' + username.toLowerCase().replace(/\s+/g, '_') + ' • Профіль у OmniMedia';
+        subtitleEl.textContent = '@' + username.toLowerCase().replace(/\s+/g, '_') + ' • ' + i18n.profileOnOmni;
 
         fetch('https://firestore.googleapis.com/v1/projects/omnimedia-8d0bf/databases/(default)/documents/users/' + encodeURIComponent(uid))
           .then(function(r) { return r.ok ? r.json() : null; })
@@ -159,7 +174,7 @@
       } else if (typeParam === 'media' && mediaId) {
         const tmdbPath = mediaType === 'MOVIE' ? 'movie' : 'tv';
         const tmdbUrl = 'https://www.themoviedb.org/' + tmdbPath + '/' + encodeURIComponent(mediaId);
-        const mediaTitle = params.get('title') || 'Тайтл у OmniMedia';
+        const mediaTitle = params.get('title') || i18n.mediaDefaultTitle;
         const posterParam = params.get('poster') || '';
         const ratingParam = params.get('rating') || '';
         const yearParam = params.get('year') || '';
@@ -168,7 +183,7 @@
 
         const metaParts = [];
         if (ratingParam && ratingParam !== '0.0') metaParts.push('⭐ ' + ratingParam + '/10');
-        metaParts.push('Дивіться оцінки, рецензії та списки в OmniMedia');
+        metaParts.push(i18n.mediaSubtitle);
         subtitleEl.textContent = metaParts.join(' • ');
 
         if (posterParam) {

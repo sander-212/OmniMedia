@@ -32,7 +32,11 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 import dev.sander212.omnimedia.features.home.presentation.HomeScreen
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 class EmailVerificationScreen : Screen {
     @Composable
@@ -79,7 +83,7 @@ private fun EmailVerificationContent(
         Spacer(modifier = Modifier.height(32.dp))
 
         Text(
-            text = "Verify your email",
+            text = stringResource(Res.string.verify_email_title),
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -87,7 +91,7 @@ private fun EmailVerificationContent(
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "We have sent a verification link to your email address. Please click the link to activate your account.",
+            text = stringResource(Res.string.verify_email_desc),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.secondary,
             textAlign = TextAlign.Center
@@ -95,7 +99,7 @@ private fun EmailVerificationContent(
 
         if (state.error != null) {
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = state.error, color = MaterialTheme.colorScheme.error)
+            Text(text = mapErrorMessage(state.error), color = MaterialTheme.colorScheme.error)
         }
 
         Spacer(modifier = Modifier.weight(1f))
@@ -109,7 +113,7 @@ private fun EmailVerificationContent(
             ),
             shape = RoundedCornerShape(50)
         ) {
-            Text("I have verified my email", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(stringResource(Res.string.verify_email_done_button), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -117,7 +121,7 @@ private fun EmailVerificationContent(
         TextButton(
             onClick = { onEvent(EmailVerificationEvent.OnResendEmailClicked) }
         ) {
-            Text("Resend email", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(Res.string.verify_email_resend_button), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         }
     }
 }

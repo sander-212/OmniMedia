@@ -7,7 +7,7 @@ import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.model.OmniRatingSummary
 
 data class MediaDetailState(
-    val isLoading: Boolean = false,
+    val isLoading: Boolean = true,
     val mediaPreview: MediaPreview? = null,
     val detail: MediaDetail? = null,
     val error: String? = null,

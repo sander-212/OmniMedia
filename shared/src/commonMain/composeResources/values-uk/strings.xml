@@ -36,6 +36,11 @@
     <string name="send_instructions">Надіслати інструкції</string>
     <string name="reset_link_sent">Ми надіслали посилання для відновлення пароля на вашу пошту.</string>
     <string name="back_to_sign_in">Повернутися до входу</string>
+    <string name="verify_email_title">Підтвердіть вашу пошту</string>
+    <string name="verify_email_desc">Ми надіслали посилання для підтвердження на вашу електронну пошту. Перейдіть за ним, щоб активувати акаунт.</string>
+    <string name="verify_email_done_button">Я підтвердив(-ла) пошту</string>
+    <string name="verify_email_resend_button">Надіслати лист повторно</string>
+    <string name="error_verify_email_first">Будь ласка, спочатку підтвердіть свій email.</string>
     <!-- AUTHENTICATION (TERMS) -->
     <string name="terms_prefix">Продовжуючи, ви погоджуєтесь з </string>
     <string name="terms_of_service">Умовами використання</string>
@@ -75,6 +80,7 @@
     <string name="cat_anime">Аніме</string>
     <string name="trending_this_week">У тренді цього тижня</string>
     <string name="explore_genres">Досліджуйте жанри</string>
+    <string name="search_no_results">Нічого не знайдено</string>
     <!-- MEDIA LIST SCREEN -->
     <string name="all_movies">Всі фільми</string>
     <string name="all_serials">Всі серіали</string>
@@ -156,6 +162,7 @@
     <string name="library_items_count">%1$d шт.</string>
     <string name="library_list_empty">Список порожній</string>
     <string name="remove_from_list">Видалити зі списку</string>
+    <string name="removed_from_list_success">Видалено зі списку</string>
     <string name="library_choose_list">Оберіть список:</string>
     <!-- Profile -->
     <string name="profile_movies">Фільми</string>

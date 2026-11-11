@@ -1,5 +1,11 @@
 package dev.sander212.omnimedia.features.media.presentation.detail
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -40,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -67,6 +75,10 @@ private val LibraryListType?.canRateAndReview: Boolean
             this == LibraryListType.DROPPED
 
 data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
+
+    override val key: ScreenKey
+        get() = "media_detail_${initialItem.mediaType}_${initialItem.id}"
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
@@ -75,14 +87,16 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
         val state by screenModel.state.collectAsState()
 
         val snackbarHostState = remember { SnackbarHostState() }
+        val removedFromListText = stringResource(Res.string.removed_from_list_success)
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(initialItem.id) {
             screenModel.onEvent(MediaDetailEvent.OnInit(initialItem))
         }
 
         LaunchedEffect(state.addSuccessMessage, state.error) {
-            state.addSuccessMessage?.let {
-                snackbarHostState.showSnackbar(it)
+            state.addSuccessMessage?.let { msg ->
+                val resolvedMsg = if (msg == "REMOVED_FROM_LIST") removedFromListText else msg
+                snackbarHostState.showSnackbar(resolvedMsg)
                 screenModel.onEvent(MediaDetailEvent.ClearMessages)
             }
             state.error?.let {
@@ -93,6 +107,7 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
         val item = state.mediaPreview ?: initialItem
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
+        val isScreenLoading = state.isLoading || state.mediaPreview?.id != initialItem.id
         var isShareSheetVisible by remember { mutableStateOf(false) }
 
         if (isShareSheetVisible) {
@@ -136,96 +151,393 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
             containerColor = bgColor,
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { paddingValues ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = paddingValues.calculateBottomPadding())
-                    .verticalScroll(rememberScrollState())
-            ) {
-                HeaderSection(
-                    item = item,
-                    detail = state.detail,
-                    omniRating = state.omniRating,
+            if (isScreenLoading) {
+                MediaDetailSkeleton(
                     bgColor = bgColor,
-                    onBackClick = { navigator.pop() },
-                    onShareClick = { isShareSheetVisible = true }
+                    bottomPadding = paddingValues.calculateBottomPadding(),
+                    onBackClick = { navigator.pop() }
                 )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = paddingValues.calculateBottomPadding())
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    HeaderSection(
+                        item = item,
+                        detail = state.detail,
+                        omniRating = state.omniRating,
+                        bgColor = bgColor,
+                        onBackClick = { navigator.pop() },
+                        onShareClick = { isShareSheetVisible = true }
+                    )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
 
-                ActionButtonsSection(
-                    screenModel = screenModel,
-                    trailerKey = state.detail?.trailerKey,
-                    addedToListType = state.addedToListType,
-                    hasExistingReview = !state.omniRating.currentUserReview?.text.isNullOrBlank(),
-                    onWriteReviewClick = {
-                        navigator.push(
-                            WriteReviewScreen(
-                                mediaPreview = item,
-                                releaseYear = state.detail?.releaseYear ?: "",
-                                initialRating = state.omniRating.currentUserRating,
-                                initialText = state.omniRating.currentUserReview?.text,
-                                initialSpoilers = state.omniRating.currentUserReview?.containsSpoilers
-                            )
-                        )
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                GenresSection(genres = state.detail?.genres ?: emptyList())
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                SynopsisSection(overview = state.detail?.overview)
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                CastSection(cast = state.detail?.cast ?: emptyList())
-
-                Spacer(modifier = Modifier.height(28.dp))
-
-                ReviewsSection(
-                    reviews = state.reviews,
-                    onSeeAllClick = {
-                        navigator.push(
-                            MediaReviewsScreen(
-                                mediaPreview = item,
-                                initialReviews = state.reviews
-                            )
-                        )
-                    },
-                    onReviewAuthorClick = { review ->
-                        if (!review.isOwnReview && review.userId.isNotBlank()) {
-                            navigator.navigateToUserProfile(
-                                userId = review.userId,
-                                initialUsername = review.username,
-                                initialAvatarUrl = review.userAvatarUrl
+                    ActionButtonsSection(
+                        screenModel = screenModel,
+                        trailerKey = state.detail?.trailerKey,
+                        addedToListType = state.addedToListType,
+                        hasExistingReview = !state.omniRating.currentUserReview?.text.isNullOrBlank(),
+                        onWriteReviewClick = {
+                            navigator.push(
+                                WriteReviewScreen(
+                                    mediaPreview = item,
+                                    releaseYear = state.detail?.releaseYear ?: "",
+                                    initialRating = state.omniRating.currentUserRating,
+                                    initialText = state.omniRating.currentUserReview?.text,
+                                    initialSpoilers = state.omniRating.currentUserReview?.containsSpoilers
+                                )
                             )
                         }
-                    },
-                    onLikeReview = { review ->
-                        screenModel.onEvent(MediaDetailEvent.OnToggleReviewLike(review))
-                    },
-                    onEditOwnReview = { review ->
-                        navigator.push(
-                            WriteReviewScreen(
-                                mediaPreview = item,
-                                releaseYear = state.detail?.releaseYear ?: review.mediaYear,
-                                initialRating = review.rating,
-                                initialText = review.text,
-                                initialSpoilers = review.containsSpoilers
-                            )
-                        )
-                    },
-                    onDeleteOwnReview = {
-                        screenModel.onEvent(MediaDetailEvent.OnDeleteOwnReview)
-                    }
-                )
+                    )
 
-                Spacer(modifier = Modifier.height(40.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    GenresSection(genres = state.detail?.genres ?: emptyList())
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    SynopsisSection(overview = state.detail?.overview)
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    CastSection(cast = state.detail?.cast ?: emptyList())
+
+                    Spacer(modifier = Modifier.height(28.dp))
+
+                    ReviewsSection(
+                        reviews = state.reviews,
+                        onSeeAllClick = {
+                            navigator.push(
+                                MediaReviewsScreen(
+                                    mediaPreview = item,
+                                    initialReviews = state.reviews
+                                )
+                            )
+                        },
+                        onReviewAuthorClick = { review ->
+                            if (!review.isOwnReview && review.userId.isNotBlank()) {
+                                navigator.navigateToUserProfile(
+                                    userId = review.userId,
+                                    initialUsername = review.username,
+                                    initialAvatarUrl = review.userAvatarUrl
+                                )
+                            }
+                        },
+                        onLikeReview = { review ->
+                            screenModel.onEvent(MediaDetailEvent.OnToggleReviewLike(review))
+                        },
+                        onEditOwnReview = { review ->
+                            navigator.push(
+                                WriteReviewScreen(
+                                    mediaPreview = item,
+                                    releaseYear = state.detail?.releaseYear ?: review.mediaYear,
+                                    initialRating = review.rating,
+                                    initialText = review.text,
+                                    initialSpoilers = review.containsSpoilers
+                                )
+                            )
+                        },
+                        onDeleteOwnReview = {
+                            screenModel.onEvent(MediaDetailEvent.OnDeleteOwnReview)
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(40.dp))
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun MediaDetailSkeleton(
+    bgColor: Color,
+    bottomPadding: androidx.compose.ui.unit.Dp,
+    onBackClick: () -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val baseColor = if (isDark) Color(0xFF1E1E26) else Color(0xFFE6E6EC)
+    val highlightColor = if (isDark) Color(0xFF2E2E3A) else Color(0xFFF3F3F8)
+
+    val transition = rememberInfiniteTransition()
+    val translateAnim by transition.animateFloat(
+        initialValue = -400f,
+        targetValue = 1200f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        )
+    )
+
+    val shimmerBrush = Brush.linearGradient(
+        colors = listOf(baseColor, highlightColor, baseColor),
+        start = Offset(translateAnim, translateAnim * 0.4f),
+        end = Offset(translateAnim + 380f, (translateAnim + 380f) * 0.4f)
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = bottomPadding)
+            .verticalScroll(rememberScrollState())
+    ) {
+        // Header Skeleton
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(395.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(320.dp)
+                    .background(shimmerBrush)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(320.dp)
+                    .background(Brush.verticalGradient(colors = listOf(Color.Transparent, bgColor), startY = 120f))
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 48.dp, start = 16.dp, end = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        .size(44.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.35f))
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 24.dp)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(120.dp)
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(shimmerBrush)
+                )
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.85f)
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(shimmerBrush)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.55f)
+                            .height(15.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(shimmerBrush)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .width(86.dp)
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(shimmerBrush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(86.dp)
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(shimmerBrush)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Action Buttons Skeleton
+        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(60.dp)
+                        .clip(RoundedCornerShape(25.dp))
+                        .background(shimmerBrush)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(60.dp)
+                        .clip(RoundedCornerShape(25.dp))
+                        .background(shimmerBrush)
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(25.dp))
+                    .background(shimmerBrush)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Genres Skeleton
+        Row(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            listOf(86.dp, 114.dp, 94.dp).forEach { width ->
+                Box(
+                    modifier = Modifier
+                        .width(width)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(shimmerBrush)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Synopsis Skeleton
+        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(110.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(shimmerBrush)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            listOf(1f, 0.96f, 0.9f, 0.65f).forEach { fraction ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(shimmerBrush)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Cast Skeleton
+        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(80.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(shimmerBrush)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                repeat(4) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(80.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(CircleShape)
+                                .background(shimmerBrush)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(64.dp)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(46.dp)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
+        // Reviews Section Skeleton
+        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(160.dp)
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(shimmerBrush)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(72.dp)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(shimmerBrush)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(96.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(shimmerBrush)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(40.dp))
     }
 }
 

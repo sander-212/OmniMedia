@@ -18,6 +18,7 @@ import dev.sander212.omnimedia.features.review.domain.usecase.GetUserReviewsUseC
 import dev.sander212.omnimedia.features.review.domain.usecase.ToggleReviewLikeUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.GetUserProfileUseCase
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
@@ -155,76 +156,71 @@ class UserProfileScreenModel(
         screenModelScope.launch {
             val validGenreIds = allGenreOptions.map { it.id }.toSet()
 
-            getUserProfileUseCase(userId).onSuccess { profile ->
-                val resolvedName = profile.username.ifBlank { fallbackName }
-                val resolvedAvatar = profile.avatarUrl?.takeIf { it.isNotBlank() }
-                    ?: initialAvatarUrl?.takeIf { it.isNotBlank() }
-                    ?: "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
+            val profileDeferred = async { getUserProfileUseCase(userId) }
+            val friendsDeferred = async { getUserFriendsUseCase(userId) }
+            val friendshipStatusDeferred = async { getFriendshipStatusUseCase(userId) }
+            val reviewsDeferred = async { getUserReviewsUseCase(userId) }
 
-                mutableState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        username = resolvedName,
-                        bio = profile.bio ?: "",
-                        avatarUrl = resolvedAvatar,
-                        favoriteGenreIds = profile.favoriteGenres.filter { it in validGenreIds }.take(5)
-                    )
-                }
-            }.onFailure {
-                mutableState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        username = state.username.ifBlank { fallbackName },
-                        avatarUrl = state.avatarUrl.ifBlank { fallbackAvatar }
-                    )
-                }
+            val profileResult = profileDeferred.await()
+            val friendsResult = friendsDeferred.await()
+            val friendshipStatusResult = friendshipStatusDeferred.await()
+            val reviewsResult = reviewsDeferred.await()
+
+            val profile = profileResult.getOrNull()
+            val resolvedName = profile?.username?.ifBlank { fallbackName } ?: fallbackName
+            val resolvedAvatar = profile?.avatarUrl?.takeIf { it.isNotBlank() }
+                ?: initialAvatarUrl?.takeIf { it.isNotBlank() }
+                ?: "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
+
+            val loadedFriends = friendsResult.getOrNull()
+            val currentUid = Firebase.auth.currentUser?.uid
+            val isFriendFromList = currentUid != null && loadedFriends?.any { it.uid == currentUid } == true
+            val (statusFromUseCase, notifId) = friendshipStatusResult.getOrNull()
+                ?: ((if (isFriendFromList) FriendshipStatus.FRIEND else FriendshipStatus.NONE) to null)
+            val resolvedFriendshipStatus = if (isFriendFromList && statusFromUseCase == FriendshipStatus.NONE) {
+                FriendshipStatus.FRIEND
+            } else {
+                statusFromUseCase
             }
 
-            getUserFriendsUseCase(userId).onSuccess { loadedFriends ->
-                val currentUid = Firebase.auth.currentUser?.uid
-                val isFriendFromList = currentUid != null && loadedFriends.any { it.uid == currentUid }
-                mutableState.update { state ->
-                    state.copy(
-                        friends = loadedFriends,
-                        friendsAvatars = loadedFriends.map { it.avatarUrl },
-                        friendshipStatus = if (isFriendFromList) FriendshipStatus.FRIEND else state.friendshipStatus
-                    )
+            val reviewItems = reviewsResult.getOrNull()?.map { rev ->
+                val typeLabel = when (rev.mediaType) {
+                    MediaType.MOVIE -> "Movie"
+                    MediaType.SERIAL -> "Series"
+                    MediaType.ANIME -> "Anime"
                 }
+                val yearPart = if (rev.mediaYear.isNotBlank()) "${rev.mediaYear} • $typeLabel" else typeLabel
+                UserProfileReviewItem(
+                    mediaId = rev.mediaId,
+                    mediaType = rev.mediaType,
+                    title = rev.mediaTitle,
+                    releaseYear = rev.mediaYear,
+                    posterUrl = rev.posterUrl,
+                    yearType = yearPart,
+                    rating = rev.rating,
+                    text = rev.text,
+                    containsSpoilers = rev.containsSpoilers,
+                    likes = rev.likesCount,
+                    isLikedByCurrentUser = rev.isLikedByCurrentUser,
+                    isOwnReview = rev.isOwnReview
+                )
             }
 
-            getFriendshipStatusUseCase(userId).onSuccess { (status, notifId) ->
-                mutableState.update { state ->
-                    state.copy(
-                        friendshipStatus = status,
-                        incomingNotificationId = notifId
-                    )
-                }
-            }
-
-            getUserReviewsUseCase(userId).onSuccess { userReviews ->
-                val items = userReviews.map { rev ->
-                    val typeLabel = when (rev.mediaType) {
-                        MediaType.MOVIE -> "Movie"
-                        MediaType.SERIAL -> "Series"
-                        MediaType.ANIME -> "Anime"
-                    }
-                    val yearPart = if (rev.mediaYear.isNotBlank()) "${rev.mediaYear} • $typeLabel" else typeLabel
-                    UserProfileReviewItem(
-                        mediaId = rev.mediaId,
-                        mediaType = rev.mediaType,
-                        title = rev.mediaTitle,
-                        releaseYear = rev.mediaYear,
-                        posterUrl = rev.posterUrl,
-                        yearType = yearPart,
-                        rating = rev.rating,
-                        text = rev.text,
-                        containsSpoilers = rev.containsSpoilers,
-                        likes = rev.likesCount,
-                        isLikedByCurrentUser = rev.isLikedByCurrentUser,
-                        isOwnReview = rev.isOwnReview
-                    )
-                }
-                mutableState.update { it.copy(reviews = items) }
+            mutableState.update { state ->
+                val finalFriends = loadedFriends ?: state.friends
+                state.copy(
+                    isLoading = false,
+                    username = resolvedName,
+                    bio = profile?.bio ?: state.bio,
+                    avatarUrl = resolvedAvatar,
+                    favoriteGenreIds = profile?.favoriteGenres?.filter { it in validGenreIds }?.take(5)
+                        ?: state.favoriteGenreIds,
+                    friends = finalFriends,
+                    friendsAvatars = finalFriends.map { it.avatarUrl },
+                    friendshipStatus = resolvedFriendshipStatus,
+                    incomingNotificationId = notifId,
+                    reviews = reviewItems ?: state.reviews
+                )
             }
         }
     }

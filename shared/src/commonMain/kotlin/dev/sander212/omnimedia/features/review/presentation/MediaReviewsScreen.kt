@@ -32,6 +32,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.sander212.omnimedia.core.ui.components.OmniReviewCardsSkeleton
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import dev.sander212.omnimedia.features.review.domain.model.MediaReview
@@ -185,10 +186,7 @@ data class MediaReviewsScreen(
             ) {
                 when {
                     isLoading -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.align(Alignment.Center),
-                            color = primaryBlue
-                        )
+                        OmniReviewCardsSkeleton()
                     }
                     reviews.isEmpty() -> {
                         Box(

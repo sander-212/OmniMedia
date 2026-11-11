@@ -31,6 +31,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.sander212.omnimedia.core.ui.components.OmniLibraryListsSkeleton
 import dev.sander212.omnimedia.features.library.presentation.list.LibraryListDetailsScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import org.jetbrains.compose.resources.stringResource
@@ -89,18 +90,22 @@ class LibraryScreen : Screen {
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                contentPadding = PaddingValues(bottom = 32.dp)
-            ) {
-                items(libraryLists) { listModel ->
-                    LibraryListCard(
-                        model = listModel,
-                        isDark = isDark,
-                        onClick = {
-                            navigator.push(LibraryListDetailsScreen(listModel.type, currentMediaType))
-                        }
-                    )
+            if (state.isLoading) {
+                OmniLibraryListsSkeleton()
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    contentPadding = PaddingValues(bottom = 32.dp)
+                ) {
+                    items(libraryLists) { listModel ->
+                        LibraryListCard(
+                            model = listModel,
+                            isDark = isDark,
+                            onClick = {
+                                navigator.push(LibraryListDetailsScreen(listModel.type, currentMediaType))
+                            }
+                        )
+                    }
                 }
             }
         }

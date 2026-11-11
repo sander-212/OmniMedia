@@ -12,6 +12,7 @@ import dev.sander212.omnimedia.features.review.domain.usecase.GetMediaReviewsUse
 import dev.sander212.omnimedia.features.review.domain.usecase.RemoveUserReviewUseCase
 import dev.sander212.omnimedia.features.review.domain.usecase.SubmitReviewUseCase
 import dev.sander212.omnimedia.features.review.domain.usecase.ToggleReviewLikeUseCase
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -29,65 +30,66 @@ class MediaDetailScreenModel(
     fun onEvent(event: MediaDetailEvent) {
         when (event) {
             is MediaDetailEvent.OnInit -> {
-                val isSameItem = state.value.mediaPreview?.id == event.item.id && state.value.detail != null
+                val isSameItem = state.value.mediaPreview?.id == event.item.id &&
+                        state.value.detail != null &&
+                        !state.value.isLoading
                 if (isSameItem) {
                     loadReviewsAndRating(event.item)
                     return
                 }
 
                 screenModelScope.launch {
-                    mutableState.update { it.copy(isLoading = true, mediaPreview = event.item, error = null) }
+                    mutableState.update {
+                        MediaDetailState(
+                            isLoading = true,
+                            mediaPreview = event.item
+                        )
+                    }
 
-                    val detailJob = launch {
-                        getMediaDetailUseCase(event.item.id, event.item.isMovie).fold(
-                            onSuccess = { resultDetail ->
-                                mutableState.update { state ->
-                                    val currentPreview = state.mediaPreview ?: event.item
-                                    val updatedPreview = currentPreview.copy(
-                                        title = currentPreview.title.ifBlank { resultDetail.title },
-                                        posterUrl = currentPreview.posterUrl.ifBlank { resultDetail.posterUrl },
-                                        rating = if (currentPreview.rating.isBlank() || currentPreview.rating == "0.0") {
-                                            resultDetail.rating
-                                        } else {
-                                            currentPreview.rating
-                                        }
-                                    )
-                                    state.copy(
-                                        detail = resultDetail,
-                                        mediaPreview = updatedPreview
-                                    )
+                    val detailDeferred = async {
+                        getMediaDetailUseCase(event.item.id, event.item.isMovie)
+                    }
+                    val statusDeferred = async {
+                        checkMediaListStatusUseCase(event.item.id)
+                    }
+                    val reviewsDeferred = async {
+                        getMediaReviewsUseCase(event.item.id, event.item.mediaType)
+                    }
+
+                    val detailResult = detailDeferred.await()
+                    val statusResult = statusDeferred.await()
+                    val reviewsResult = reviewsDeferred.await()
+
+                    mutableState.update { current ->
+                        val basePreview = current.mediaPreview ?: event.item
+                        val resultDetail = detailResult.getOrNull()
+                        val updatedPreview = if (resultDetail != null) {
+                            basePreview.copy(
+                                title = basePreview.title.ifBlank { resultDetail.title },
+                                posterUrl = basePreview.posterUrl.ifBlank { resultDetail.posterUrl },
+                                rating = if (basePreview.rating.isBlank() || basePreview.rating == "0.0") {
+                                    resultDetail.rating
+                                } else {
+                                    basePreview.rating
                                 }
-                            },
-                            onFailure = { error ->
-                                mutableState.update { it.copy(error = error.message) }
-                            }
-                        )
-                    }
-
-                    val statusJob = launch {
-                        checkMediaListStatusUseCase(event.item.id).fold(
-                            onSuccess = { listType ->
-                                mutableState.update { it.copy(addedToListType = listType) }
-                            },
-                            onFailure = { }
-                        )
-                    }
-
-                    val reviewsJob = launch {
-                        getMediaReviewsUseCase(event.item.id, event.item.mediaType).onSuccess { (summary, reviewsList) ->
-                            mutableState.update {
-                                it.copy(
-                                    omniRating = summary,
-                                    reviews = reviewsList
-                                )
-                            }
+                            )
+                        } else {
+                            basePreview
                         }
-                    }
 
-                    detailJob.join()
-                    statusJob.join()
-                    reviewsJob.join()
-                    mutableState.update { it.copy(isLoading = false) }
+                        val (summary, reviewsList) = reviewsResult.getOrNull()
+                            ?: (current.omniRating to current.reviews)
+
+                        current.copy(
+                            isLoading = false,
+                            detail = resultDetail,
+                            mediaPreview = updatedPreview,
+                            addedToListType = statusResult.getOrNull(),
+                            omniRating = summary,
+                            reviews = reviewsList,
+                            error = detailResult.exceptionOrNull()?.message
+                        )
+                    }
                 }
             }
 
@@ -240,7 +242,7 @@ class MediaDetailScreenModel(
                                         currentUserRating = null,
                                         currentUserReview = null
                                     ),
-                                    addSuccessMessage = "Видалено зі списку"
+                                    addSuccessMessage = "REMOVED_FROM_LIST"
                                 )
                             }
                         },

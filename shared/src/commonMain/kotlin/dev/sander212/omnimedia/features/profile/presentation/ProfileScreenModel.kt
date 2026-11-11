@@ -18,6 +18,7 @@ import dev.sander212.omnimedia.features.user.domain.usecase.GetUserProfileUseCas
 import dev.sander212.omnimedia.features.user.domain.usecase.UpdateUserProfileUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.UploadAvatarUseCase
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
@@ -95,61 +96,58 @@ class ProfileScreenModel(
             }
 
             val isEmailUser = authRepository.isEmailPasswordUser()
-            val result = getUserProfileUseCase(currentUser.uid)
-            result.onSuccess { profile ->
-                val validGenreIds = allGenreOptions.map { it.id }.toSet()
-                mutableState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        isEmailPasswordUser = isEmailUser,
-                        username = profile.username,
-                        bio = profile.bio ?: "",
-                        avatarUrl = profile.avatarUrl
-                            ?: "https://ui-avatars.com/api/?name=${profile.username}&background=5A75B3&color=fff&size=256",
-                        favoriteGenreIds = profile.favoriteGenres.filter { it in validGenreIds }.take(5)
-                    )
+            val profileDeferred = async { getUserProfileUseCase(currentUser.uid) }
+            val friendsDeferred = async { getUserFriendsUseCase(currentUser.uid) }
+            val reviewsDeferred = async { getUserReviewsUseCase(currentUser.uid) }
+
+            val profileResult = profileDeferred.await()
+            val friendsResult = friendsDeferred.await()
+            val reviewsResult = reviewsDeferred.await()
+
+            val validGenreIds = allGenreOptions.map { it.id }.toSet()
+
+            val reviewPreviews = reviewsResult.getOrNull()?.map { rev ->
+                val typeLabel = when (rev.mediaType) {
+                    MediaType.MOVIE -> "Movie"
+                    MediaType.SERIAL -> "Series"
+                    MediaType.ANIME -> "Anime"
                 }
-            }.onFailure {
-                mutableState.update {
-                    it.copy(
-                        isLoading = false,
-                        isEmailPasswordUser = isEmailUser
-                    )
-                }
+                val yearPart = if (rev.mediaYear.isNotBlank()) "${rev.mediaYear} • $typeLabel" else typeLabel
+                ReviewPreview(
+                    mediaId = rev.mediaId,
+                    mediaType = rev.mediaType,
+                    title = rev.mediaTitle,
+                    releaseYear = rev.mediaYear,
+                    posterUrl = rev.posterUrl,
+                    yearType = yearPart,
+                    rating = rev.rating,
+                    text = rev.text,
+                    containsSpoilers = rev.containsSpoilers,
+                    timeAgo = "",
+                    likes = rev.likesCount
+                )
             }
 
-            getUserFriendsUseCase(currentUser.uid).onSuccess { loadedFriends ->
-                mutableState.update { state ->
-                    state.copy(
-                        friends = loadedFriends,
-                        friendsAvatars = loadedFriends.map { it.avatarUrl }
-                    )
-                }
-            }
-
-            getUserReviewsUseCase(currentUser.uid).onSuccess { userReviews ->
-                val reviewPreviews = userReviews.map { rev ->
-                    val typeLabel = when (rev.mediaType) {
-                        MediaType.MOVIE -> "Movie"
-                        MediaType.SERIAL -> "Series"
-                        MediaType.ANIME -> "Anime"
-                    }
-                    val yearPart = if (rev.mediaYear.isNotBlank()) "${rev.mediaYear} • $typeLabel" else typeLabel
-                    ReviewPreview(
-                        mediaId = rev.mediaId,
-                        mediaType = rev.mediaType,
-                        title = rev.mediaTitle,
-                        releaseYear = rev.mediaYear,
-                        posterUrl = rev.posterUrl,
-                        yearType = yearPart,
-                        rating = rev.rating,
-                        text = rev.text,
-                        containsSpoilers = rev.containsSpoilers,
-                        timeAgo = "",
-                        likes = rev.likesCount
-                    )
-                }
-                mutableState.update { it.copy(reviews = reviewPreviews) }
+            mutableState.update { state ->
+                val profile = profileResult.getOrNull()
+                val loadedFriends = friendsResult.getOrNull() ?: state.friends
+                state.copy(
+                    isLoading = false,
+                    isEmailPasswordUser = isEmailUser,
+                    username = profile?.username ?: state.username,
+                    bio = profile?.bio ?: state.bio,
+                    avatarUrl = if (profile != null) {
+                        profile.avatarUrl
+                            ?: "https://ui-avatars.com/api/?name=${profile.username}&background=5A75B3&color=fff&size=256"
+                    } else {
+                        state.avatarUrl
+                    },
+                    favoriteGenreIds = profile?.favoriteGenres?.filter { it in validGenreIds }?.take(5)
+                        ?: state.favoriteGenreIds,
+                    friends = loadedFriends,
+                    friendsAvatars = loadedFriends.map { it.avatarUrl },
+                    reviews = reviewPreviews ?: state.reviews
+                )
             }
         }
     }
@@ -286,7 +284,6 @@ class ProfileScreenModel(
                     )
                 }
                 screenModelScope.launch {
-                    // Видаляємо лише текст відгуку, залишаючи оцінку фільму незмінною
                     removeUserReviewUseCase.deleteReviewTextOnly(target.mediaId, target.mediaType)
                 }
             }

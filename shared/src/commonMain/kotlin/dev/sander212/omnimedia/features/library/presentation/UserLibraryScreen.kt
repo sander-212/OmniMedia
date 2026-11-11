@@ -29,6 +29,7 @@ import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.sander212.omnimedia.core.ui.components.OmniLibraryListsSkeleton
 import dev.sander212.omnimedia.features.library.presentation.list.LibraryListDetailsScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import omnimedia.shared.generated.resources.Res
@@ -158,24 +159,28 @@ data class UserLibraryScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                contentPadding = PaddingValues(bottom = 32.dp)
-            ) {
-                items(libraryLists) { listModel ->
-                    LibraryListCard(
-                        model = listModel,
-                        isDark = isDark,
-                        onClick = {
-                            navigator.push(
-                                LibraryListDetailsScreen(
-                                    listType = listModel.type,
-                                    mediaType = currentMediaType,
-                                    userId = userId
+            if (state.isLoading) {
+                OmniLibraryListsSkeleton()
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    contentPadding = PaddingValues(bottom = 32.dp)
+                ) {
+                    items(libraryLists) { listModel ->
+                        LibraryListCard(
+                            model = listModel,
+                            isDark = isDark,
+                            onClick = {
+                                navigator.push(
+                                    LibraryListDetailsScreen(
+                                        listType = listModel.type,
+                                        mediaType = currentMediaType,
+                                        userId = userId
+                                    )
                                 )
-                            )
-                        }
-                    )
+                            }
+                        )
+                    }
                 }
             }
         }
