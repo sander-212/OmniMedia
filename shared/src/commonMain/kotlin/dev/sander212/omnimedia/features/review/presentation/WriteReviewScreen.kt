@@ -312,7 +312,7 @@ fun RatingNumberSelector(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.38f),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         for (num in 1..10) {
@@ -325,9 +325,10 @@ fun RatingNumberSelector(
 
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .weight(1f)
+                    .aspectRatio(1f)
                     .clip(CircleShape)
-                    .background(if (isSelected) activeColor else unselectedBg)
+                    .background(if (isSelected) activeColor else unselectedBg, CircleShape)
                     .border(
                         width = 1.dp,
                         color = if (isSelected) activeColor else unselectedBorder,
@@ -339,8 +340,10 @@ fun RatingNumberSelector(
                 Text(
                     text = num.toString(),
                     color = if (isSelected) Color.White else unselectedText,
-                    fontSize = 13.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                    fontSize = if (num == 10) 11.sp else 12.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

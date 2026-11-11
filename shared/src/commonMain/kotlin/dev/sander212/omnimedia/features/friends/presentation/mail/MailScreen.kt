@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -40,6 +41,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.features.friends.domain.model.FriendRequestStatus
 import dev.sander212.omnimedia.features.friends.domain.model.MailNotification
 import dev.sander212.omnimedia.features.friends.domain.model.MailNotificationType
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -65,7 +69,10 @@ class MailScreen : Screen {
             when (state.selectedTab) {
                 MailFilterTab.ALL -> state.notifications
                 MailFilterTab.ACTIVITY -> state.notifications.filter {
-                    it.type == MailNotificationType.REVIEW_LIKE || it.type == MailNotificationType.FRIEND_ACCEPTED
+                    it.type == MailNotificationType.REVIEW_LIKE ||
+                            it.type == MailNotificationType.FRIEND_ACCEPTED ||
+                            it.type == MailNotificationType.MEDIA_RECOMMENDATION ||
+                            it.type == MailNotificationType.PROFILE_SHARE
                 }
                 MailFilterTab.INVITES -> state.notifications.filter {
                     it.type == MailNotificationType.FRIEND_REQUEST
@@ -212,12 +219,50 @@ class MailScreen : Screen {
                             secondaryTextColor = secondaryTextColor,
                             primaryBlue = primaryBlue,
                             onSenderClick = {
-                                if (notification.senderId.isNotBlank()) {
-                                    navigator.navigateToUserProfile(
-                                        userId = notification.senderId,
-                                        initialUsername = notification.senderUsername,
-                                        initialAvatarUrl = notification.senderAvatarUrl
-                                    )
+                                when (notification.type) {
+                                    MailNotificationType.MEDIA_RECOMMENDATION -> {
+                                        val mediaId = notification.targetMediaId
+                                        if (mediaId != null) {
+                                            val resolvedType = notification.targetMediaType ?: MediaType.MOVIE
+                                            navigator.push(
+                                                MediaDetailScreen(
+                                                    MediaPreview(
+                                                        id = mediaId,
+                                                        title = notification.targetMediaTitle ?: "",
+                                                        posterUrl = notification.targetMediaPosterUrl ?: "",
+                                                        rating = notification.targetMediaRating ?: "0.0",
+                                                        isMovie = resolvedType == MediaType.MOVIE,
+                                                        mediaType = resolvedType
+                                                    )
+                                                )
+                                            )
+                                        }
+                                    }
+                                    MailNotificationType.PROFILE_SHARE -> {
+                                        val sharedUid = notification.sharedProfileUserId
+                                        if (!sharedUid.isNullOrBlank()) {
+                                            navigator.navigateToUserProfile(
+                                                userId = sharedUid,
+                                                initialUsername = notification.sharedProfileUsername ?: "",
+                                                initialAvatarUrl = notification.sharedProfileAvatarUrl
+                                            )
+                                        } else if (notification.senderId.isNotBlank()) {
+                                            navigator.navigateToUserProfile(
+                                                userId = notification.senderId,
+                                                initialUsername = notification.senderUsername,
+                                                initialAvatarUrl = notification.senderAvatarUrl
+                                            )
+                                        }
+                                    }
+                                    else -> {
+                                        if (notification.senderId.isNotBlank()) {
+                                            navigator.navigateToUserProfile(
+                                                userId = notification.senderId,
+                                                initialUsername = notification.senderUsername,
+                                                initialAvatarUrl = notification.senderAvatarUrl
+                                            )
+                                        }
+                                    }
                                 }
                             },
                             onAcceptClick = {
@@ -283,6 +328,8 @@ private fun MailNotificationCard(
         MailNotificationType.FRIEND_REQUEST -> stringResource(Res.string.mail_friend_request_text)
         MailNotificationType.FRIEND_ACCEPTED -> stringResource(Res.string.mail_friend_accepted_text)
         MailNotificationType.REVIEW_LIKE -> stringResource(Res.string.mail_liked_review_text)
+        MailNotificationType.MEDIA_RECOMMENDATION -> stringResource(Res.string.mail_recommended_media_text)
+        MailNotificationType.PROFILE_SHARE -> stringResource(Res.string.mail_shared_profile_text)
     }
 
     val (iconVector, iconTint, iconBgColor) = when (notification.type) {
@@ -296,6 +343,12 @@ private fun MailNotificationCard(
             Icons.Outlined.FavoriteBorder,
             Color(0xFFE53935),
             Color(0xFFE53935).copy(alpha = 0.15f)
+        )
+        MailNotificationType.MEDIA_RECOMMENDATION,
+        MailNotificationType.PROFILE_SHARE -> Triple(
+            Icons.Outlined.Share,
+            primaryBlue,
+            primaryBlue.copy(alpha = 0.16f)
         )
     }
 
@@ -390,6 +443,31 @@ private fun MailNotificationCard(
                         color = secondaryTextColor,
                         fontSize = 13.sp,
                         fontStyle = FontStyle.Italic,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (notification.type == MailNotificationType.MEDIA_RECOMMENDATION && !notification.targetMediaTitle.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = notification.targetMediaTitle,
+                        color = primaryBlue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (notification.type == MailNotificationType.PROFILE_SHARE && !notification.sharedProfileUsername.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val sharedHandle = "@${notification.sharedProfileUsername.trim().lowercase().replace(" ", "_")}"
+                    Text(
+                        text = "${notification.sharedProfileUsername} ($sharedHandle)",
+                        color = primaryBlue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

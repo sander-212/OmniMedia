@@ -228,6 +228,8 @@
     <string name="mail_friend_request_text"> sent you a friend request</string>
     <string name="mail_friend_accepted_text"> accepted your friend request</string>
     <string name="mail_liked_review_text"> liked your review</string>
+    <string name="mail_recommended_media_text"> recommended you to watch</string>
+    <string name="mail_shared_profile_text"> shared a profile with you</string>
     <string name="mail_accept">Accept</string>
     <string name="mail_ignore">Ignore</string>
     <string name="mail_accepted_badge">Accepted</string>
@@ -235,6 +237,14 @@
     <string name="mail_time_minutes_ago">%1$dm ago</string>
     <string name="mail_time_hours_ago">%1$dh ago</string>
     <string name="mail_time_days_ago">%1$dd ago</string>
+    <string name="share_movie_title">Share Title</string>
+    <string name="share_profile_title">Share Profile</string>
+    <string name="share_send_to_friends">Send in OmniMedia</string>
+    <string name="share_send_button">Send</string>
+    <string name="share_sent_button">Sent</string>
+    <string name="share_copy_button">Copy Info</string>
+    <string name="share_copied_button">Copied!</string>
+    <string name="share_external_button">Share via Apps</string>
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_account">ACCOUNT</string>

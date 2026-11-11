@@ -25,7 +25,9 @@ data class FriendUser(
 enum class MailNotificationType {
     FRIEND_REQUEST,
     FRIEND_ACCEPTED,
-    REVIEW_LIKE
+    REVIEW_LIKE,
+    MEDIA_RECOMMENDATION,
+    PROFILE_SHARE
 }
 
 enum class FriendRequestStatus {
@@ -45,6 +47,11 @@ data class MailNotification(
     val targetMediaId: Int? = null,
     val targetMediaType: MediaType? = null,
     val targetMediaTitle: String? = null,
+    val targetMediaPosterUrl: String? = null,
+    val targetMediaRating: String? = null,
+    val sharedProfileUserId: String? = null,
+    val sharedProfileUsername: String? = null,
+    val sharedProfileAvatarUrl: String? = null,
     val reviewSnippet: String? = null,
     val status: FriendRequestStatus = FriendRequestStatus.NONE,
     val isRead: Boolean = false,

@@ -11,11 +11,44 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:exported="true"
+            android:launchMode="singleTask"
             android:name=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Custom Scheme Deep Links: omnimedia://media/... & omnimedia://user/... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="omnimedia" android:host="media" />
+                <data android:scheme="omnimedia" android:host="user" />
+            </intent-filter>
+
+            <!-- Web Deep Links: https://omnimedia-8d0bf.web.app & GitHub Pages -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="omnimedia-8d0bf.web.app" android:pathPrefix="/media" />
+                <data android:scheme="https" android:host="omnimedia-8d0bf.web.app" android:pathPrefix="/user" />
+                <data android:scheme="https" android:host="omnimedia-8d0bf.firebaseapp.com" android:pathPrefix="/media" />
+                <data android:scheme="https" android:host="omnimedia-8d0bf.firebaseapp.com" android:pathPrefix="/user" />
+                <data android:scheme="https" android:host="sander-212.github.io" android:pathPrefix="/OmniMedia" />
+            </intent-filter>
+
+            <!-- TMDb Movie & TV Links: opens in OmniMedia if installed, or browser if not -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.themoviedb.org" android:pathPrefix="/movie/" />
+                <data android:scheme="https" android:host="www.themoviedb.org" android:pathPrefix="/tv/" />
+                <data android:scheme="https" android:host="themoviedb.org" android:pathPrefix="/movie/" />
+                <data android:scheme="https" android:host="themoviedb.org" android:pathPrefix="/tv/" />
             </intent-filter>
         </activity>
     </application>

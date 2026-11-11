@@ -228,6 +228,8 @@
     <string name="mail_friend_request_text"> надіслав(-ла) вам запит у друзі</string>
     <string name="mail_friend_accepted_text"> прийняв(-ла) ваш запит у друзі</string>
     <string name="mail_liked_review_text"> вподобав(-ла) ваш відгук</string>
+    <string name="mail_recommended_media_text"> порекомендував(-ла) вам переглянути</string>
+    <string name="mail_shared_profile_text"> поділився(-лась) з вами профілем</string>
     <string name="mail_accept">Прийняти</string>
     <string name="mail_ignore">Ігнорувати</string>
     <string name="mail_accepted_badge">Прийнято</string>
@@ -235,6 +237,14 @@
     <string name="mail_time_minutes_ago">%1$d хв тому</string>
     <string name="mail_time_hours_ago">%1$d год тому</string>
     <string name="mail_time_days_ago">%1$d дн тому</string>
+    <string name="share_movie_title">Поділитися тайтлом</string>
+    <string name="share_profile_title">Поділитися профілем</string>
+    <string name="share_send_to_friends">Надіслати в OmniMedia</string>
+    <string name="share_send_button">Надіслати</string>
+    <string name="share_sent_button">Надіслано</string>
+    <string name="share_copy_button">Скопіювати</string>
+    <string name="share_copied_button">Скопійовано!</string>
+    <string name="share_external_button">Інші додатки</string>
     <!-- Settings -->
     <string name="settings_title">Налаштування</string>
     <string name="settings_section_account">АКАУНТ</string>

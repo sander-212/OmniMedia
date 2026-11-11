@@ -41,7 +41,22 @@ class MediaDetailScreenModel(
                     val detailJob = launch {
                         getMediaDetailUseCase(event.item.id, event.item.isMovie).fold(
                             onSuccess = { resultDetail ->
-                                mutableState.update { it.copy(detail = resultDetail) }
+                                mutableState.update { state ->
+                                    val currentPreview = state.mediaPreview ?: event.item
+                                    val updatedPreview = currentPreview.copy(
+                                        title = currentPreview.title.ifBlank { resultDetail.title },
+                                        posterUrl = currentPreview.posterUrl.ifBlank { resultDetail.posterUrl },
+                                        rating = if (currentPreview.rating.isBlank() || currentPreview.rating == "0.0") {
+                                            resultDetail.rating
+                                        } else {
+                                            currentPreview.rating
+                                        }
+                                    )
+                                    state.copy(
+                                        detail = resultDetail,
+                                        mediaPreview = updatedPreview
+                                    )
+                                }
                             },
                             onFailure = { error ->
                                 mutableState.update { it.copy(error = error.message) }
@@ -195,7 +210,6 @@ class MediaDetailScreenModel(
 
             is MediaDetailEvent.OnDeleteOwnReview -> {
                 val item = state.value.mediaPreview ?: return
-                // Видаляємо лише текст відгуку, залишаючи рейтинг користувача незмінним
                 mutableState.update { current ->
                     current.copy(
                         reviews = current.reviews.filterNot { it.isOwnReview },

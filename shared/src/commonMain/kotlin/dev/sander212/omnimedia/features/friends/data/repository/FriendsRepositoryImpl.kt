@@ -12,6 +12,7 @@ import dev.sander212.omnimedia.features.friends.domain.model.MailNotificationTyp
 import dev.sander212.omnimedia.features.friends.domain.repository.FriendsRepository
 import dev.sander212.omnimedia.features.library.data.repository.LibraryItemDto
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -44,6 +45,11 @@ data class MailNotificationDto(
     val targetMediaId: Int? = null,
     val targetMediaType: String? = null,
     val targetMediaTitle: String? = null,
+    val targetMediaPosterUrl: String? = null,
+    val targetMediaRating: String? = null,
+    val sharedProfileUserId: String? = null,
+    val sharedProfileUsername: String? = null,
+    val sharedProfileAvatarUrl: String? = null,
     val reviewSnippet: String? = null,
     val status: String = "PENDING",
     val isRead: Boolean = false,
@@ -446,6 +452,89 @@ class FriendsRepositoryImpl : FriendsRepository {
         }
     }
 
+    override suspend fun shareMediaWithUser(recipientUserId: String, media: MediaPreview): Result<Unit> {
+        return try {
+            val currentUser = auth.currentUser ?: throw Exception("User is not authenticated")
+            val currentUid = currentUser.uid
+            if (recipientUserId.isBlank() || recipientUserId == currentUid) {
+                return Result.success(Unit)
+            }
+
+            val now = Clock.System.now().toEpochMilliseconds()
+            val (senderName, senderAvatar) = getBasicUserInfo(currentUid, currentUser.displayName, currentUser.photoURL)
+            val notifId = "media_rec_${currentUid}_${media.mediaType.name}_${media.id}"
+
+            val dto = MailNotificationDto(
+                id = notifId,
+                type = "MEDIA_RECOMMENDATION",
+                senderId = currentUid,
+                senderUsername = senderName,
+                senderAvatarUrl = senderAvatar,
+                targetMediaId = media.id,
+                targetMediaType = media.mediaType.name,
+                targetMediaTitle = media.title,
+                targetMediaPosterUrl = media.posterUrl,
+                targetMediaRating = media.rating,
+                status = "NONE",
+                isRead = false,
+                createdAt = now
+            )
+
+            firestore.collection("users")
+                .document(recipientUserId)
+                .collection("notifications")
+                .document(notifId)
+                .set(dto)
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun shareProfileWithUser(
+        recipientUserId: String,
+        profileUserId: String,
+        profileUsername: String,
+        profileAvatarUrl: String
+    ): Result<Unit> {
+        return try {
+            val currentUser = auth.currentUser ?: throw Exception("User is not authenticated")
+            val currentUid = currentUser.uid
+            if (recipientUserId.isBlank() || profileUserId.isBlank() || recipientUserId == currentUid) {
+                return Result.success(Unit)
+            }
+
+            val now = Clock.System.now().toEpochMilliseconds()
+            val (senderName, senderAvatar) = getBasicUserInfo(currentUid, currentUser.displayName, currentUser.photoURL)
+            val notifId = "profile_share_${currentUid}_${profileUserId}"
+
+            val dto = MailNotificationDto(
+                id = notifId,
+                type = "PROFILE_SHARE",
+                senderId = currentUid,
+                senderUsername = senderName,
+                senderAvatarUrl = senderAvatar,
+                sharedProfileUserId = profileUserId,
+                sharedProfileUsername = profileUsername,
+                sharedProfileAvatarUrl = profileAvatarUrl,
+                status = "NONE",
+                isRead = false,
+                createdAt = now
+            )
+
+            firestore.collection("users")
+                .document(recipientUserId)
+                .collection("notifications")
+                .document(notifId)
+                .set(dto)
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override fun observeMailNotifications(): Flow<List<MailNotification>> {
         val currentUid = auth.currentUser?.uid ?: return flowOf(emptyList())
 
@@ -461,6 +550,8 @@ class FriendsRepositoryImpl : FriendsRepository {
                         "FRIEND_REQUEST" -> MailNotificationType.FRIEND_REQUEST
                         "FRIEND_ACCEPTED" -> MailNotificationType.FRIEND_ACCEPTED
                         "REVIEW_LIKE" -> MailNotificationType.REVIEW_LIKE
+                        "MEDIA_RECOMMENDATION" -> MailNotificationType.MEDIA_RECOMMENDATION
+                        "PROFILE_SHARE" -> MailNotificationType.PROFILE_SHARE
                         else -> continue
                     }
                     val parsedStatus = when (dto.status) {
@@ -489,6 +580,11 @@ class FriendsRepositoryImpl : FriendsRepository {
                             targetMediaId = dto.targetMediaId,
                             targetMediaType = parsedMediaType,
                             targetMediaTitle = dto.targetMediaTitle,
+                            targetMediaPosterUrl = dto.targetMediaPosterUrl,
+                            targetMediaRating = dto.targetMediaRating,
+                            sharedProfileUserId = dto.sharedProfileUserId,
+                            sharedProfileUsername = dto.sharedProfileUsername,
+                            sharedProfileAvatarUrl = dto.sharedProfileAvatarUrl,
                             reviewSnippet = dto.reviewSnippet,
                             status = parsedStatus,
                             isRead = dto.isRead,
@@ -576,6 +672,11 @@ class FriendsRepositoryImpl : FriendsRepository {
         val targetMediaId = runCatching { doc.get<Int>("targetMediaId") }.getOrNull()
         val targetMediaType = runCatching { doc.get<String>("targetMediaType") }.getOrNull()
         val targetMediaTitle = runCatching { doc.get<String>("targetMediaTitle") }.getOrNull()
+        val targetMediaPosterUrl = runCatching { doc.get<String>("targetMediaPosterUrl") }.getOrNull()
+        val targetMediaRating = runCatching { doc.get<String>("targetMediaRating") }.getOrNull()
+        val sharedProfileUserId = runCatching { doc.get<String>("sharedProfileUserId") }.getOrNull()
+        val sharedProfileUsername = runCatching { doc.get<String>("sharedProfileUsername") }.getOrNull()
+        val sharedProfileAvatarUrl = runCatching { doc.get<String>("sharedProfileAvatarUrl") }.getOrNull()
         val reviewSnippet = runCatching { doc.get<String>("reviewSnippet") }.getOrNull()
         val status = runCatching { doc.get<String>("status") }.getOrNull() ?: "PENDING"
         val isRead = runCatching { doc.get<Boolean>("isRead") }.getOrNull() ?: false
@@ -590,6 +691,11 @@ class FriendsRepositoryImpl : FriendsRepository {
             targetMediaId = targetMediaId,
             targetMediaType = targetMediaType,
             targetMediaTitle = targetMediaTitle,
+            targetMediaPosterUrl = targetMediaPosterUrl,
+            targetMediaRating = targetMediaRating,
+            sharedProfileUserId = sharedProfileUserId,
+            sharedProfileUsername = sharedProfileUsername,
+            sharedProfileAvatarUrl = sharedProfileAvatarUrl,
             reviewSnippet = reviewSnippet,
             status = status,
             isRead = isRead,

@@ -4,6 +4,7 @@ import dev.sander212.omnimedia.features.friends.domain.model.FriendUser
 import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
 import dev.sander212.omnimedia.features.friends.domain.model.MailNotification
 import dev.sander212.omnimedia.features.friends.domain.repository.FriendsRepository
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import kotlinx.coroutines.flow.Flow
 
 class ObserveFriendsUseCase(private val repository: FriendsRepository) {
@@ -69,5 +70,27 @@ class MarkAllNotificationsReadUseCase(private val repository: FriendsRepository)
 class DeleteMailNotificationUseCase(private val repository: FriendsRepository) {
     suspend operator fun invoke(notificationId: String): Result<Unit> {
         return repository.deleteNotification(notificationId)
+    }
+}
+
+class ShareMediaWithUserUseCase(private val repository: FriendsRepository) {
+    suspend operator fun invoke(recipientUserId: String, media: MediaPreview): Result<Unit> {
+        return repository.shareMediaWithUser(recipientUserId, media)
+    }
+}
+
+class ShareProfileWithUserUseCase(private val repository: FriendsRepository) {
+    suspend operator fun invoke(
+        recipientUserId: String,
+        profileUserId: String,
+        profileUsername: String,
+        profileAvatarUrl: String
+    ): Result<Unit> {
+        return repository.shareProfileWithUser(
+            recipientUserId = recipientUserId,
+            profileUserId = profileUserId,
+            profileUsername = profileUsername,
+            profileAvatarUrl = profileAvatarUrl
+        )
     }
 }

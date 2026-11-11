@@ -5,10 +5,15 @@ import dev.sander212.omnimedia.features.media.data.remote.dto.MediaDetailDto
 import dev.sander212.omnimedia.features.media.data.remote.dto.VideoDto
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
+import kotlin.math.round
 
 fun MediaDetailDto.toDomain(): MediaDetail {
     val baseImageUrl = "https://image.tmdb.org/t/p/w185"
+    val posterBaseUrl = "https://image.tmdb.org/t/p/w500"
     val deviceLang = getDeviceLanguage().substringBefore("-").lowercase()
+    val resolvedTitle = title ?: name ?: ""
+    val resolvedPoster = posterPath?.let { "$posterBaseUrl$it" } ?: ""
+    val resolvedRating = voteAverage?.let { (round(it * 10) / 10).toString() } ?: "0.0"
 
     val youtubeVideos = videos?.results?.filter {
         it.site.equals("YouTube", ignoreCase = true)
@@ -59,6 +64,9 @@ fun MediaDetailDto.toDomain(): MediaDetail {
 
     return MediaDetail(
         id = id,
+        title = resolvedTitle,
+        posterUrl = resolvedPoster,
+        rating = resolvedRating,
         overview = resolvedOverview,
         genres = localizedGenres,
         cast = credits?.cast?.take(15)?.map { castDto ->

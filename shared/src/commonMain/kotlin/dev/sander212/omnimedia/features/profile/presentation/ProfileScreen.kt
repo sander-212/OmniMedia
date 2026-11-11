@@ -28,8 +28,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,6 +57,8 @@ import coil3.compose.AsyncImage
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.friends.presentation.find.FindFriendsScreen
+import dev.sander212.omnimedia.features.friends.presentation.share.ShareBottomSheet
+import dev.sander212.omnimedia.features.friends.presentation.share.ShareTarget
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.review.presentation.WriteReviewScreen
@@ -82,6 +86,20 @@ class ProfileScreen : Screen {
         val onBgColor = if (isDark) Color.White else Color.Black
         val secondaryTextColor = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)
         val primaryBlue = Color(0xFF5A75B3)
+        var isShareSheetVisible by remember { mutableStateOf(false) }
+
+        if (isShareSheetVisible) {
+            val currentUid = Firebase.auth.currentUser?.uid ?: ""
+            ShareBottomSheet(
+                target = ShareTarget.Profile(
+                    userId = currentUid,
+                    username = state.username,
+                    avatarUrl = state.avatarUrl,
+                    bio = state.bio
+                ),
+                onDismiss = { isShareSheetVisible = false }
+            )
+        }
 
         if (state.reviewToDelete != null) {
             AlertDialog(
@@ -153,7 +171,7 @@ class ProfileScreen : Screen {
                     onBgColor = onBgColor,
                     primaryBlue = primaryBlue,
                     onSettingsClick = { navigator.push(SettingsScreen()) },
-                    onShareClick = { screenModel.onEvent(ProfileEvent.OnShareClicked) }
+                    onShareClick = { isShareSheetVisible = true }
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))

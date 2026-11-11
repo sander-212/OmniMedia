@@ -44,6 +44,8 @@ import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.sander212.omnimedia.features.friends.presentation.share.ShareBottomSheet
+import dev.sander212.omnimedia.features.friends.presentation.share.ShareTarget
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
@@ -91,6 +93,17 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
         val item = state.mediaPreview ?: initialItem
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
+        var isShareSheetVisible by remember { mutableStateOf(false) }
+
+        if (isShareSheetVisible) {
+            ShareBottomSheet(
+                target = ShareTarget.Media(
+                    media = item,
+                    releaseYear = state.detail?.releaseYear ?: ""
+                ),
+                onDismiss = { isShareSheetVisible = false }
+            )
+        }
 
         if (state.isAddSheetVisible) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -134,7 +147,8 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
                     detail = state.detail,
                     omniRating = state.omniRating,
                     bgColor = bgColor,
-                    onBackClick = { navigator.pop() }
+                    onBackClick = { navigator.pop() },
+                    onShareClick = { isShareSheetVisible = true }
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -329,7 +343,6 @@ fun LibraryListSelectionSheet(
                 }
             }
 
-            // Блок оцінювання прямо в шторці списку (активний тільки для Переглянуто / Улюблені / Покинуто)
             Spacer(modifier = Modifier.height(6.dp))
             Column(
                 modifier = Modifier
@@ -461,7 +474,8 @@ fun HeaderSection(
     detail: MediaDetail?,
     omniRating: OmniRatingSummary,
     bgColor: Color,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onShareClick: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val badgeBgColor = if (isDark) Color(0xFF1E1E26) else Color(0xFFEEEEF4)
@@ -499,7 +513,7 @@ fun HeaderSection(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
             }
             IconButton(
-                onClick = { /* TODO */ },
+                onClick = onShareClick,
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).size(44.dp)
             ) {
                 Icon(Icons.Outlined.Share, contentDescription = "Share", tint = Color.White)
@@ -551,7 +565,6 @@ fun HeaderSection(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Дві оцінки поруч у 2 ряди: 1-й ряд — оцінка та назва, 2-й ряд — кількість оцінок у дужках
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)

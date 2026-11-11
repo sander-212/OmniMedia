@@ -52,6 +52,8 @@ import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
 import dev.sander212.omnimedia.features.friends.presentation.find.FindFriendsScreen
+import dev.sander212.omnimedia.features.friends.presentation.share.ShareBottomSheet
+import dev.sander212.omnimedia.features.friends.presentation.share.ShareTarget
 import dev.sander212.omnimedia.features.home.presentation.HomeScreen
 import dev.sander212.omnimedia.features.library.presentation.UserLibraryScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
@@ -126,6 +128,19 @@ data class UserProfileScreen(
         val secondaryTextColor = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)
         val primaryBlue = Color(0xFF5A75B3)
         val removeRed = Color(0xFFE53935)
+        var isShareSheetVisible by remember { mutableStateOf(false) }
+
+        if (isShareSheetVisible) {
+            ShareBottomSheet(
+                target = ShareTarget.Profile(
+                    userId = state.userId,
+                    username = state.username,
+                    avatarUrl = state.avatarUrl,
+                    bio = state.bio
+                ),
+                onDismiss = { isShareSheetVisible = false }
+            )
+        }
 
         if (state.showRemoveFriendDialog) {
             AlertDialog(
@@ -204,7 +219,7 @@ data class UserProfileScreen(
                     onBgColor = onBgColor,
                     primaryBlue = primaryBlue,
                     onBackClick = { navigator.pop() },
-                    onShareClick = { /* Share */ }
+                    onShareClick = { isShareSheetVisible = true }
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))

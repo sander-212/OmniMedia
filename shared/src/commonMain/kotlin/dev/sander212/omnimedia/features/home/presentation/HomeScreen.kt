@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +36,10 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.core.deeplink.DeepLinkDestination
+import dev.sander212.omnimedia.core.deeplink.DeepLinkHandler
 import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
 import dev.sander212.omnimedia.features.friends.domain.model.FriendRequestStatus
@@ -46,6 +51,7 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.media.presentation.list.MediaListScreen
 import dev.sander212.omnimedia.features.profile.presentation.ProfileScreen
+import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import dev.sander212.omnimedia.features.search.presentation.SearchScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.error_loading
@@ -69,6 +75,40 @@ class HomeScreen : Screen {
         }
 
         var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+        val pendingDeepLink by DeepLinkHandler.pendingDestination.collectAsState()
+
+        LaunchedEffect(pendingDeepLink) {
+            val dest = pendingDeepLink ?: return@LaunchedEffect
+            DeepLinkHandler.consumeDestination()
+            when (dest) {
+                is DeepLinkDestination.Media -> {
+                    navigator.push(
+                        MediaDetailScreen(
+                            MediaPreview(
+                                id = dest.mediaId,
+                                title = dest.title,
+                                posterUrl = dest.posterUrl,
+                                rating = dest.rating,
+                                isMovie = dest.mediaType == MediaType.MOVIE,
+                                mediaType = dest.mediaType
+                            )
+                        )
+                    )
+                }
+                is DeepLinkDestination.UserProfile -> {
+                    val currentUid = Firebase.auth.currentUser?.uid
+                    if (currentUid != null && dest.userId == currentUid) {
+                        selectedTab = 4
+                    } else {
+                        navigator.navigateToUserProfile(
+                            userId = dest.userId,
+                            initialUsername = dest.username,
+                            initialAvatarUrl = null
+                        )
+                    }
+                }
+            }
+        }
 
         Scaffold(
             bottomBar = {
