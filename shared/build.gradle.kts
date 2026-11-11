@@ -102,7 +102,10 @@ buildkonfig {
     packageName = "dev.sander212.omnimedia.shared.config"
 
     defaultConfigs {
-        val tmdbKey = localProperties.getProperty("TMDB_API_KEY") ?: ""
+        val tmdbKey = localProperties.getProperty("TMDB_API_KEY")
+            ?.takeIf { it.isNotBlank() }
+            ?: System.getenv("TMDB_API_KEY")
+            ?: ""
 
         buildConfigField(com.codingfeline.buildkonfig.compiler.FieldSpec.Type.STRING, "TMDB_API_KEY", tmdbKey)
     }

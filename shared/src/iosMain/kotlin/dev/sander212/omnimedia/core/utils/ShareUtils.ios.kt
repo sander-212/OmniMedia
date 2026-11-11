@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.popoverPresentationController
 
 @Composable
 actual fun rememberShareTextLauncher(): (String) -> Unit {
@@ -14,7 +15,12 @@ actual fun rememberShareTextLauncher(): (String) -> Unit {
                     activityItems = listOf(text),
                     applicationActivities = null
                 )
-                UIApplication.sharedApplication.keyWindow?.rootViewController?.presentViewController(
+                var topController = UIApplication.sharedApplication.keyWindow?.rootViewController
+                while (topController?.presentedViewController != null) {
+                    topController = topController.presentedViewController
+                }
+                controller.popoverPresentationController?.sourceView = topController?.view
+                topController?.presentViewController(
                     controller,
                     animated = true,
                     completion = null
