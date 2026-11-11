@@ -16,11 +16,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 (Zulu)
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: 'zulu'
+          java-version: '21'
           cache: 'gradle'
 
       - name: Grant execute permission for gradlew
@@ -47,6 +47,12 @@ jobs:
           fi
           cd iosApp
           xcodegen generate
+
+      - name: Integrate Kotlin SwiftPM Linkage Package into Xcode Project
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          XCODEPROJ_PATH: ${{ github.workspace }}/iosApp/iosApp.xcodeproj
+        run: ./gradlew :shared:integrateLinkagePackage -i
 
       - name: Resolve Swift Package Dependencies
         run: |
