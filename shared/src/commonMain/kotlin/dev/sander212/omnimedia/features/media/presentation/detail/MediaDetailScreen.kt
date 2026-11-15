@@ -1,5 +1,11 @@
 package dev.sander212.omnimedia.features.media.presentation.detail
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.Add
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -309,14 +315,12 @@ private fun MediaDetailSkeleton(
                     .padding(top = 48.dp, start = 16.dp, end = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
+                OmniBackButton(
                     onClick = onBackClick,
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                        .size(44.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
-                }
+                    containerColor = Color.Black.copy(alpha = 0.5f),
+                    contentColor = Color.White,
+                    borderColor = Color.White.copy(alpha = 0.16f)
+                )
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -705,7 +709,9 @@ fun LibraryListSelectionSheet(
                                     text = "$currentUserRating/10",
                                     color = onSurface,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -780,6 +786,7 @@ fun LibraryListSelectionSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HeaderSection(
     item: MediaPreview,
@@ -818,12 +825,12 @@ fun HeaderSection(
                 .padding(top = 48.dp, start = 16.dp, end = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(
+            OmniBackButton(
                 onClick = onBackClick,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).size(44.dp)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
-            }
+                containerColor = Color.Black.copy(alpha = 0.5f),
+                contentColor = Color.White,
+                borderColor = Color.White.copy(alpha = 0.16f)
+            )
             IconButton(
                 onClick = onShareClick,
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).size(44.dp)
@@ -877,9 +884,9 @@ fun HeaderSection(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     // 1. TMDb Rating Badge
                     Column(
@@ -1001,23 +1008,48 @@ fun ActionButtonsSection(
 
     val uriHandler = LocalUriHandler.current
 
-    val isAdded = addedToListType != null
     val canRate = addedToListType.canRateAndReview
 
-    val buttonText = if (isAdded) {
-        val res = when (addedToListType!!) {
-            LibraryListType.FAVORITES -> Res.string.library_list_favorites
-            LibraryListType.PLAN_TO_WATCH -> Res.string.library_list_plan_to_watch
-            LibraryListType.WATCHED -> Res.string.library_list_watched
-            LibraryListType.DROPPED -> Res.string.library_list_dropped
-        }
-        stringResource(res)
-    } else {
-        stringResource(Res.string.add_to_list)
+    val buttonText = when (addedToListType) {
+        LibraryListType.FAVORITES -> stringResource(Res.string.library_list_favorites)
+        LibraryListType.PLAN_TO_WATCH -> stringResource(Res.string.library_list_plan_to_watch)
+        LibraryListType.WATCHED -> stringResource(Res.string.library_list_watched)
+        LibraryListType.DROPPED -> stringResource(Res.string.library_list_dropped)
+        null -> stringResource(Res.string.add_to_list)
     }
 
-    val buttonBgColor = if (isAdded) surfaceColor else MaterialTheme.colorScheme.primary
-    val buttonTextColor = if (isAdded) onSurfaceColor else MaterialTheme.colorScheme.onPrimary
+    val buttonIcon = when (addedToListType) {
+        LibraryListType.FAVORITES -> Icons.Default.Favorite
+        LibraryListType.PLAN_TO_WATCH -> Icons.Default.TurnedInNot
+        LibraryListType.WATCHED -> Icons.Default.CheckCircle
+        LibraryListType.DROPPED -> Icons.Outlined.Cancel
+        null -> Icons.Default.Add
+    }
+
+    val targetButtonBgColor = when (addedToListType) {
+        LibraryListType.FAVORITES -> Color(0xFF5C6BC0)
+        LibraryListType.PLAN_TO_WATCH -> if (isDark) Color.White else Color.Black
+        LibraryListType.WATCHED -> Color(0xFF43A047)
+        LibraryListType.DROPPED -> Color(0xFFE53935)
+        null -> MaterialTheme.colorScheme.primary
+    }
+
+    val targetButtonContentColor = when (addedToListType) {
+        LibraryListType.PLAN_TO_WATCH -> if (isDark) Color.Black else Color.White
+        LibraryListType.FAVORITES,
+        LibraryListType.WATCHED,
+        LibraryListType.DROPPED -> Color.White
+        null -> MaterialTheme.colorScheme.onPrimary
+    }
+
+    val buttonBgColor = animateColorAsState(
+        targetValue = targetButtonBgColor,
+        label = "addListButtonBg"
+    ).value
+    val buttonTextColor = animateColorAsState(
+        targetValue = targetButtonContentColor,
+        label = "addListButtonContent"
+    ).value
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Row(
@@ -1028,14 +1060,26 @@ fun ActionButtonsSection(
                 onClick = { screenModel.onEvent(MediaDetailEvent.SetAddSheetVisibility(true)) },
                 modifier = Modifier.weight(1f).height(60.dp),
                 shape = RoundedCornerShape(25.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = buttonBgColor)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = buttonBgColor,
+                    contentColor = buttonTextColor
+                )
             ) {
+                Icon(
+                    imageVector = buttonIcon,
+                    contentDescription = null,
+                    tint = buttonTextColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = buttonText,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
                     color = buttonTextColor,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 

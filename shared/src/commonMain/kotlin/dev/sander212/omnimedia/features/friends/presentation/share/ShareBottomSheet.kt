@@ -1,5 +1,7 @@
 package dev.sander212.omnimedia.features.friends.presentation.share
 
+import dev.sander212.omnimedia.core.ui.components.OmniBasicTextField
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -392,7 +394,7 @@ fun ShareBottomSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        BasicTextField(
+                        OmniBasicTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             singleLine = true,

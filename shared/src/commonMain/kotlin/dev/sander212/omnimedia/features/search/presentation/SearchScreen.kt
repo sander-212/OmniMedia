@@ -2,6 +2,10 @@
 
 package dev.sander212.omnimedia.features.search.presentation
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import dev.sander212.omnimedia.core.ui.components.OmniBasicTextField
+import kotlin.math.max
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,52 +90,87 @@ class SearchScreen : Screen {
             }
         }
 
-        Column(
+        val hasActiveFilters = state.filters.selectedGenres.isNotEmpty() ||
+                state.filters.selectedDecades.isNotEmpty() ||
+                state.filters.exactYear.isNotEmpty() ||
+                state.filters.selectedCertification != null
+        val isSearchOrFilterMode = state.query.isNotBlank() || hasActiveFilters || state.selectedCategoryIndex != 0
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(bgColor)
-                .padding(top = 16.dp)
         ) {
-            SearchBarUI(
-                query = state.query,
-                onQueryChange = { screenModel.onEvent(SearchEvent.OnQueryChanged(it)) },
-                onFilterClick = { screenModel.onEvent(SearchEvent.SetFilterSheetVisibility(true)) }
-            )
+            val searchColumnCount = max(2, ((maxWidth - 32.dp) / 126.dp).toInt())
+            val activeColumns = if (isSearchOrFilterMode) searchColumnCount else 2
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            CategoryChips(
-                selectedIndex = state.selectedCategoryIndex,
-                onSelect = { screenModel.onEvent(SearchEvent.OnCategorySelected(it)) }
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            val hasActiveFilters = state.filters.selectedGenres.isNotEmpty() ||
-                    state.filters.selectedDecades.isNotEmpty() ||
-                    state.filters.exactYear.isNotEmpty() ||
-                    state.filters.selectedCertification != null
-
-            if (state.query.isNotBlank() || hasActiveFilters || state.selectedCategoryIndex != 0) {
-                if (state.isSearching) {
-                    OmniPosterGridSkeleton()
-                } else if (state.searchResults.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(Res.string.search_no_results),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(activeColumns),
+                contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                item(key = "search_bar", span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        SearchBarUI(
+                            query = state.query,
+                            onQueryChange = { screenModel.onEvent(SearchEvent.OnQueryChanged(it)) },
+                            onFilterClick = { screenModel.onEvent(SearchEvent.SetFilterSheetVisibility(true)) }
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(110.dp),
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        itemsIndexed(state.searchResults) { index, item ->
-                            TrendingItemUI(item) { navigator.push(MediaDetailScreen(item)) }
+                }
+
+                item(key = "category_chips", span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        CategoryChips(
+                            selectedIndex = state.selectedCategoryIndex,
+                            onSelect = { screenModel.onEvent(SearchEvent.OnCategorySelected(it)) }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+
+                if (isSearchOrFilterMode) {
+                    if (state.isSearching) {
+                        item(key = "search_skeleton", span = { GridItemSpan(maxLineSpan) }) {
+                            OmniPosterGridSkeleton(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(540.dp)
+                            )
+                        }
+                    } else if (state.searchResults.isEmpty()) {
+                        item(key = "search_empty", span = { GridItemSpan(maxLineSpan) }) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(260.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.search_no_results),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = state.searchResults,
+                            key = { index, item -> "result_${index}_${item.mediaType.name}_${item.id}" }
+                        ) { index, item ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(gridCellHorizontalPadding(index, searchColumnCount))
+                                    .padding(bottom = 8.dp)
+                            ) {
+                                TrendingItemUI(
+                                    item = item,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { navigator.push(MediaDetailScreen(item)) }
+                                )
+                            }
 
                             if (index == state.searchResults.lastIndex && !state.isPaginating && state.canLoadMore) {
                                 LaunchedEffect(key1 = index) {
@@ -141,7 +180,7 @@ class SearchScreen : Screen {
                         }
 
                         if (state.isPaginating) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
+                            item(key = "search_paginating", span = { GridItemSpan(maxLineSpan) }) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -156,60 +195,76 @@ class SearchScreen : Screen {
                             }
                         }
                     }
-                }
-            } else {
-                Text(
-                    text = stringResource(Res.string.trending_this_week),
-                    color = onBgColor,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-
-                if (state.isLoading && state.trendingItems.isEmpty()) {
-                    OmniMediaRowSkeleton()
-                } else if (state.error != null && state.trendingItems.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().height(165.dp), contentAlignment = Alignment.Center) {
-                        Text(text = stringResource(Res.string.error_loading), color = Color.Red)
-                    }
                 } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(state.trendingItems) { item ->
-                            TrendingItemUI(item) { navigator.push(MediaDetailScreen(item)) }
+                    item(key = "trending_section", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = stringResource(Res.string.trending_this_week),
+                                color = onBgColor,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            if (state.isLoading && state.trendingItems.isEmpty()) {
+                                OmniMediaRowSkeleton()
+                            } else if (state.error != null && state.trendingItems.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(165.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.error_loading),
+                                        color = Color.Red
+                                    )
+                                }
+                            } else {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 24.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    items(state.trendingItems) { item ->
+                                        TrendingItemUI(item) { navigator.push(MediaDetailScreen(item)) }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(24.dp))
+
+                            Text(
+                                text = stringResource(Res.string.explore_genres),
+                                color = onBgColor,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Text(
-                    text = stringResource(Res.string.explore_genres),
-                    color = onBgColor,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(state.randomGenres) { genre ->
-                        GenreCard(genre = genre, onClick = {
-                            navigator.push(
-                                MediaListScreen(
-                                    genreId = genre.id,
-                                    genreNameRes = genre.nameRes
-                                )
+                    itemsIndexed(
+                        items = state.randomGenres,
+                        key = { _, genre -> "genre_${genre.id}" }
+                    ) { index, genre ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(gridCellHorizontalPadding(index, 2))
+                        ) {
+                            GenreCard(
+                                genre = genre,
+                                onClick = {
+                                    navigator.push(
+                                        MediaListScreen(
+                                            genreId = genre.id,
+                                            genreNameRes = genre.nameRes
+                                        )
+                                    )
+                                }
                             )
-                        })
+                        }
                     }
                 }
             }
@@ -241,7 +296,7 @@ fun SearchBarUI(query: String, onQueryChange: (String) -> Unit, onFilterClick: (
             if (query.isEmpty()) {
                 Text(stringResource(Res.string.search_hint), color = hintColor, fontSize = 15.sp)
             }
-            BasicTextField(
+            OmniBasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 textStyle = TextStyle(color = textColor, fontSize = 15.sp),
@@ -310,9 +365,23 @@ fun CategoryChips(selectedIndex: Int, onSelect: (Int) -> Unit) {
     }
 }
 
+private fun gridCellHorizontalPadding(index: Int, columnCount: Int): PaddingValues {
+    val safeCols = columnCount.coerceAtLeast(1)
+    if (safeCols == 1) return PaddingValues(horizontal = 24.dp)
+    val col = index % safeCols
+    val totalCellPad = 16.dp + 32.dp / safeCols
+    val startPad = 24.dp - (32.dp / safeCols) * col
+    val endPad = totalCellPad - startPad
+    return PaddingValues(start = startPad, end = endPad)
+}
+
 @Composable
-fun TrendingItemUI(item: MediaPreview, onClick: () -> Unit) {
-    Column(modifier = Modifier.width(110.dp).clickable { onClick() }) {
+fun TrendingItemUI(
+    item: MediaPreview,
+    modifier: Modifier = Modifier.width(110.dp),
+    onClick: () -> Unit
+) {
+    Column(modifier = modifier.clickable { onClick() }) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
         ) {
@@ -495,9 +564,10 @@ fun FilterBottomSheetContent(
             if (filters.exactYear.isEmpty()) {
                 Text(stringResource(Res.string.filter_exact_year_hint), color = onSurface.copy(alpha = 0.5f), fontSize = 14.sp)
             }
-            BasicTextField(
+            OmniBasicTextField(
                 value = filters.exactYear,
-                onValueChange = { if (it.length <= 4 && it.all { char -> char.isDigit() }) onEvent(SearchEvent.SetExactYearFilter(it)) },
+                onValueChange = { onEvent(SearchEvent.SetExactYearFilter(it)) },
+                valueFilter = { s -> s.filter { char -> char.isDigit() }.take(4) },
                 textStyle = TextStyle(color = onSurface, fontSize = 14.sp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 singleLine = true,

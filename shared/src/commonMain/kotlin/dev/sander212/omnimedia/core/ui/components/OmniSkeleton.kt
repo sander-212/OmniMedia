@@ -249,14 +249,7 @@ fun OmniProfileSkeleton(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!isOwnProfile && onBackClick != null) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = primaryBlue,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clickable { onBackClick() }
-                )
+                OmniBackButton(onClick = onBackClick)
             } else {
                 Box(
                     modifier = Modifier

@@ -1,5 +1,7 @@
 package dev.sander212.omnimedia.features.library.presentation.list
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -78,12 +80,7 @@ data class LibraryListDetailsScreen(
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = { navigator.pop() },
-                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = onBgColor)
-                }
+                OmniBackButton(onClick = { navigator.pop() })
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
                     text = stringResource(titleRes),

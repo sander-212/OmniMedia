@@ -1,5 +1,8 @@
 package dev.sander212.omnimedia.features.review.presentation
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+import dev.sander212.omnimedia.core.ui.components.OmniOutlinedTextField
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -101,24 +104,12 @@ data class WriteReviewScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(cardColor)
-                        .clickable {
-                            hideKeyboard()
-                            navigator.pop()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = onBgColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                OmniBackButton(
+                    onClick = {
+                        hideKeyboard()
+                        navigator.pop()
+                    }
+                )
 
                 Text(
                     text = if (!initialText.isNullOrBlank()) {
@@ -174,7 +165,7 @@ data class WriteReviewScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // Review Text Input Box
-            OutlinedTextField(
+            OmniOutlinedTextField(
                 value = state.reviewText,
                 onValueChange = { screenModel.onEvent(WriteReviewEvent.OnReviewTextChanged(it)) },
                 placeholder = {

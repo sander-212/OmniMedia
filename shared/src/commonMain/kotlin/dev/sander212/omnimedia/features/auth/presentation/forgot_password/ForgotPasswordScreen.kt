@@ -1,5 +1,8 @@
 package dev.sander212.omnimedia.features.auth.presentation.forgot_password
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+import dev.sander212.omnimedia.core.ui.components.OmniOutlinedTextField
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -70,20 +73,7 @@ private fun ForgotPasswordContent(
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 24.dp, vertical = 48.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .clickable { onBackClick() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = MaterialTheme.colorScheme.onBackground
-            )
-        }
+        OmniBackButton(onClick = onBackClick)
 
         Spacer(modifier = Modifier.height(120.dp))
 
@@ -151,7 +141,7 @@ private fun ForgotPasswordContent(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
+            OmniOutlinedTextField(
                 value = state.email,
                 onValueChange = { onEvent(ForgotPasswordEvent.OnEmailChanged(it)) },
                 modifier = Modifier.fillMaxWidth(),

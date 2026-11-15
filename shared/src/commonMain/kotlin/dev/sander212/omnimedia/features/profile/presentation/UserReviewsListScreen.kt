@@ -1,5 +1,7 @@
 package dev.sander212.omnimedia.features.profile.presentation
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -176,18 +178,7 @@ data class UserReviewsListScreen(
                         .padding(top = 48.dp, bottom = 16.dp, start = 16.dp, end = 24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = { navigator.pop() },
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                            .size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = onBgColor
-                        )
-                    }
+                    OmniBackButton(onClick = { navigator.pop() })
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -374,7 +365,9 @@ private fun UserReviewFullItemCard(
                                 text = review.rating.toString(),
                                 color = Color.White,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

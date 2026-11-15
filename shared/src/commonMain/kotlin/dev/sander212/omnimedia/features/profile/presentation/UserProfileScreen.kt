@@ -2,6 +2,8 @@
 
 package dev.sander212.omnimedia.features.profile.presentation
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -683,14 +685,7 @@ private fun UserProfileTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back",
-            tint = primaryBlue,
-            modifier = Modifier
-                .size(26.dp)
-                .clickable { onBackClick() }
-        )
+        OmniBackButton(onClick = onBackClick)
         Text(
             text = username,
             color = onBgColor,

@@ -52,6 +52,8 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>OmniMedia needs access to your photo library so you can choose a profile avatar.</string>
 	<key>GIDClientID</key>
+	<string>739436355210-tj394d97hqtpm9b9s7bikndtit22luu2.apps.googleusercontent.com</string>
+	<key>GIDServerClientID</key>
 	<string>739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -72,7 +74,7 @@
 			<string>GoogleSignIn</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.googleusercontent.apps.739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l</string>
+				<string>com.googleusercontent.apps.739436355210-tj394d97hqtpm9b9s7bikndtit22luu2</string>
 			</array>
 		</dict>
 	</array>

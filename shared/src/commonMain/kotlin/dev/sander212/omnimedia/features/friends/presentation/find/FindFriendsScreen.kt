@@ -1,5 +1,8 @@
 package dev.sander212.omnimedia.features.friends.presentation.find
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+import dev.sander212.omnimedia.core.ui.components.OmniBasicTextField
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -162,21 +165,7 @@ data class FindFriendsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(cardColor)
-                        .clickable { navigator.pop() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = onBgColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                OmniBackButton(onClick = { navigator.pop() })
 
                 Text(
                     text = if (isOwnList) {
@@ -226,7 +215,7 @@ data class FindFriendsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            BasicTextField(
+                            OmniBasicTextField(
                                 value = state.searchQuery,
                                 onValueChange = { screenModel.onEvent(FindFriendsEvent.OnSearchQueryChanged(it)) },
                                 singleLine = true,

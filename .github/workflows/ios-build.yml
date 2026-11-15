@@ -40,6 +40,35 @@ jobs:
             exit 1
           fi
 
+          PLIST_PATH="iosApp/iosApp/GoogleService-Info.plist"
+          INFO_PLIST="iosApp/iosApp/Info.plist"
+          IOS_CLIENT_ID=$(/usr/libexec/PlistBuddy -c "Print :CLIENT_ID" "$PLIST_PATH" 2>/dev/null || true)
+          REVERSED_ID=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" "$PLIST_PATH" 2>/dev/null || true)
+          WEB_CLIENT_ID="739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com"
+
+          if [ "$IOS_CLIENT_ID" = "$WEB_CLIENT_ID" ]; then
+            echo "::warning::GoogleService-Info.plist CLIENT_ID matches the Web Client ID. Replace GoogleService-Info.plist with a file containing an iOS OAuth CLIENT_ID for iOS Google Sign-In."
+          fi
+
+          if [ -n "$IOS_CLIENT_ID" ]; then
+            /usr/libexec/PlistBuddy -c "Set :GIDClientID $IOS_CLIENT_ID" "$INFO_PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :GIDClientID string $IOS_CLIENT_ID" "$INFO_PLIST"
+          fi
+          /usr/libexec/PlistBuddy -c "Set :GIDServerClientID $WEB_CLIENT_ID" "$INFO_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :GIDServerClientID string $WEB_CLIENT_ID" "$INFO_PLIST"
+
+          if [ -n "$REVERSED_ID" ]; then
+            IDX=0
+            while /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:$IDX" "$INFO_PLIST" >/dev/null 2>&1; do
+              URL_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:$IDX:CFBundleURLName" "$INFO_PLIST" 2>/dev/null || true)
+              if [ "$URL_NAME" = "GoogleSignIn" ]; then
+                /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:$IDX:CFBundleURLSchemes:0 $REVERSED_ID" "$INFO_PLIST"
+                break
+              fi
+              IDX=$((IDX + 1))
+            done
+          fi
+
       - name: Generate Xcode Project with XcodeGen
         run: |
           if ! command -v xcodegen &> /dev/null; then

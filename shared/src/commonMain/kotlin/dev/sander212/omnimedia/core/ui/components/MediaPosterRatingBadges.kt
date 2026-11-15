@@ -43,7 +43,6 @@ fun BoxScope.MediaPosterRatingBadges(
     val cornerRadius = if (compact) 6.dp else 8.dp
     val starSize = if (compact) 10.dp else 11.dp
 
-    // Золотий бейдж — рейтинг TMDb
     Row(
         modifier = Modifier
             .align(Alignment.TopStart)
@@ -63,11 +62,12 @@ fun BoxScope.MediaPosterRatingBadges(
             text = item.rating,
             color = Color.White,
             fontSize = fontSize,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
         )
     }
 
-    // Синій бейдж — наш рейтинг Omni
     Row(
         modifier = Modifier
             .align(Alignment.TopEnd)
@@ -87,7 +87,9 @@ fun BoxScope.MediaPosterRatingBadges(
             text = omniRating,
             color = Color.White,
             fontSize = fontSize,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

@@ -362,10 +362,33 @@ class ReviewRepositoryImpl : ReviewRepository {
                 }
             }
 
-            Result.success(updatedDto.toDomain(currentUid))
+            val authorDoc = fetchUserDoc(reviewAuthorId)
+            val resultDto = updatedDto.overlayUserDoc(authorDoc)
+            Result.success(resultDto.toDomain(currentUid))
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private suspend fun fetchUserDoc(userId: String): dev.gitlive.firebase.firestore.DocumentSnapshot? {
+        if (userId.isBlank()) return null
+        return runCatching { firestore.collection("users").document(userId).get() }.getOrNull()
+    }
+
+    private fun ReviewDto.overlayUserDoc(
+        userDoc: dev.gitlive.firebase.firestore.DocumentSnapshot?
+    ): ReviewDto {
+        if (userDoc == null || !userDoc.exists) return this
+        val liveUsername = runCatching { userDoc.get<String>("username") }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+        val liveAvatar = runCatching { userDoc.get<String>("avatarUrl") }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+        return copy(
+            username = liveUsername ?: username,
+            userAvatarUrl = liveAvatar ?: userAvatarUrl
+        )
     }
 
     override suspend fun getMediaReviewsAndRating(
@@ -427,7 +450,7 @@ class ReviewRepositoryImpl : ReviewRepository {
                                 runCatching { doc.reference.delete() }
                                 orphansRemoved = true
                             } else {
-                                reviewsByUser[dto.userId] = dto
+                                reviewsByUser[dto.userId] = dto.overlayUserDoc(userDoc)
                             }
                         }
                     }
@@ -502,6 +525,7 @@ class ReviewRepositoryImpl : ReviewRepository {
             val reviewsMap = linkedMapOf<String, MediaReview>()
 
             runCatching {
+                val userDoc = fetchUserDoc(userId)
                 val snapshot = firestore.collection("users")
                     .document(userId)
                     .collection("reviews")
@@ -531,7 +555,9 @@ class ReviewRepositoryImpl : ReviewRepository {
                                     runCatching { mediaReviewDoc.data<ReviewDto>() }.getOrDefault(dto)
                                 } else dto
                                 if (latestDto.text.isNotBlank()) {
-                                    reviewsMap[dto.mediaKey] = latestDto.toDomain(currentUid)
+                                    reviewsMap[dto.mediaKey] = latestDto
+                                        .overlayUserDoc(userDoc)
+                                        .toDomain(currentUid)
                                 }
                             }
                         }

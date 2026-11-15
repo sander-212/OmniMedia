@@ -1,5 +1,7 @@
 package dev.sander212.omnimedia.features.friends.presentation.mail
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,21 +98,7 @@ class MailScreen : Screen {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(cardColor)
-                        .clickable { navigator.pop() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = onBgColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                OmniBackButton(onClick = { navigator.pop() })
 
                 Text(
                     text = stringResource(Res.string.mail_title),

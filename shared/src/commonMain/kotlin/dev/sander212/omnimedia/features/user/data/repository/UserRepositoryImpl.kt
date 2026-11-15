@@ -1,5 +1,7 @@
 package dev.sander212.omnimedia.features.user.data.repository
 
+import dev.gitlive.firebase.auth.auth
+
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.firestore.FieldValue
 import dev.gitlive.firebase.firestore.firestore
@@ -66,6 +68,49 @@ class UserRepositoryImpl : UserRepository {
                 .collection("users")
                 .document(uid)
                 .set(updates, merge = true)
+
+            runCatching {
+                val currentAuthUser = Firebase.auth.currentUser
+                if (currentAuthUser?.uid == uid) {
+                    currentAuthUser.updateProfile(
+                        displayName = username,
+                        photoUrl = avatarUrl ?: currentAuthUser.photoURL
+                    )
+                }
+            }
+
+            runCatching {
+                val reviewUpdates = mutableMapOf<String, Any>(
+                    "username" to username
+                )
+                if (avatarUrl != null) {
+                    reviewUpdates["userAvatarUrl"] = avatarUrl
+                }
+                val userReviewsSnap = Firebase.firestore
+                    .collection("users")
+                    .document(uid)
+                    .collection("reviews")
+                    .get()
+                for (doc in userReviewsSnap.documents) {
+                    runCatching { doc.reference.set(reviewUpdates, merge = true) }
+                    val mediaKey = runCatching { doc.get<String>("mediaKey") }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: doc.id
+                    if (mediaKey.isNotBlank()) {
+                        runCatching {
+                            val mediaReviewRef = Firebase.firestore
+                                .collection("media_stats")
+                                .document(mediaKey)
+                                .collection("reviews")
+                                .document(uid)
+                            if (mediaReviewRef.get().exists) {
+                                mediaReviewRef.set(reviewUpdates, merge = true)
+                            }
+                        }
+                    }
+                }
+            }
 
             Result.success(Unit)
         } catch (e: Exception) {

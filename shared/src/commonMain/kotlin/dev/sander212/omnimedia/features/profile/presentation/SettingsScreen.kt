@@ -1,5 +1,8 @@
 package dev.sander212.omnimedia.features.profile.presentation
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+import dev.sander212.omnimedia.core.ui.components.OmniOutlinedTextField
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -116,21 +119,7 @@ class SettingsScreen : Screen {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(cardColor)
-                        .clickable { navigator.pop() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = onBgColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                OmniBackButton(onClick = { navigator.pop() })
 
                 Text(
                     text = stringResource(Res.string.settings_title),
@@ -516,7 +505,7 @@ private fun PasswordField(
     imeAction: ImeAction,
     onDone: () -> Unit
 ) {
-    OutlinedTextField(
+    OmniOutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,

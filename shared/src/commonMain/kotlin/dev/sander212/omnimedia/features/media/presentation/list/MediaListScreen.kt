@@ -1,5 +1,7 @@
 package dev.sander212.omnimedia.features.media.presentation.list
 
+import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -69,12 +71,7 @@ data class MediaListScreen(
                     modifier = Modifier.fillMaxWidth().background(bgColor).padding(top = 48.dp, bottom = 16.dp, start = 16.dp, end = 24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = { navigator.pop() },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).size(40.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
-                    }
+                    OmniBackButton(onClick = { navigator.pop() })
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(text = screenTitle, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }

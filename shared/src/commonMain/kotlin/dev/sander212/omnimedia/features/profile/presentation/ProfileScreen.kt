@@ -2,6 +2,8 @@
 
 package dev.sander212.omnimedia.features.profile.presentation
 
+import dev.sander212.omnimedia.core.ui.components.OmniOutlinedTextField
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -858,9 +860,10 @@ fun EditProfileDialog(state: ProfileState, onEvent: (ProfileEvent) -> Unit) {
                     color = textColor,
                     modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                 )
-                OutlinedTextField(
+                OmniOutlinedTextField(
                     value = state.editUsername,
-                    onValueChange = { if (it.length <= 20) onEvent(ProfileEvent.OnUsernameChanged(it)) },
+                    onValueChange = { onEvent(ProfileEvent.OnUsernameChanged(it)) },
+                    valueFilter = { it.take(20) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -900,9 +903,10 @@ fun EditProfileDialog(state: ProfileState, onEvent: (ProfileEvent) -> Unit) {
                     color = textColor,
                     modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                 )
-                OutlinedTextField(
+                OmniOutlinedTextField(
                     value = state.editBio,
-                    onValueChange = { if (it.length <= 300) onEvent(ProfileEvent.OnBioChanged(it)) },
+                    onValueChange = { onEvent(ProfileEvent.OnBioChanged(it)) },
+                    valueFilter = { it.take(300) },
                     placeholder = {
                         Text(
                             text = stringResource(Res.string.profile_bio_empty),
