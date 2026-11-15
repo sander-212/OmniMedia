@@ -17,7 +17,9 @@ data class MediaDetailDto(
     val translations: TranslationsWrapperDto? = null,
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("first_air_date") val firstAirDate: String? = null,
-    @SerialName("vote_count") val voteCount: Int? = null
+    @SerialName("vote_count") val voteCount: Int? = null,
+    val runtime: Int? = null,
+    @SerialName("episode_run_time") val episodeRunTime: List<Int>? = null
 )
 
 @Serializable

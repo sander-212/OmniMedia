@@ -1,6 +1,9 @@
 package dev.sander212.omnimedia.features.media.data.repository
 
 import dev.sander212.omnimedia.core.utils.getDeviceLanguage
+import dev.sander212.omnimedia.features.discover.domain.model.DiscoverCardItem
+import dev.sander212.omnimedia.features.discover.domain.model.DiscoverFilters
+import dev.sander212.omnimedia.features.discover.domain.model.DiscoverRatingSource
 import dev.sander212.omnimedia.features.media.data.mapper.toDomain
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaDetailDto
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponse
@@ -16,7 +19,9 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlin.math.roundToInt
 
 class MediaRepositoryImpl(
     private val httpClient: HttpClient
@@ -67,7 +72,10 @@ class MediaRepositoryImpl(
 
         val needsEnglishFallback = primaryResults.any { dto ->
             val rawTitle = dto.title ?: dto.name ?: ""
-            rawTitle.isBlank() || rawTitle.containsUnreadableScript() || dto.posterPath.isNullOrBlank()
+            rawTitle.isBlank() ||
+                rawTitle.containsUnreadableScript() ||
+                dto.posterPath.isNullOrBlank() ||
+                dto.overview.isNullOrBlank()
         }
 
         if (!needsEnglishFallback) {
@@ -90,7 +98,8 @@ class MediaRepositoryImpl(
                 dto.copy(
                     title = if (dto.title != null && useEnTitle) (enDto.title ?: dto.title) else dto.title,
                     name = if (dto.name != null && useEnTitle) (enDto.name ?: dto.name) else dto.name,
-                    posterPath = dto.posterPath?.takeIf { it.isNotBlank() } ?: enDto.posterPath
+                    posterPath = dto.posterPath?.takeIf { it.isNotBlank() } ?: enDto.posterPath,
+                    overview = dto.overview?.takeIf { it.isNotBlank() } ?: enDto.overview
                 )
             }
         } catch (e: Exception) {
@@ -771,6 +780,233 @@ class MediaRepositoryImpl(
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") }
 
             Result.success(items)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getDiscoverCandidates(
+        filters: DiscoverFilters,
+        page: Int,
+        omniRatingsMap: Map<String, String>
+    ): Result<List<DiscoverCardItem>> {
+        return try {
+            coroutineScope {
+                val selectedGenres = filters.genres
+                val selectedDecades = filters.decades
+                val yearParam = filters.exactYear.takeIf { it.length == 4 }
+                val minDecade = selectedDecades.minOrNull()
+                val maxDecade = selectedDecades.maxOrNull()
+                val dateGte = minDecade?.let { "$it-01-01" }
+                val dateLte = maxDecade?.let { "${it + 9}-12-31" }
+                val searchDateBridge = SearchFilters(
+                    genres = selectedGenres,
+                    decades = selectedDecades,
+                    exactYear = yearParam.orEmpty()
+                )
+
+                val tmdbMinVote: Double? = if (filters.minRating > 0.0) filters.minRating else null
+                val minVoteCount = if (
+                    yearParam != null ||
+                    selectedDecades.isNotEmpty() ||
+                    filters.categoryIndex == 3 ||
+                    99 in selectedGenres
+                ) "20" else "50"
+
+                val genreTargets: List<Int?> = if (selectedGenres.isEmpty()) {
+                    listOf(null)
+                } else {
+                    selectedGenres.toList()
+                }
+
+                val tvWithoutKeywords = buildList {
+                    if (filters.categoryIndex == 2) add(ANIME_KEYWORD)
+                    addAll(ADULT_KEYWORDS.split("|"))
+                }.distinct().joinToString("|")
+
+                val perGenreDeferred = genreTargets.map { singleGenre ->
+                    async {
+                        val singleSet = if (singleGenre != null) setOf(singleGenre) else emptySet()
+                        val singleMovieGenres = if (singleGenre != null) mapToMovieGenres(singleSet) else emptySet()
+                        val tvDirect = mapToTvDirectGenres(singleSet)
+                        val tvFallback = mapToTvFallbackGenres(singleSet)
+                        val tvKw = mapToTvKeywords(singleSet)
+                        val combinedTv = (tvDirect + tvFallback).distinct()
+
+                        val movieDeferred = async {
+                            if (filters.categoryIndex == 2 || (singleGenre != null && singleMovieGenres.isEmpty())) {
+                                return@async emptyList<MediaListResponseDto>()
+                            }
+                            try {
+                                val genreParam = when {
+                                    filters.categoryIndex == 3 && singleMovieGenres.isNotEmpty() -> {
+                                        val g = singleMovieGenres.first()
+                                        if (g == 16) "16" else "16,$g"
+                                    }
+                                    filters.categoryIndex == 3 -> "16"
+                                    singleMovieGenres.isNotEmpty() -> singleMovieGenres.first().toString()
+                                    else -> null
+                                }
+                                val results = fetchListWithFallback("discover/movie") {
+                                    parameter("page", page)
+                                    parameter("sort_by", "popularity.desc")
+                                    parameter("include_adult", "false")
+                                    parameter("vote_count.gte", minVoteCount)
+                                    tmdbMinVote?.let { parameter("vote_average.gte", it.toString()) }
+
+                                    if (filters.categoryIndex == 3) {
+                                        parameter("with_original_language", "ja")
+                                        if (singleGenre != 99) {
+                                            parameter("without_genres", "99")
+                                        }
+                                        parameter("without_keywords", ADULT_KEYWORDS)
+                                    } else if (filters.categoryIndex == 1) {
+                                        parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
+                                    } else {
+                                        parameter("without_keywords", ADULT_KEYWORDS)
+                                    }
+
+                                    genreParam?.let { parameter("with_genres", it) }
+                                    yearParam?.let { parameter("primary_release_year", it) }
+                                    dateGte?.let { parameter("primary_release_date.gte", it) }
+                                    dateLte?.let { parameter("primary_release_date.lte", it) }
+                                }
+
+                                results.filter { dto ->
+                                    val matchesType = if (filters.categoryIndex == 1) !isAnimeDto(dto) else true
+                                    val matchesAnimeGenres = if (filters.categoryIndex == 3 && singleGenre != null) {
+                                        matchesClientSideGenres(dto.genreIds, singleSet)
+                                    } else {
+                                        true
+                                    }
+                                    matchesType && matchesAnimeGenres
+                                }
+                            } catch (e: Exception) {
+                                emptyList()
+                            }
+                        }
+
+                        val tvDeferred = async {
+                            if (filters.categoryIndex == 1) {
+                                return@async emptyList<MediaListResponseDto>()
+                            }
+                            try {
+                                val genreParam = when {
+                                    filters.categoryIndex == 3 && tvDirect.size == 1 && tvKw == null -> {
+                                        val g = tvDirect.first()
+                                        if (g == 16) "16" else "16,$g"
+                                    }
+                                    filters.categoryIndex == 3 -> "16"
+                                    combinedTv.isNotEmpty() -> combinedTv.joinToString("|")
+                                    else -> null
+                                }
+
+                                val results = fetchListWithFallback("discover/tv") {
+                                    parameter("page", page)
+                                    parameter("sort_by", "popularity.desc")
+                                    parameter("include_adult", "false")
+                                    parameter("vote_count.gte", minVoteCount)
+                                    tmdbMinVote?.let { parameter("vote_average.gte", it.toString()) }
+                                    parameter("without_keywords", tvWithoutKeywords)
+
+                                    if (filters.categoryIndex == 3) {
+                                        parameter("with_original_language", "ja")
+                                        parameter("without_genres", ANIME_EXCLUDED_TV_GENRES)
+                                    }
+
+                                    genreParam?.let { parameter("with_genres", it) }
+                                    if (filters.categoryIndex != 3 && tvDirect.isEmpty() && tvKw != null) {
+                                        parameter("with_keywords", tvKw)
+                                    }
+                                    yearParam?.let { parameter("first_air_date_year", it) }
+                                    dateGte?.let { parameter("first_air_date.gte", it) }
+                                    dateLte?.let { parameter("first_air_date.lte", it) }
+                                }
+
+                                results.filter { dto ->
+                                    val matchesType = when (filters.categoryIndex) {
+                                        2 -> !isAnimeDto(dto)
+                                        3 -> isValidAnimeItem(dto)
+                                        else -> true
+                                    }
+                                    val matchesGenres = if (filters.categoryIndex == 3 && singleGenre != null) {
+                                        matchesClientSideGenres(dto.genreIds, singleSet)
+                                    } else {
+                                        true
+                                    }
+                                    matchesType && matchesGenres
+                                }
+                            } catch (e: Exception) {
+                                emptyList()
+                            }
+                        }
+
+                        (movieDeferred.await() + tvDeferred.await()).shuffled()
+                    }
+                }
+
+                val perGenrePools = perGenreDeferred.awaitAll()
+                val rawCombined = perGenrePools
+                    .flatten()
+                    .filter { it.title != null || it.name != null }
+                    .filter { isSafeTitle(it) }
+                    .filter { matchesDateFilters(it, searchDateBridge) }
+                    .distinctBy { "${it.title != null}_${it.id}" }
+
+                val candidates = rawCombined.mapNotNull { dto ->
+                    val domainPreview = dto.toDomain()
+                    if (domainPreview.posterUrl.isBlank() || domainPreview.posterUrl.endsWith("null")) {
+                        return@mapNotNull null
+                    }
+                    val tmdbRaw = dto.voteAverage ?: 0.0
+                    if (tmdbRaw <= 0.0) return@mapNotNull null
+
+                    val tmdbRounded = (tmdbRaw * 10.0).roundToInt() / 10.0
+                    val formattedTmdb = tmdbRounded.toString()
+                    val mediaKey = "${domainPreview.mediaType.name}_${dto.id}"
+                    val omniVal = omniRatingsMap[mediaKey]?.toDoubleOrNull()
+                    val formattedOmni = omniVal?.let { ((it * 10.0).roundToInt() / 10.0).toString() }
+                    val combinedVal = if (omniVal != null) {
+                        (((tmdbRounded + omniVal) / 2.0) * 10.0).roundToInt() / 10.0
+                    } else {
+                        tmdbRounded
+                    }
+
+                    val passesMinRating = when (filters.ratingSource) {
+                        DiscoverRatingSource.TMDB -> tmdbRounded >= filters.minRating
+                        DiscoverRatingSource.OMNI -> (omniVal ?: tmdbRounded) >= filters.minRating || tmdbRounded >= filters.minRating
+                        DiscoverRatingSource.COMBINED -> combinedVal >= filters.minRating || tmdbRounded >= filters.minRating
+                    }
+                    if (!passesMinRating) return@mapNotNull null
+
+                    val displayRating = when (filters.ratingSource) {
+                        DiscoverRatingSource.TMDB -> formattedTmdb
+                        DiscoverRatingSource.OMNI -> formattedOmni ?: formattedTmdb
+                        DiscoverRatingSource.COMBINED -> combinedVal.toString()
+                    }
+
+                    val rawDate = dto.releaseDate ?: dto.firstAirDate ?: ""
+                    val releaseYear = if (rawDate.length >= 4) rawDate.take(4) else ""
+
+                    DiscoverCardItem(
+                        id = dto.id,
+                        title = domainPreview.title,
+                        posterUrl = domainPreview.posterUrl,
+                        tmdbRating = tmdbRounded,
+                        formattedTmdbRating = formattedTmdb,
+                        omniRating = omniVal,
+                        formattedOmniRating = formattedOmni,
+                        displayRating = displayRating,
+                        overview = dto.overview?.trim().orEmpty(),
+                        releaseYear = releaseYear,
+                        genreIds = dto.genreIds.orEmpty(),
+                        isMovie = domainPreview.isMovie,
+                        mediaType = domainPreview.mediaType
+                    )
+                }
+
+                Result.success(candidates.shuffled())
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

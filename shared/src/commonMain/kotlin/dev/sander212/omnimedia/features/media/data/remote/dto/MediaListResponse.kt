@@ -27,5 +27,6 @@ data class MediaListResponseDto(
     @SerialName("release_date")
     val releaseDate: String? = null,
     @SerialName("first_air_date")
-    val firstAirDate: String? = null
+    val firstAirDate: String? = null,
+    val overview: String? = null
 )

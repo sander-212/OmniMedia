@@ -11,7 +11,8 @@ data class MediaDetail(
     val trailerKey: String? = null,
     val releaseYear: String,
     val director: String?,
-    val voteCount: Int
+    val voteCount: Int,
+    val runtimeMinutes: Int? = null
 )
 
 data class CastMember(

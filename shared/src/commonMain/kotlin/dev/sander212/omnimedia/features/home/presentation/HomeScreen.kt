@@ -44,6 +44,7 @@ import dev.sander212.omnimedia.core.deeplink.DeepLinkHandler
 import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.core.ui.components.OmniBottomBar
 import dev.sander212.omnimedia.core.ui.components.OmniHomeSectionsSkeleton
+import dev.sander212.omnimedia.features.discover.presentation.DiscoverScreen
 import dev.sander212.omnimedia.features.friends.domain.model.FriendRequestStatus
 import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveMailNotificationsUseCase
 import dev.sander212.omnimedia.features.friends.presentation.mail.MailScreen
@@ -81,6 +82,7 @@ class HomeScreen : Screen {
         val pagerState = rememberPagerState(initialPage = 0, pageCount = { 5 })
         val coroutineScope = rememberCoroutineScope()
         val searchScreen = remember { SearchScreen() }
+        val discoverScreen = remember { DiscoverScreen() }
         val libraryScreen = remember { LibraryScreen() }
         val profileScreen = remember { ProfileScreen() }
         val pendingDeepLink by DeepLinkHandler.pendingDestination.collectAsState()
@@ -133,6 +135,7 @@ class HomeScreen : Screen {
         ) { paddingValues ->
             HorizontalPager(
                 state = pagerState,
+                userScrollEnabled = pagerState.currentPage != 2,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
@@ -209,7 +212,7 @@ class HomeScreen : Screen {
                             searchScreen.Content()
                         }
                         2 -> {
-                            // Text("Discover Screen")
+                            discoverScreen.Content()
                         }
                         3 -> {
                             libraryScreen.Content()

@@ -79,7 +79,8 @@ fun MediaDetailDto.toDomain(): MediaDetail {
         trailerKey = trailer?.key,
         releaseYear = year,
         director = directorObj?.name,
-        voteCount = voteCount ?: 0
+        voteCount = voteCount ?: 0,
+        runtimeMinutes = runtime?.takeIf { it > 0 } ?: episodeRunTime?.firstOrNull { it > 0 }
     )
 }
 
