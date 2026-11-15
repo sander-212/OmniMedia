@@ -18,7 +18,12 @@ class WelcomeScreenModel(
                 screenModelScope.launch {
                     mutableState.update { it.copy(isLoading = true, error = null) }
 
-                    googleSignInUseCase(event.idToken, event.email, event.displayName).fold(
+                    googleSignInUseCase(
+                        idToken = event.idToken,
+                        accessToken = event.accessToken,
+                        email = event.email,
+                        displayName = event.displayName
+                    ).fold(
                         onSuccess = {
                             mutableState.update { it.copy(isLoading = false, isGoogleAuthSuccessful = true) }
                         },

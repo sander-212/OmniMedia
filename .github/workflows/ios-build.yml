@@ -42,18 +42,25 @@ jobs:
 
           PLIST_PATH="iosApp/iosApp/GoogleService-Info.plist"
           INFO_PLIST="iosApp/iosApp/Info.plist"
-          IOS_CLIENT_ID=$(/usr/libexec/PlistBuddy -c "Print :CLIENT_ID" "$PLIST_PATH" 2>/dev/null || true)
-          REVERSED_ID=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" "$PLIST_PATH" 2>/dev/null || true)
+          DEFAULT_IOS_CLIENT_ID="739436355210-tj394d97hqtpm9b9s7bikndtit22luu2.apps.googleusercontent.com"
+          DEFAULT_REVERSED_ID="com.googleusercontent.apps.739436355210-tj394d97hqtpm9b9s7bikndtit22luu2"
           WEB_CLIENT_ID="739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com"
 
-          if [ "$IOS_CLIENT_ID" = "$WEB_CLIENT_ID" ]; then
-            echo "::warning::GoogleService-Info.plist CLIENT_ID matches the Web Client ID. Replace GoogleService-Info.plist with a file containing an iOS OAuth CLIENT_ID for iOS Google Sign-In."
+          IOS_CLIENT_ID=$(/usr/libexec/PlistBuddy -c "Print :CLIENT_ID" "$PLIST_PATH" 2>/dev/null || true)
+          REVERSED_ID=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" "$PLIST_PATH" 2>/dev/null || true)
+
+          if [ -z "$IOS_CLIENT_ID" ] || [ "$IOS_CLIENT_ID" = "$WEB_CLIENT_ID" ]; then
+            echo "Notice: GoogleService-Info.plist has WEB_CLIENT_ID or empty CLIENT_ID. Applying iOS OAuth CLIENT_ID ($DEFAULT_IOS_CLIENT_ID)."
+            IOS_CLIENT_ID="$DEFAULT_IOS_CLIENT_ID"
+            REVERSED_ID="$DEFAULT_REVERSED_ID"
+            /usr/libexec/PlistBuddy -c "Set :CLIENT_ID $IOS_CLIENT_ID" "$PLIST_PATH" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :CLIENT_ID string $IOS_CLIENT_ID" "$PLIST_PATH"
+            /usr/libexec/PlistBuddy -c "Set :REVERSED_CLIENT_ID $REVERSED_ID" "$PLIST_PATH" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :REVERSED_CLIENT_ID string $REVERSED_ID" "$PLIST_PATH"
           fi
 
-          if [ -n "$IOS_CLIENT_ID" ]; then
-            /usr/libexec/PlistBuddy -c "Set :GIDClientID $IOS_CLIENT_ID" "$INFO_PLIST" 2>/dev/null || \
-              /usr/libexec/PlistBuddy -c "Add :GIDClientID string $IOS_CLIENT_ID" "$INFO_PLIST"
-          fi
+          /usr/libexec/PlistBuddy -c "Set :GIDClientID $IOS_CLIENT_ID" "$INFO_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :GIDClientID string $IOS_CLIENT_ID" "$INFO_PLIST"
           /usr/libexec/PlistBuddy -c "Set :GIDServerClientID $WEB_CLIENT_ID" "$INFO_PLIST" 2>/dev/null || \
             /usr/libexec/PlistBuddy -c "Add :GIDServerClientID string $WEB_CLIENT_ID" "$INFO_PLIST"
 

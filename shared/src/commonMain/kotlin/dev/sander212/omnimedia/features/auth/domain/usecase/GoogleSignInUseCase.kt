@@ -7,8 +7,13 @@ class GoogleSignInUseCase(
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository
 ) {
-    suspend operator fun invoke(idToken: String, email: String, displayName: String): Result<Unit> {
-        return authRepository.signInWithGoogle(idToken).fold(
+    suspend operator fun invoke(
+        idToken: String,
+        accessToken: String? = null,
+        email: String,
+        displayName: String
+    ): Result<Unit> {
+        return authRepository.signInWithGoogle(idToken, accessToken).fold(
             onSuccess = { uid ->
                 userRepository.createUserProfile(
                     uid = uid,

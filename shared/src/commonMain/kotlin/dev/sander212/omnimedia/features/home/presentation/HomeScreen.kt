@@ -6,6 +6,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,9 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,7 @@ import omnimedia.shared.generated.resources.see_all
 import omnimedia.shared.generated.resources.try_again
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import kotlinx.coroutines.launch
 
 class HomeScreen : Screen {
     @Composable
@@ -76,7 +78,11 @@ class HomeScreen : Screen {
             !it.isRead || it.status == FriendRequestStatus.PENDING
         }
 
-        var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+        val pagerState = rememberPagerState(initialPage = 0, pageCount = { 5 })
+        val coroutineScope = rememberCoroutineScope()
+        val searchScreen = remember { SearchScreen() }
+        val libraryScreen = remember { LibraryScreen() }
+        val profileScreen = remember { ProfileScreen() }
         val pendingDeepLink by DeepLinkHandler.pendingDestination.collectAsState()
 
         LaunchedEffect(pendingDeepLink) {
@@ -100,7 +106,7 @@ class HomeScreen : Screen {
                 is DeepLinkDestination.UserProfile -> {
                     val currentUid = Firebase.auth.currentUser?.uid
                     if (currentUid != null && dest.userId == currentUid) {
-                        selectedTab = 4
+                        pagerState.animateScrollToPage(4)
                     } else {
                         navigator.navigateToUserProfile(
                             userId = dest.userId,
@@ -115,91 +121,102 @@ class HomeScreen : Screen {
         Scaffold(
             bottomBar = {
                 OmniBottomBar(
-                    selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it }
+                    selectedTab = pagerState.targetPage,
+                    onTabSelected = { index ->
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(index)
+                        }
+                    }
                 )
             },
             containerColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         ) { paddingValues ->
-            Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-                when (selectedTab) {
-                    0 -> {
-                        if (state.isLoading) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                HomeTopBar(
-                                    hasBadge = hasUnreadOrPendingMail,
-                                    onMailClick = { navigator.push(MailScreen()) }
-                                )
-                                Spacer(modifier = Modifier.height(24.dp))
-                                OmniHomeSectionsSkeleton()
-                            }
-                        } else if (state.error != null) {
-                            Column(
-                                modifier = Modifier.align(Alignment.Center),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(stringResource(Res.string.error_loading), color = MaterialTheme.colorScheme.onBackground)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
-                                    Text(stringResource(Res.string.try_again))
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) { page ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (page) {
+                        0 -> {
+                            if (state.isLoading) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    HomeTopBar(
+                                        hasBadge = hasUnreadOrPendingMail,
+                                        onMailClick = { navigator.push(MailScreen()) }
+                                    )
+                                    Spacer(modifier = Modifier.height(24.dp))
+                                    OmniHomeSectionsSkeleton()
                                 }
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                HomeTopBar(
-                                    hasBadge = hasUnreadOrPendingMail,
-                                    onMailClick = { navigator.push(MailScreen()) }
-                                )
+                            } else if (state.error != null) {
+                                Column(
+                                    modifier = Modifier.align(Alignment.Center),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(stringResource(Res.string.error_loading), color = MaterialTheme.colorScheme.onBackground)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
+                                        Text(stringResource(Res.string.try_again))
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    HomeTopBar(
+                                        hasBadge = hasUnreadOrPendingMail,
+                                        onMailClick = { navigator.push(MailScreen()) }
+                                    )
 
-                                Spacer(modifier = Modifier.height(24.dp))
+                                    Spacer(modifier = Modifier.height(24.dp))
 
-                                if (state.movies.isNotEmpty()) {
-                                    MediaSection(
-                                        title = stringResource(Res.string.home_movie),
-                                        items = state.movies,
-                                        onItemClick = { navigator.push(MediaDetailScreen(it)) },
-                                        onSeeAllClick = { navigator.push(MediaListScreen(MediaType.MOVIE)) }
-                                    )
-                                }
-                                if (state.serials.isNotEmpty()) {
-                                    MediaSection(
-                                        title = stringResource(Res.string.home_serial),
-                                        items = state.serials,
-                                        onItemClick = { navigator.push(MediaDetailScreen(it)) },
-                                        onSeeAllClick = { navigator.push(MediaListScreen(MediaType.SERIAL)) }
-                                    )
-                                }
-                                if (state.anime.isNotEmpty()) {
-                                    MediaSection(
-                                        title = stringResource(Res.string.home_anime),
-                                        items = state.anime,
-                                        onItemClick = { navigator.push(MediaDetailScreen(it)) },
-                                        onSeeAllClick = { navigator.push(MediaListScreen(MediaType.ANIME)) }
-                                    )
+                                    if (state.movies.isNotEmpty()) {
+                                        MediaSection(
+                                            title = stringResource(Res.string.home_movie),
+                                            items = state.movies,
+                                            onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                            onSeeAllClick = { navigator.push(MediaListScreen(MediaType.MOVIE)) }
+                                        )
+                                    }
+                                    if (state.serials.isNotEmpty()) {
+                                        MediaSection(
+                                            title = stringResource(Res.string.home_serial),
+                                            items = state.serials,
+                                            onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                            onSeeAllClick = { navigator.push(MediaListScreen(MediaType.SERIAL)) }
+                                        )
+                                    }
+                                    if (state.anime.isNotEmpty()) {
+                                        MediaSection(
+                                            title = stringResource(Res.string.home_anime),
+                                            items = state.anime,
+                                            onItemClick = { navigator.push(MediaDetailScreen(it)) },
+                                            onSeeAllClick = { navigator.push(MediaListScreen(MediaType.ANIME)) }
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    1 -> {
-                        SearchScreen().Content()
-                    }
-                    2 -> {
-                        // Text("Discover Screen")
-                    }
-                    3 -> {
-                        LibraryScreen().Content()
-                    }
-                    4 -> {
-                        ProfileScreen().Content()
+                        1 -> {
+                            searchScreen.Content()
+                        }
+                        2 -> {
+                            // Text("Discover Screen")
+                        }
+                        3 -> {
+                            libraryScreen.Content()
+                        }
+                        4 -> {
+                            profileScreen.Content()
+                        }
                     }
                 }
             }

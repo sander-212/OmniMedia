@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,16 +85,20 @@ fun App() {
                 credentials = GoogleAuthCredentials(serverId = "739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com")
             )
 
-            @OptIn(ExperimentalComposeUiApi::class)
             Navigator(SplashScreen()) { navigator ->
                 var lastSwipePopMark by remember { mutableStateOf<TimeMark?>(null) }
 
-                BackHandler(enabled = navigator.canPop) {
+                fun tryPopNavigator() {
                     val recentlySwiped =
-                        lastSwipePopMark?.let { it.elapsedNow() < 400.milliseconds } == true
+                        lastSwipePopMark?.let { it.elapsedNow() < 350.milliseconds } == true
                     if (!recentlySwiped && navigator.canPop) {
+                        lastSwipePopMark = TimeSource.Monotonic.markNow()
                         navigator.pop()
                     }
+                }
+
+                BackHandler(enabled = navigator.canPop) {
+                    tryPopNavigator()
                 }
 
                 Box(
@@ -103,8 +106,9 @@ fun App() {
                         .fillMaxSize()
                         .pointerInput(navigator.canPop) {
                             if (!navigator.canPop) return@pointerInput
-                            val edgeThresholdPx = 28.dp.toPx()
-                            val popThresholdPx = 72.dp.toPx()
+                            val edgeThresholdPx = 44.dp.toPx()
+                            val popThresholdPx = 56.dp.toPx()
+                            val touchSlop = viewConfiguration.touchSlop
                             awaitEachGesture {
                                 val down = awaitFirstDown(
                                     requireUnconsumed = false,
@@ -116,30 +120,36 @@ fun App() {
                                 val stackSizeAtDown = navigator.size
                                 var totalDx = 0f
                                 var totalDy = 0f
+                                var isBackSwipeLocked = false
 
                                 while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
                                     val change =
                                         event.changes.firstOrNull { it.id == down.id } ?: break
                                     if (!change.pressed) {
                                         val isSameScreen = navigator.canPop &&
                                                 navigator.size == stackSizeAtDown &&
                                                 navigator.lastItemOrNull?.key == itemKeyAtDown
-                                        if (isSameScreen && totalDx > popThresholdPx && totalDx > abs(
-                                                totalDy
-                                            ) * 1.5f
-                                        ) {
-                                            lastSwipePopMark = TimeSource.Monotonic.markNow()
-                                            navigator.pop()
+                                        if (isBackSwipeLocked && isSameScreen && totalDx >= popThresholdPx) {
+                                            tryPopNavigator()
                                         }
                                         break
-                                    }
-                                    if (change.isConsumed) {
-                                        return@awaitEachGesture
                                     }
                                     val delta = change.position - change.previousPosition
                                     totalDx += delta.x
                                     totalDy += delta.y
+
+                                    if (!isBackSwipeLocked) {
+                                        if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx)) {
+                                            return@awaitEachGesture
+                                        }
+                                        if (totalDx > touchSlop && totalDx > abs(totalDy) * 1.15f) {
+                                            isBackSwipeLocked = true
+                                            change.consume()
+                                        }
+                                    } else {
+                                        change.consume()
+                                    }
                                 }
                             }
                         }

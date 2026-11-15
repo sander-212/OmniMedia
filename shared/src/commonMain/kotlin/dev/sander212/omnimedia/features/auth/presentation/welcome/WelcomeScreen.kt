@@ -165,12 +165,18 @@ class WelcomeScreen : Screen {
                     onGoogleSignInResult = { googleUser: GoogleUser? ->
                         if (googleUser != null) {
                             val token = googleUser.idToken ?: ""
+                            val accessToken = googleUser.accessToken
                             val name = googleUser.displayName ?: "Unknown"
-                            val email = ""
+                            val email = googleUser.email ?: ""
 
-                            screenModel.onEvent(WelcomeEvent.OnGoogleAuthResult(token, email, name))
-                        } else {
-                            screenModel.onEvent(WelcomeEvent.OnGoogleAuthError("Sign-in cancelled or failed"))
+                            screenModel.onEvent(
+                                WelcomeEvent.OnGoogleAuthResult(
+                                    idToken = token,
+                                    accessToken = accessToken,
+                                    email = email,
+                                    displayName = name
+                                )
+                            )
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

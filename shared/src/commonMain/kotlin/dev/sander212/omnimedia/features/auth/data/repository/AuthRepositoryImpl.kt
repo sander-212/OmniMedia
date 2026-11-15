@@ -58,9 +58,9 @@ class AuthRepositoryImpl : AuthRepository {
         }
     }
 
-    override suspend fun signInWithGoogle(idToken: String): Result<String> {
+    override suspend fun signInWithGoogle(idToken: String, accessToken: String?): Result<String> {
         return try {
-            val credential = GoogleAuthProvider.credential(idToken, accessToken = null)
+            val credential = GoogleAuthProvider.credential(idToken, accessToken = accessToken)
             val authResult = Firebase.auth.signInWithCredential(credential)
             val uid = authResult.user?.uid ?: throw Exception("User ID is null")
             Result.success(uid)

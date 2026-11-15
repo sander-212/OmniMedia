@@ -9,6 +9,7 @@ data class WelcomeState(
 sealed interface WelcomeEvent {
     data class OnGoogleAuthResult(
         val idToken: String,
+        val accessToken: String? = null,
         val email: String,
         val displayName: String
     ) : WelcomeEvent
