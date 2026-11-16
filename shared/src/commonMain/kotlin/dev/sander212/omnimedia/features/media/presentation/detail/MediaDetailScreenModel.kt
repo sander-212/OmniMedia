@@ -65,7 +65,7 @@ class MediaDetailScreenModel(
                         val resultDetail = detailResult.getOrNull()
                         val updatedPreview = if (resultDetail != null) {
                             basePreview.copy(
-                                title = basePreview.title.ifBlank { resultDetail.title },
+                                title = resultDetail.title.ifBlank { basePreview.title },
                                 posterUrl = basePreview.posterUrl.ifBlank { resultDetail.posterUrl },
                                 rating = if (basePreview.rating.isBlank() || basePreview.rating == "0.0") {
                                     resultDetail.rating

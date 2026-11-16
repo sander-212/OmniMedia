@@ -1,6 +1,6 @@
 package dev.sander212.omnimedia.features.media.data.repository
 
-import dev.sander212.omnimedia.core.utils.getDeviceLanguage
+import dev.sander212.omnimedia.core.utils.isUkrainianOrRussianLocale
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverCardItem
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverFilters
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverRatingSource
@@ -48,12 +48,47 @@ class MediaRepositoryImpl(
         return !titleLower.contains("hentai") && !titleLower.contains("porn")
     }
 
+    private fun String.containsCyrillic(): Boolean {
+        return this.any { ch -> ch in '\u0400'..'\u04FF' }
+    }
+
     private fun String.containsUnreadableScript(): Boolean {
         return this.any { ch ->
             ch in '\u3040'..'\u30FF' ||
             ch in '\u4E00'..'\u9FFF' ||
             ch in '\u3400'..'\u4DBF' ||
             ch in '\uAC00'..'\uD7AF'
+        }
+    }
+
+    private fun mergeDtosWithFallback(
+        baseList: List<MediaListResponseDto>,
+        fallbackList: List<MediaListResponseDto>,
+        preferCyrillicTitle: Boolean
+    ): List<MediaListResponseDto> {
+        if (fallbackList.isEmpty()) return baseList
+        val fallbackMap = fallbackList.associateBy { it.id }
+        return baseList.map { dto ->
+            val fb = fallbackMap[dto.id] ?: return@map dto
+            val rawTitle = dto.title ?: dto.name ?: ""
+            val fbTitle = fb.title ?: fb.name ?: ""
+            val shouldUseFallbackTitle = if (preferCyrillicTitle) {
+                !rawTitle.containsCyrillic() && (
+                    fbTitle.containsCyrillic() ||
+                        ((rawTitle.isBlank() || rawTitle.containsUnreadableScript()) &&
+                            fbTitle.isNotBlank() && !fbTitle.containsUnreadableScript())
+                )
+            } else {
+                (rawTitle.isBlank() || rawTitle.containsUnreadableScript()) &&
+                    fbTitle.isNotBlank() && !fbTitle.containsUnreadableScript()
+            }
+
+            dto.copy(
+                title = if (dto.title != null && shouldUseFallbackTitle) (fb.title ?: dto.title) else dto.title,
+                name = if (dto.name != null && shouldUseFallbackTitle) (fb.name ?: dto.name) else dto.name,
+                posterPath = dto.posterPath?.takeIf { it.isNotBlank() } ?: fb.posterPath,
+                overview = dto.overview?.takeIf { it.isNotBlank() } ?: fb.overview?.takeIf { it.isNotBlank() }
+            )
         }
     }
 
@@ -65,12 +100,34 @@ class MediaRepositoryImpl(
             block()
         }.body<MediaListResponse>().results
 
-        val deviceLang = getDeviceLanguage()
-        if (deviceLang.startsWith("en", ignoreCase = true) || primaryResults.isEmpty()) {
+        if (!isUkrainianOrRussianLocale() || primaryResults.isEmpty()) {
             return primaryResults
         }
 
-        val needsEnglishFallback = primaryResults.any { dto ->
+        val needsRuFallback = primaryResults.any { dto ->
+            val rawTitle = dto.title ?: dto.name ?: ""
+            rawTitle.isBlank() ||
+                rawTitle.containsUnreadableScript() ||
+                !rawTitle.containsCyrillic() ||
+                dto.posterPath.isNullOrBlank() ||
+                dto.overview.isNullOrBlank()
+        }
+
+        val afterRu = if (needsRuFallback) {
+            try {
+                val ruResults = httpClient.get(endpoint) {
+                    block()
+                    parameter("language", "ru-RU")
+                }.body<MediaListResponse>().results
+                mergeDtosWithFallback(primaryResults, ruResults, preferCyrillicTitle = true)
+            } catch (e: Exception) {
+                primaryResults
+            }
+        } else {
+            primaryResults
+        }
+
+        val needsEnFallback = afterRu.any { dto ->
             val rawTitle = dto.title ?: dto.name ?: ""
             rawTitle.isBlank() ||
                 rawTitle.containsUnreadableScript() ||
@@ -78,8 +135,8 @@ class MediaRepositoryImpl(
                 dto.overview.isNullOrBlank()
         }
 
-        if (!needsEnglishFallback) {
-            return primaryResults
+        if (!needsEnFallback) {
+            return afterRu
         }
 
         return try {
@@ -87,23 +144,9 @@ class MediaRepositoryImpl(
                 block()
                 parameter("language", "en-US")
             }.body<MediaListResponse>().results
-
-            val enMap = enResults.associateBy { it.id }
-
-            primaryResults.map { dto ->
-                val enDto = enMap[dto.id] ?: return@map dto
-                val rawTitle = dto.title ?: dto.name ?: ""
-                val useEnTitle = rawTitle.isBlank() || rawTitle.containsUnreadableScript()
-
-                dto.copy(
-                    title = if (dto.title != null && useEnTitle) (enDto.title ?: dto.title) else dto.title,
-                    name = if (dto.name != null && useEnTitle) (enDto.name ?: dto.name) else dto.name,
-                    posterPath = dto.posterPath?.takeIf { it.isNotBlank() } ?: enDto.posterPath,
-                    overview = dto.overview?.takeIf { it.isNotBlank() } ?: enDto.overview
-                )
-            }
+            mergeDtosWithFallback(afterRu, enResults, preferCyrillicTitle = false)
         } catch (e: Exception) {
-            primaryResults
+            afterRu
         }
     }
 
@@ -303,10 +346,10 @@ class MediaRepositoryImpl(
     override suspend fun getMediaDetails(id: Int, isMovie: Boolean): Result<MediaDetail> {
         return try {
             val path = if (isMovie) "movie/$id" else "tv/$id"
-            val lang = getDeviceLanguage().substringBefore("-").lowercase()
+            val videoLangs = if (isUkrainianOrRussianLocale()) "uk,ru,en,ja,null" else "en,ja,null"
             val response = httpClient.get(path) {
                 parameter("append_to_response", "credits,videos,translations")
-                parameter("include_video_language", "$lang,en,ja,null")
+                parameter("include_video_language", videoLangs)
             }.body<MediaDetailDto>()
 
             Result.success(response.toDomain())
@@ -471,18 +514,35 @@ class MediaRepositoryImpl(
                         else -> "search/multi"
                     }
 
-                    val primaryDeferred = async {
+                    if (!isUkrainianOrRussianLocale()) {
                         fetchListWithFallback(endpoint) {
                             parameter("query", query)
                             parameter("page", page)
                             parameter("include_adult", "false")
                         }
-                    }
+                    } else {
+                        val ukDeferred = async {
+                            httpClient.get(endpoint) {
+                                parameter("query", query)
+                                parameter("page", page)
+                                parameter("include_adult", "false")
+                            }.body<MediaListResponse>().results
+                        }
 
-                    val enDeferred = async {
-                        if (getDeviceLanguage().startsWith("en", ignoreCase = true)) {
-                            emptyList()
-                        } else {
+                        val ruDeferred = async {
+                            try {
+                                httpClient.get(endpoint) {
+                                    parameter("query", query)
+                                    parameter("page", page)
+                                    parameter("include_adult", "false")
+                                    parameter("language", "ru-RU")
+                                }.body<MediaListResponse>().results
+                            } catch (e: Exception) {
+                                emptyList()
+                            }
+                        }
+
+                        val enDeferred = async {
                             try {
                                 httpClient.get(endpoint) {
                                     parameter("query", query)
@@ -494,26 +554,21 @@ class MediaRepositoryImpl(
                                 emptyList()
                             }
                         }
-                    }
 
-                    val primaryList = primaryDeferred.await()
-                    val enList = enDeferred.await()
-                    val enMap = enList.associateBy { it.id }
+                        val ukList = ukDeferred.await()
+                        val ruList = ruDeferred.await()
+                        val enList = enDeferred.await()
 
-                    val mergedPrimary = primaryList.map { dto ->
-                        val enDto = enMap[dto.id] ?: return@map dto
-                        val rawTitle = dto.title ?: dto.name ?: ""
-                        val useEnTitle = rawTitle.isBlank() || rawTitle.containsUnreadableScript()
-                        dto.copy(
-                            title = if (dto.title != null && useEnTitle) (enDto.title ?: dto.title) else dto.title,
-                            name = if (dto.name != null && useEnTitle) (enDto.name ?: dto.name) else dto.name,
-                            posterPath = dto.posterPath?.takeIf { it.isNotBlank() } ?: enDto.posterPath
+                        val afterRu = mergeDtosWithFallback(ukList, ruList, preferCyrillicTitle = true)
+                        val mergedPrimary = mergeDtosWithFallback(afterRu, enList, preferCyrillicTitle = false)
+                        val primaryIds = mergedPrimary.map { it.id }.toSet()
+                        val additionalFromEn = mergeDtosWithFallback(
+                            enList.filter { it.id !in primaryIds },
+                            ruList,
+                            preferCyrillicTitle = true
                         )
+                        mergedPrimary + additionalFromEn
                     }
-
-                    val primaryIds = mergedPrimary.map { it.id }.toSet()
-                    val additionalFromEn = enList.filter { it.id !in primaryIds }
-                    mergedPrimary + additionalFromEn
                 }
             } else {
                 coroutineScope {
@@ -570,7 +625,7 @@ class MediaRepositoryImpl(
                         try {
                             suspend fun queryMovies(
                                 genreParam: String?,
-                                certMode: String = "exact" // "exact", "broad", "none"
+                                certMode: String = "exact"
                             ): List<MediaListResponseDto> {
                                 return fetchListWithFallback("discover/movie") {
                                     parameter("page", page)
@@ -597,7 +652,6 @@ class MediaRepositoryImpl(
                                         when (certMode) {
                                             "exact" -> parameter("certification", movieCert)
                                             "broad" -> when (movieCert) {
-                                                // У 70-х та на початку 80-х рейтингу PG-13 ще не існувало (був PG або R), а NC-17 з'явився лише у 1990
                                                 "PG-13" -> parameter("certification.lte", "PG-13")
                                                 "NC-17" -> parameter("certification.gte", "R")
                                                 "G" -> parameter("certification.lte", "PG")
@@ -616,20 +670,16 @@ class MediaRepositoryImpl(
 
                             var results = queryMovies(primaryGenreParam, certMode = "exact")
 
-                            // Якщо точний сертифікат дав мало результатів (наприклад, PG-13 або NC-17 у 70-х/80-х роках), розширюємо діапазон сертифіката
                             if (results.size < 6 && movieCert != null) {
                                 val broadCertResults = queryMovies(primaryGenreParam, certMode = "broad")
                                 results = (results + broadCertResults).distinctBy { it.id }
                             }
 
-                            // Для японських аніме-фільмів або старих фільмів без американського сертифіката
                             if (results.size < 6 && movieCert != null) {
                                 val noCertResults = queryMovies(primaryGenreParam, certMode = "none")
                                     .filter { matchesClientSideCert(it, rawCert, selectedGenres) }
                                 results = (results + noCertResults).distinctBy { it.id }
                             }
-
-                            // Якщо обрано кілька жанрів через І (кома) і результатів мало — доповнюємо через АБО (pipe)
                             if (results.size < 6 && movieGenres.size > 1) {
                                 val broader = if (categoryIndex == 3) {
                                     queryMovies("16", certMode = "none")
@@ -678,7 +728,6 @@ class MediaRepositoryImpl(
                                 }
                             }
 
-                            // Якщо жанри не обрані, але обрано віковий рейтинг — підбираємо відповідні вікові жанри для TV/Аніме
                             val defaultCertTvGenres: String? = if (selectedGenres.isEmpty() && rawCert != null) {
                                 when (rawCert) {
                                     "G", "TV-G" -> if (categoryIndex == 3) "16,10751" else "10762|10751"
@@ -692,13 +741,12 @@ class MediaRepositoryImpl(
                             val primaryTvGenres = when {
                                 defaultCertTvGenres != null -> defaultCertTvGenres
                                 categoryIndex == 3 -> (tvDirectGenres + 16).joinToString(",")
-                                selectedGenres == setOf(53) -> "9648|80" // Для трилерів у серіалах беремо Детектив АБО Кримінал
+                                selectedGenres == setOf(53) -> "9648|80"
                                 else -> tvDirectGenres.joinToString(",").takeIf { it.isNotEmpty() }
                             }
 
                             var results = queryTv(primaryTvGenres, tvKeywords)
 
-                            // Якщо для Аніме обрано віковий рейтинг без жанру, або обрано Трилер (53) — доповнюємо суміжними жанрами
                             if (categoryIndex == 3 && results.size < 10) {
                                 if (selectedGenres.isEmpty() && rawCert in setOf("R", "NC-17", "TV-MA")) {
                                     val actionMature = queryTv("16,10759", keywordParam = "315058|6152|161261|9714|12565|256183")
@@ -711,7 +759,6 @@ class MediaRepositoryImpl(
                                 }
                             }
 
-                            // Якщо жанри з тегами (Романтика, Жахи, Історія, Музика) або вузька комбінація з десятиліттям дали мало результатів — доповнюємо TV-жанрами
                             if (results.size < 6 && (tvKeywords != null || selectedGenres.isNotEmpty())) {
                                 if (categoryIndex == 3) {
                                     val fallbackGenresList = tvFallbackGenres.map { g -> queryTv("16,$g", keywordParam = null) }.flatten()
@@ -723,7 +770,6 @@ class MediaRepositoryImpl(
                                 }
                             }
 
-                            // Якщо все одно мало результатів для Аніме за старі десятиліття (70s/80s) — беремо все аніме цього періоду з клієнтською фільтрацією жанру
                             if (results.size < 6 && categoryIndex == 3 && selectedGenres.isNotEmpty()) {
                                 val periodAnime = queryTv("16", keywordParam = null)
                                     .filter { matchesClientSideGenres(it.genreIds, selectedGenres) }

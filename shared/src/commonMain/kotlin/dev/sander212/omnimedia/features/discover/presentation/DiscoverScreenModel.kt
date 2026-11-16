@@ -435,6 +435,7 @@ class DiscoverScreenModel(
                         val updatedDeck = state.deck.map { item ->
                             if (item.mediaKey == card.mediaKey) {
                                 item.copy(
+                                    title = detail.title.ifBlank { item.title },
                                     director = detail.director ?: item.director,
                                     runtimeMinutes = detail.runtimeMinutes ?: item.runtimeMinutes,
                                     overview = item.overview.ifBlank { detail.overview }
@@ -446,6 +447,7 @@ class DiscoverScreenModel(
                         val updatedLikes = state.likedItems.map { item ->
                             if (item.mediaKey == card.mediaKey) {
                                 item.copy(
+                                    title = detail.title.ifBlank { item.title },
                                     director = detail.director ?: item.director,
                                     runtimeMinutes = detail.runtimeMinutes ?: item.runtimeMinutes,
                                     overview = item.overview.ifBlank { detail.overview }

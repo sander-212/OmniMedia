@@ -22,6 +22,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,7 +52,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.TurnedInNot
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -76,6 +77,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -119,6 +121,12 @@ private enum class SwipeDirection {
     RIGHT
 }
 
+private val AccentIndigo = Color(0xFF5A75A6)
+private val AccentDeepBlue = Color(0xFF3E588A)
+private val AccentEmerald = Color(0xFF34D399)
+private val AccentRose = Color(0xFFF87171)
+private val AccentGold = Color(0xFFFBBF24)
+
 class DiscoverScreen : Screen {
     @Composable
     override fun Content() {
@@ -127,17 +135,30 @@ class DiscoverScreen : Screen {
         val state by screenModel.state.collectAsState()
 
         val isDark = isSystemInDarkTheme()
-        val bgColor = if (isDark) Color(0xFF101114) else Color(0xFFFAFAFA)
+        val bgColor = if (isDark) Color(0xFF0D0E13) else Color(0xFFF5F6FA)
+        var swipeDragProgress by remember { mutableStateOf(0f) }
+
+        LaunchedEffect(state.stage) {
+            if (state.stage != DiscoverStage.SWIPING) {
+                swipeDragProgress = 0f
+            }
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(bgColor)
         ) {
+            DiscoverAmbientBackdrop(
+                stage = state.stage,
+                dragProgress = swipeDragProgress,
+                isDark = isDark
+            )
+
             AnimatedContent(
                 targetState = state.stage,
                 transitionSpec = {
-                    fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                    fadeIn(tween(260)) togetherWith fadeOut(tween(180))
                 },
                 label = "discoverStageTransition"
             ) { stage ->
@@ -152,6 +173,8 @@ class DiscoverScreen : Screen {
                     DiscoverStage.SWIPING -> {
                         DiscoverSwipingContent(
                             state = state,
+                            dragProgress = swipeDragProgress,
+                            onDragProgressChanged = { swipeDragProgress = it },
                             onEvent = screenModel::onEvent,
                             onCardClick = { item ->
                                 navigator.push(MediaDetailScreen(item.toMediaPreview()))
@@ -175,345 +198,539 @@ class DiscoverScreen : Screen {
 }
 
 @Composable
+private fun DiscoverAmbientBackdrop(
+    stage: DiscoverStage,
+    dragProgress: Float,
+    isDark: Boolean
+) {
+    val leftGlowAlpha = if (stage == DiscoverStage.SWIPING) (-dragProgress).coerceIn(0f, 1f) else 0f
+    val rightGlowAlpha = if (stage == DiscoverStage.SWIPING) dragProgress.coerceIn(0f, 1f) else 0f
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val topLeftCenter = Offset(size.width * 0.14f, size.height * 0.08f)
+        val topRightCenter = Offset(size.width * 0.90f, size.height * 0.22f)
+        val bottomCenter = Offset(size.width * 0.50f, size.height * 0.88f)
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    AccentIndigo.copy(alpha = if (isDark) 0.22f else 0.11f),
+                    Color.Transparent
+                ),
+                center = topLeftCenter,
+                radius = size.width * 0.72f
+            ),
+            center = topLeftCenter,
+            radius = size.width * 0.72f
+        )
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    AccentDeepBlue.copy(alpha = if (isDark) 0.22f else 0.10f),
+                    Color.Transparent
+                ),
+                center = topRightCenter,
+                radius = size.width * 0.65f
+            ),
+            center = topRightCenter,
+            radius = size.width * 0.65f
+        )
+
+        val reactiveAlpha = when {
+            rightGlowAlpha > 0.03f -> (if (isDark) 0.22f else 0.14f) * rightGlowAlpha
+            leftGlowAlpha > 0.03f -> (if (isDark) 0.20f else 0.13f) * leftGlowAlpha
+            stage == DiscoverStage.MATCHED -> if (isDark) 0.14f else 0.07f
+            else -> if (isDark) 0.12f else 0.06f
+        }
+        val reactiveColor = when {
+            rightGlowAlpha > 0.03f -> AccentEmerald
+            leftGlowAlpha > 0.03f -> AccentRose
+            stage == DiscoverStage.MATCHED -> AccentEmerald
+            else -> AccentIndigo
+        }
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    reactiveColor.copy(alpha = reactiveAlpha),
+                    Color.Transparent
+                ),
+                center = bottomCenter,
+                radius = size.width * 0.75f
+            ),
+            center = bottomCenter,
+            radius = size.width * 0.75f
+        )
+    }
+}
+
+@Composable
 private fun DiscoverSetupContent(
     state: DiscoverState,
     onEvent: (DiscoverEvent) -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val bgColor = if (isDark) Color(0xFF101114) else Color(0xFFFAFAFA)
-    val cardBg = if (isDark) Color(0xFF17181D) else Color(0xFFFFFFFF)
-    val trackBg = if (isDark) Color(0xFF17181D) else Color(0xFFF1F2F6)
-    val chipBg = if (isDark) Color(0xFF1B1D24) else Color(0xFFFFFFFF)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+    val cardBg = if (isDark) Color(0xFF151720).copy(alpha = 0.92f) else Color(0xFFFFFFFF).copy(alpha = 0.96f)
+    val trackBg = if (isDark) Color(0xFF1B1E2A) else Color(0xFFEEF0F6)
+    val chipBg = if (isDark) Color(0xFF1B1D28) else Color(0xFFF6F7FB)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
     val onBgColor = MaterialTheme.colorScheme.onBackground
-    val secondaryText = if (isDark) Color(0xFF8E93A2) else Color(0xFF666B78)
-    val primary = MaterialTheme.colorScheme.primary
+    val secondaryText = if (isDark) Color(0xFF9399AD) else Color(0xFF636878)
+    val primaryGradient = Brush.horizontalGradient(listOf(AccentIndigo, AccentDeepBlue))
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 18.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 98.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Hero Header Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (!isDark) {
+                            Modifier.shadow(
+                                elevation = 8.dp,
+                                shape = RoundedCornerShape(22.dp),
+                                spotColor = AccentIndigo.copy(alpha = 0.14f)
+                            )
+                        } else Modifier
+                    )
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = if (isDark) {
+                                listOf(Color(0xFF182030), Color(0xFF131824))
+                            } else {
+                                listOf(Color(0xFFFFFFFF), Color(0xFFF1F3FA))
+                            }
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                AccentIndigo.copy(alpha = 0.45f),
+                                AccentDeepBlue.copy(alpha = 0.30f),
+                                borderColor
+                            )
+                        ),
+                        shape = RoundedCornerShape(22.dp)
+                    )
+                    .padding(18.dp)
             ) {
-                Text(
-                    text = stringResource(Res.string.discover_title),
-                    color = onBgColor,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp
-                )
-                if (state.hasActiveFilters) {
-                    TextButton(
-                        onClick = { onEvent(DiscoverEvent.OnResetFilters) },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text(
-                            text = stringResource(Res.string.filter_reset),
-                            color = primary,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(primaryGradient),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = stringResource(Res.string.discover_title),
+                                color = onBgColor,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp
+                            )
+                            Text(
+                                text = stringResource(Res.string.discover_subtitle),
+                                color = secondaryText,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+
+                    if (state.hasActiveFilters) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(AccentRose.copy(alpha = if (isDark) 0.16f else 0.12f))
+                                .border(1.dp, AccentRose.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                .clickable { onEvent(DiscoverEvent.OnResetFilters) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = AccentRose,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(Res.string.filter_reset),
+                                color = AccentRose,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Active Filter Summary Pills
+                val catLabel = when (state.categoryIndex) {
+                    1 -> stringResource(Res.string.cat_movies)
+                    2 -> stringResource(Res.string.cat_series)
+                    3 -> stringResource(Res.string.cat_anime)
+                    else -> stringResource(Res.string.cat_all)
+                }
+                val ratingSourceLabel = when (state.ratingSource) {
+                    DiscoverRatingSource.TMDB -> stringResource(Res.string.discover_rating_source_tmdb)
+                    DiscoverRatingSource.OMNI -> stringResource(Res.string.discover_rating_source_omni)
+                    DiscoverRatingSource.COMBINED -> stringResource(Res.string.discover_rating_source_combined)
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HeroSummaryPill(text = catLabel, accent = AccentIndigo, isDark = isDark)
+                    if (state.selectedGenres.isNotEmpty()) {
+                        HeroSummaryPill(
+                            text = "${state.selectedGenres.size} / ${DiscoverScreenModel.MAX_GENRES}",
+                            accent = AccentIndigo,
+                            isDark = isDark
+                        )
+                    }
+                    HeroSummaryPill(
+                        text = if (state.minRating > 0.0) "$ratingSourceLabel ★ ${state.minRating}+" else ratingSourceLabel,
+                        accent = AccentGold,
+                        isDark = isDark
+                    )
+                    if (state.exactYear.length == 4) {
+                        HeroSummaryPill(text = state.exactYear, accent = AccentEmerald, isDark = isDark)
+                    } else if (state.selectedDecades.isNotEmpty()) {
+                        HeroSummaryPill(
+                            text = state.selectedDecades.sorted().joinToString(", ") { "${it}s" },
+                            accent = AccentEmerald,
+                            isDark = isDark
                         )
                     }
                 }
             }
 
-            Text(
-                text = stringResource(Res.string.discover_subtitle),
-                color = secondaryText,
-                fontSize = 14.sp,
-                lineHeight = 20.sp
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 1. Category Selector (Unified Segmented Control)
-            SetupSectionHeader(
-                title = stringResource(Res.string.discover_category_label),
-                secondaryText = secondaryText
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            DiscoverSegmentedControl(
-                options = listOf(
-                    0 to stringResource(Res.string.cat_all),
-                    1 to stringResource(Res.string.cat_movies),
-                    2 to stringResource(Res.string.cat_series),
-                    3 to stringResource(Res.string.cat_anime)
-                ),
-                selectedOption = state.categoryIndex,
-                trackColor = trackBg,
-                selectedColor = primary,
-                borderColor = borderColor,
-                onBgColor = onBgColor,
-                onSelect = { onEvent(DiscoverEvent.OnCategorySelected(it)) }
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 2. Genres Selector (up to 5, monochrome + accent)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Bento Card 1: Category Selector
+            SetupBentoCard(cardBg = cardBg, borderColor = borderColor, isDark = isDark) {
                 SetupSectionHeader(
-                    title = stringResource(Res.string.discover_genres_label, state.selectedGenres.size),
+                    title = stringResource(Res.string.discover_category_label),
                     secondaryText = secondaryText
                 )
-                if (state.profileFavoriteGenres.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(cardBg)
-                            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-                            .clickable { onEvent(DiscoverEvent.OnApplyProfileGenres) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Favorite,
-                            contentDescription = null,
-                            tint = primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = stringResource(Res.string.discover_use_profile_genres),
-                            color = onBgColor.copy(alpha = 0.85f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                Spacer(modifier = Modifier.height(10.dp))
+                DiscoverSegmentedControl(
+                    options = listOf(
+                        0 to stringResource(Res.string.cat_all),
+                        1 to stringResource(Res.string.cat_movies),
+                        2 to stringResource(Res.string.cat_series),
+                        3 to stringResource(Res.string.cat_anime)
+                    ),
+                    selectedOption = state.categoryIndex,
+                    trackColor = trackBg,
+                    borderColor = borderColor,
+                    onBgColor = onBgColor,
+                    onSelect = { onEvent(DiscoverEvent.OnCategorySelected(it)) }
+                )
+            }
+
+            // Bento Card 2: Favorite Genres (up to 5) with Tinted-Glass Colored Chips
+            SetupBentoCard(cardBg = cardBg, borderColor = borderColor, isDark = isDark) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SetupSectionHeader(
+                        title = stringResource(Res.string.discover_genres_label, state.selectedGenres.size),
+                        secondaryText = secondaryText
+                    )
+                    if (state.profileFavoriteGenres.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(AccentIndigo.copy(alpha = if (isDark) 0.18f else 0.10f))
+                                .border(1.dp, AccentIndigo.copy(alpha = 0.42f), RoundedCornerShape(50))
+                                .clickable { onEvent(DiscoverEvent.OnApplyProfileGenres) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Favorite,
+                                contentDescription = null,
+                                tint = AccentIndigo,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(Res.string.discover_use_profile_genres),
+                                color = if (isDark) Color(0xFF8AA8E6) else AccentIndigo,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(Res.string.discover_genres_hint),
-                color = secondaryText.copy(alpha = 0.8f),
-                fontSize = 12.sp
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(Res.string.discover_genres_hint),
+                    color = secondaryText.copy(alpha = 0.85f),
+                    fontSize = 12.sp
+                )
+                Spacer(modifier = Modifier.height(12.dp))
 
-            val maxReached = state.selectedGenres.size >= DiscoverScreenModel.MAX_GENRES
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                state.availableGenres.forEach { genre ->
-                    val isSelected = genre.id in state.selectedGenres
-                    val isDisabled = maxReached && !isSelected
-                    Box(modifier = Modifier.alpha(if (isDisabled) 0.42f else 1f)) {
-                        DiscoverOptionChip(
+                val maxReached = state.selectedGenres.size >= DiscoverScreenModel.MAX_GENRES
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    state.availableGenres.forEach { genre ->
+                        val isSelected = genre.id in state.selectedGenres
+                        val isDisabled = maxReached && !isSelected
+                        TintedGenreChip(
                             text = stringResource(genre.nameRes),
+                            genreColor = genre.color,
                             isSelected = isSelected,
-                            selectedBg = primary,
+                            isDisabled = isDisabled,
+                            isDark = isDark,
                             unselectedBg = chipBg,
-                            onBgColor = onBgColor,
                             borderColor = borderColor,
-                            enabled = !isDisabled || isSelected,
+                            onBgColor = onBgColor,
                             onClick = { onEvent(DiscoverEvent.OnToggleGenre(genre.id)) }
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 3. Rating Source Selector (Unified Segmented Control)
-            SetupSectionHeader(
-                title = stringResource(Res.string.discover_rating_source_label),
-                secondaryText = secondaryText
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            DiscoverSegmentedControl(
-                options = listOf(
-                    DiscoverRatingSource.TMDB to stringResource(Res.string.discover_rating_source_tmdb),
-                    DiscoverRatingSource.OMNI to stringResource(Res.string.discover_rating_source_omni),
-                    DiscoverRatingSource.COMBINED to stringResource(Res.string.discover_rating_source_combined)
-                ),
-                selectedOption = state.ratingSource,
-                trackColor = trackBg,
-                selectedColor = primary,
-                borderColor = borderColor,
-                onBgColor = onBgColor,
-                onSelect = { onEvent(DiscoverEvent.OnRatingSourceSelected(it)) }
-            )
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            // 4. Minimum Rating
-            SetupSectionHeader(
-                title = stringResource(Res.string.discover_min_rating_label),
-                secondaryText = secondaryText
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            val ratingThresholds = listOf(0.0, 6.0, 7.0, 7.5, 8.0, 8.5)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                ratingThresholds.forEach { threshold ->
-                    val isSelected = state.minRating == threshold
-                    val label = if (threshold == 0.0) {
-                        stringResource(Res.string.discover_rating_any)
-                    } else {
-                        "★ $threshold+"
-                    }
-                    DiscoverOptionChip(
-                        text = label,
-                        isSelected = isSelected,
-                        selectedBg = primary,
-                        unselectedBg = chipBg,
-                        onBgColor = onBgColor,
-                        borderColor = borderColor,
-                        onClick = { onEvent(DiscoverEvent.OnMinRatingSelected(threshold)) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 5. Release Period (Decades + Exact Year)
-            SetupSectionHeader(
-                title = stringResource(Res.string.discover_release_period_label),
-                secondaryText = secondaryText
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            val decades = listOf(
-                1970 to "70s",
-                1980 to "80s",
-                1990 to "90s",
-                2000 to "2000s",
-                2010 to "2010s",
-                2020 to "2020s"
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                decades.forEach { (decade, label) ->
-                    DiscoverOptionChip(
-                        text = label,
-                        isSelected = decade in state.selectedDecades,
-                        selectedBg = primary,
-                        unselectedBg = chipBg,
-                        onBgColor = onBgColor,
-                        borderColor = borderColor,
-                        onClick = { onEvent(DiscoverEvent.OnToggleDecade(decade)) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .background(cardBg, RoundedCornerShape(14.dp))
-                    .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (state.exactYear.isEmpty()) {
-                    Text(
-                        text = stringResource(Res.string.filter_exact_year_hint),
-                        color = secondaryText.copy(alpha = 0.7f),
-                        fontSize = 14.sp
-                    )
-                }
-                OmniBasicTextField(
-                    value = state.exactYear,
-                    onValueChange = { onEvent(DiscoverEvent.OnExactYearChanged(it)) },
-                    valueFilter = { s -> s.filter { char -> char.isDigit() }.take(4) },
-                    textStyle = TextStyle(color = onBgColor, fontSize = 14.sp),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done
-                    ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+            // Bento Card 3: Rating Source & Minimum Rating
+            SetupBentoCard(cardBg = cardBg, borderColor = borderColor, isDark = isDark) {
+                SetupSectionHeader(
+                    title = stringResource(Res.string.discover_rating_source_label),
+                    secondaryText = secondaryText
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+                DiscoverSegmentedControl(
+                    options = listOf(
+                        DiscoverRatingSource.TMDB to stringResource(Res.string.discover_rating_source_tmdb),
+                        DiscoverRatingSource.OMNI to stringResource(Res.string.discover_rating_source_omni),
+                        DiscoverRatingSource.COMBINED to stringResource(Res.string.discover_rating_source_combined)
+                    ),
+                    selectedOption = state.ratingSource,
+                    trackColor = trackBg,
+                    borderColor = borderColor,
+                    onBgColor = onBgColor,
+                    onSelect = { onEvent(DiscoverEvent.OnRatingSourceSelected(it)) }
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                SetupSectionHeader(
+                    title = stringResource(Res.string.discover_min_rating_label),
+                    secondaryText = secondaryText
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                val ratingThresholds = listOf(0.0, 6.0, 7.0, 7.5, 8.0, 8.5)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ratingThresholds.forEach { threshold ->
+                        val isSelected = state.minRating == threshold
+                        val label = if (threshold == 0.0) {
+                            stringResource(Res.string.discover_rating_any)
+                        } else {
+                            "★ $threshold+"
+                        }
+                        DiscoverOptionChip(
+                            text = label,
+                            isSelected = isSelected,
+                            accentColor = if (threshold > 0.0) AccentGold else AccentIndigo,
+                            isDark = isDark,
+                            unselectedBg = chipBg,
+                            onBgColor = onBgColor,
+                            borderColor = borderColor,
+                            onClick = { onEvent(DiscoverEvent.OnMinRatingSelected(threshold)) }
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            // Bento Card 4: Release Period & Library Exclusion
+            SetupBentoCard(cardBg = cardBg, borderColor = borderColor, isDark = isDark) {
+                SetupSectionHeader(
+                    title = stringResource(Res.string.discover_release_period_label),
+                    secondaryText = secondaryText
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                val decades = listOf(
+                    1970 to "70s",
+                    1980 to "80s",
+                    1990 to "90s",
+                    2000 to "2000s",
+                    2010 to "2010s",
+                    2020 to "2020s"
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    decades.forEach { (decade, label) ->
+                        DiscoverOptionChip(
+                            text = label,
+                            isSelected = decade in state.selectedDecades,
+                            accentColor = AccentIndigo,
+                            isDark = isDark,
+                            unselectedBg = chipBg,
+                            onBgColor = onBgColor,
+                            borderColor = borderColor,
+                            onClick = { onEvent(DiscoverEvent.OnToggleDecade(decade)) }
+                        )
+                    }
+                }
 
-            // 6. Exclude Library Items Switch
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(trackBg)
+                        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (state.exactYear.isEmpty()) {
+                        Text(
+                            text = stringResource(Res.string.filter_exact_year_hint),
+                            color = secondaryText.copy(alpha = 0.72f),
+                            fontSize = 13.sp
+                        )
+                    }
+                    OmniBasicTextField(
+                        value = state.exactYear,
+                        onValueChange = { onEvent(DiscoverEvent.OnExactYearChanged(it)) },
+                        valueFilter = { s -> s.filter { char -> char.isDigit() }.take(4) },
+                        textStyle = TextStyle(color = onBgColor, fontSize = 14.sp),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(trackBg)
+                        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                        .clickable { onEvent(DiscoverEvent.OnToggleExcludeLibrary(!state.excludeLibraryItems)) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(Res.string.discover_hide_library_title),
+                            color = onBgColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(Res.string.discover_hide_library_subtitle),
+                            color = secondaryText,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Switch(
+                        checked = state.excludeLibraryItems,
+                        onCheckedChange = { onEvent(DiscoverEvent.OnToggleExcludeLibrary(it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = AccentIndigo
+                        )
+                    )
+                }
+            }
+        }
+
+        // Sticky Gradient Launch Button Overlay
+        val fadeColor = if (isDark) Color(0xFF0D0E13) else Color(0xFFF5F6FA)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            fadeColor.copy(alpha = 0f),
+                            fadeColor.copy(alpha = 0.92f),
+                            fadeColor
+                        )
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 14.dp)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(cardBg)
-                    .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-                    .clickable { onEvent(DiscoverEvent.OnToggleExcludeLibrary(!state.excludeLibraryItems)) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .height(54.dp)
+                    .shadow(
+                        elevation = 12.dp,
+                        shape = RoundedCornerShape(18.dp),
+                        spotColor = AccentDeepBlue.copy(alpha = 0.45f)
+                    )
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(primaryGradient)
+                    .clickable { onEvent(DiscoverEvent.OnStartSwiping) }
+                    .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(Res.string.discover_hide_library_title),
-                        color = onBgColor,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(Res.string.discover_hide_library_subtitle),
-                        color = secondaryText,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp
-                    )
-                }
-                Switch(
-                    checked = state.excludeLibraryItems,
-                    onCheckedChange = { onEvent(DiscoverEvent.OnToggleExcludeLibrary(it)) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = primary
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-
-        // Bottom CTA
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(bgColor)
-                .padding(horizontal = 24.dp, vertical = 14.dp)
-        ) {
-            Button(
-                onClick = { onEvent(DiscoverEvent.OnStartSwiping) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = primary,
-                    contentColor = Color.White
-                )
+                horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Explore,
                     contentDescription = null,
-                    modifier = Modifier.size(19.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(Res.string.discover_start_button),
+                    color = Color.White,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 0.2.sp
                 )
             }
@@ -522,13 +739,72 @@ private fun DiscoverSetupContent(
 }
 
 @Composable
+private fun HeroSummaryPill(
+    text: String,
+    accent: Color,
+    isDark: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(accent.copy(alpha = if (isDark) 0.16f else 0.11f))
+            .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(accent)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = text,
+            color = if (isDark) Color.White.copy(alpha = 0.9f) else Color(0xFF1F2430),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SetupBentoCard(
+    cardBg: Color,
+    borderColor: Color,
+    isDark: Boolean,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (!isDark) {
+                    Modifier.shadow(
+                        elevation = 4.dp,
+                        shape = RoundedCornerShape(20.dp),
+                        spotColor = Color.Black.copy(alpha = 0.06f)
+                    )
+                } else Modifier
+            )
+            .clip(RoundedCornerShape(20.dp))
+            .background(cardBg)
+            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        content = content
+    )
+}
+
+@Composable
 private fun SetupSectionHeader(title: String, secondaryText: Color) {
     Text(
         text = title,
         color = secondaryText,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.9.sp
     )
 }
 
@@ -537,7 +813,6 @@ private fun <T> DiscoverSegmentedControl(
     options: List<Pair<T, String>>,
     selectedOption: T,
     trackColor: Color,
-    selectedColor: Color,
     borderColor: Color,
     onBgColor: Color,
     onSelect: (T) -> Unit
@@ -553,10 +828,10 @@ private fun <T> DiscoverSegmentedControl(
     ) {
         options.forEach { (value, label) ->
             val isSelected = value == selectedOption
-            val pillBg by animateColorAsState(
-                targetValue = if (isSelected) selectedColor else Color.Transparent,
+            val pillAlpha by animateFloatAsState(
+                targetValue = if (isSelected) 1f else 0f,
                 animationSpec = tween(180),
-                label = "segmentPillBg"
+                label = "segmentPillAlpha"
             )
             val textColor by animateColorAsState(
                 targetValue = if (isSelected) Color.White else onBgColor.copy(alpha = 0.72f),
@@ -567,7 +842,14 @@ private fun <T> DiscoverSegmentedControl(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(pillBg)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                AccentIndigo.copy(alpha = pillAlpha),
+                                AccentDeepBlue.copy(alpha = pillAlpha)
+                            )
+                        )
+                    )
                     .clickable { onSelect(value) }
                     .padding(vertical = 10.dp, horizontal = 6.dp),
                 contentAlignment = Alignment.Center
@@ -586,39 +868,71 @@ private fun <T> DiscoverSegmentedControl(
 }
 
 @Composable
-private fun DiscoverOptionChip(
+private fun TintedGenreChip(
     text: String,
+    genreColor: Color,
     isSelected: Boolean,
-    selectedBg: Color,
+    isDisabled: Boolean,
+    isDark: Boolean,
     unselectedBg: Color,
-    onBgColor: Color,
     borderColor: Color,
-    enabled: Boolean = true,
+    onBgColor: Color,
     onClick: () -> Unit
 ) {
     val bg by animateColorAsState(
-        targetValue = if (isSelected) selectedBg else unselectedBg,
-        animationSpec = tween(160),
-        label = "optChipBg"
+        targetValue = if (isSelected) {
+            genreColor.copy(alpha = if (isDark) 0.24f else 0.15f)
+        } else {
+            unselectedBg
+        },
+        animationSpec = tween(170),
+        label = "genreChipBg"
     )
     val chipBorder by animateColorAsState(
-        targetValue = if (isSelected) selectedBg else borderColor,
-        animationSpec = tween(160),
-        label = "optChipBorder"
+        targetValue = if (isSelected) genreColor else borderColor,
+        animationSpec = tween(170),
+        label = "genreChipBorder"
     )
-    val textColor by animateColorAsState(
-        targetValue = if (isSelected) Color.White else onBgColor.copy(alpha = 0.85f),
-        animationSpec = tween(160),
-        label = "optChipText"
-    )
-    Box(
+    val textColor = when {
+        isSelected && isDark -> Color.White
+        isSelected -> onBgColor
+        else -> onBgColor.copy(alpha = 0.85f)
+    }
+
+    Row(
         modifier = Modifier
+            .alpha(if (isDisabled) 0.40f else 1f)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 13.dp, vertical = 8.dp)
+            .border(if (isSelected) 1.2.dp else 1.dp, chipBorder, RoundedCornerShape(12.dp))
+            .clickable(enabled = !isDisabled || isSelected, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(genreColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(genreColor)
+            )
+        }
+        Spacer(modifier = Modifier.width(7.dp))
         Text(
             text = text,
             color = textColor,
@@ -629,27 +943,70 @@ private fun DiscoverOptionChip(
 }
 
 @Composable
+private fun DiscoverOptionChip(
+    text: String,
+    isSelected: Boolean,
+    accentColor: Color,
+    isDark: Boolean,
+    unselectedBg: Color,
+    onBgColor: Color,
+    borderColor: Color,
+    onClick: () -> Unit
+) {
+    val bg by animateColorAsState(
+        targetValue = if (isSelected) {
+            accentColor.copy(alpha = if (isDark) 0.24f else 0.16f)
+        } else {
+            unselectedBg
+        },
+        animationSpec = tween(160),
+        label = "optChipBg"
+    )
+    val chipBorder by animateColorAsState(
+        targetValue = if (isSelected) accentColor else borderColor,
+        animationSpec = tween(160),
+        label = "optChipBorder"
+    )
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .border(if (isSelected) 1.2.dp else 1.dp, chipBorder, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = text,
+            color = if (isSelected) (if (isDark) Color.White else onBgColor) else onBgColor.copy(alpha = 0.85f),
+            fontSize = 13.sp,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
 private fun DiscoverSwipingContent(
     state: DiscoverState,
+    dragProgress: Float,
+    onDragProgressChanged: (Float) -> Unit,
     onEvent: (DiscoverEvent) -> Unit,
     onCardClick: (DiscoverCardItem) -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val onBgColor = MaterialTheme.colorScheme.onBackground
-    val secondaryText = if (isDark) Color(0xFF8E93A2) else Color(0xFF666B78)
-    val surfaceBg = if (isDark) Color(0xFF17181D) else Color(0xFFFFFFFF)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
-    val primary = MaterialTheme.colorScheme.primary
-    val accentBlue = if (isDark) Color(0xFF7B96CC) else primary
+    val secondaryText = if (isDark) Color(0xFF9399AD) else Color(0xFF636878)
+    val surfaceBg = if (isDark) Color(0xFF161822).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.94f)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+    val accentBlue = if (isDark) Color(0xFF8AA8E6) else AccentIndigo
 
     var pendingSwipeDirection by remember { mutableStateOf<SwipeDirection?>(null) }
-    var dragProgress by remember { mutableStateOf(0f) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 18.dp)
     ) {
+        // Header Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -657,19 +1014,28 @@ private fun DiscoverSwipingContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(Res.string.discover_title),
-                color = onBgColor,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(AccentIndigo, AccentDeepBlue)))
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(Res.string.discover_title),
+                    color = onBgColor,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                )
+            }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Minimalist capsule progress indicator pill (e.g. 1 / 3)
+                // Match progress capsule with gradient pills
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -684,17 +1050,23 @@ private fun DiscoverSwipingContent(
                 ) {
                     repeat(state.targetLikesCount) { idx ->
                         val filled = idx < state.likedItems.size
-                        val segColor by animateColorAsState(
-                            targetValue = if (filled) accentBlue else onBgColor.copy(alpha = 0.14f),
-                            animationSpec = tween(200),
-                            label = "topBarSegColor"
-                        )
                         Box(
                             modifier = Modifier
                                 .width(14.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(segColor)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (filled) {
+                                        Brush.horizontalGradient(listOf(AccentIndigo, AccentEmerald))
+                                    } else {
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                onBgColor.copy(alpha = 0.14f),
+                                                onBgColor.copy(alpha = 0.14f)
+                                            )
+                                        )
+                                    }
+                                )
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -704,14 +1076,13 @@ private fun DiscoverSwipingContent(
                             state.likedItems.size,
                             state.targetLikesCount
                         ),
-                        color = onBgColor.copy(alpha = 0.88f),
+                        color = onBgColor,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.3.sp
+                        fontWeight = FontWeight.Bold
                     )
                 }
 
-                // Minimalist Filter Setup Button
+                // Filter Setup Trigger
                 Box(
                     modifier = Modifier
                         .size(38.dp)
@@ -724,16 +1095,18 @@ private fun DiscoverSwipingContent(
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = stringResource(Res.string.discover_change_filters),
-                        tint = onBgColor.copy(alpha = 0.85f),
+                        tint = accentBlue,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        // Main Card Area
+        // Main 3-Card Layered Stack
         val currentCard = state.currentCard
         val nextCard = state.nextCard
+        val thirdCard = state.deck.getOrNull(state.currentIndex + 2)
+        val pullLift = abs(dragProgress).coerceIn(0f, 1f)
 
         Box(
             modifier = Modifier
@@ -777,6 +1150,26 @@ private fun DiscoverSwipingContent(
                 }
 
                 else -> {
+                    if (thirdCard != null) {
+                        key("third_${thirdCard.mediaKey}") {
+                            DiscoverPosterCardContent(
+                                item = thirdCard,
+                                ratingSource = state.ratingSource,
+                                isDark = isDark,
+                                swipeProgress = 0f,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val s = 0.89f + 0.05f * pullLift
+                                        scaleX = s
+                                        scaleY = s
+                                        translationY = (28f - 14f * pullLift).dp.toPx()
+                                        alpha = 0.42f + 0.25f * pullLift
+                                    }
+                            )
+                        }
+                    }
+
                     if (nextCard != null) {
                         key("next_${nextCard.mediaKey}") {
                             DiscoverPosterCardContent(
@@ -787,10 +1180,11 @@ private fun DiscoverSwipingContent(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        scaleX = 0.95f
-                                        scaleY = 0.95f
-                                        translationY = 12.dp.toPx()
-                                        alpha = 0.65f
+                                        val s = 0.945f + 0.055f * pullLift
+                                        scaleX = s
+                                        scaleY = s
+                                        translationY = (14f - 14f * pullLift).dp.toPx()
+                                        alpha = 0.78f + 0.22f * pullLift
                                     }
                             )
                         }
@@ -802,10 +1196,10 @@ private fun DiscoverSwipingContent(
                             ratingSource = state.ratingSource,
                             isDark = isDark,
                             programmaticSwipe = pendingSwipeDirection,
-                            onDragProgressChanged = { dragProgress = it },
+                            onDragProgressChanged = onDragProgressChanged,
                             onSwipeHandled = { dir ->
                                 pendingSwipeDirection = null
-                                dragProgress = 0f
+                                onDragProgressChanged(0f)
                                 when (dir) {
                                     SwipeDirection.RIGHT -> onEvent(DiscoverEvent.OnSwipeRight)
                                     SwipeDirection.LEFT -> onEvent(DiscoverEvent.OnSwipeLeft)
@@ -818,8 +1212,9 @@ private fun DiscoverSwipingContent(
             }
         }
 
+        // Floating Glass Control Dock
         val controlsEnabled = currentCard != null && pendingSwipeDirection == null && !state.isLoadingDeck
-        MinimalSwipeBar(
+        CinematicSwipeDock(
             controlsEnabled = controlsEnabled,
             dragProgress = if (controlsEnabled) dragProgress else 0f,
             likedCount = state.likedItems.size,
@@ -829,7 +1224,6 @@ private fun DiscoverSwipingContent(
             borderColor = borderColor,
             onBgColor = onBgColor,
             secondaryText = secondaryText,
-            accentBlue = accentBlue,
             onPassClick = { pendingSwipeDirection = SwipeDirection.LEFT },
             onLikeClick = { pendingSwipeDirection = SwipeDirection.RIGHT }
         )
@@ -837,7 +1231,7 @@ private fun DiscoverSwipingContent(
 }
 
 @Composable
-private fun MinimalSwipeBar(
+private fun CinematicSwipeDock(
     controlsEnabled: Boolean,
     dragProgress: Float,
     likedCount: Int,
@@ -847,137 +1241,168 @@ private fun MinimalSwipeBar(
     borderColor: Color,
     onBgColor: Color,
     secondaryText: Color,
-    accentBlue: Color,
     onPassClick: () -> Unit,
     onLikeClick: () -> Unit
 ) {
     val leftPull = (-dragProgress).coerceIn(0f, 1f)
     val rightPull = dragProgress.coerceIn(0f, 1f)
-    val passAccent = Color(0xFFD97373)
+    val likeAccent = AccentEmerald
 
     val leftScale by animateFloatAsState(
-        targetValue = 1f + 0.12f * leftPull,
+        targetValue = 1f + 0.14f * leftPull,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "leftArrowScale"
+        label = "dockLeftScale"
     )
     val rightScale by animateFloatAsState(
-        targetValue = 1f + 0.12f * rightPull,
+        targetValue = 1f + 0.14f * rightPull,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "rightArrowScale"
+        label = "dockRightScale"
     )
 
-    val idleTint = if (controlsEnabled) onBgColor.copy(alpha = 0.82f) else secondaryText.copy(alpha = 0.35f)
     val leftTint by animateColorAsState(
-        targetValue = if (leftPull > 0.12f) passAccent else idleTint,
+        targetValue = when {
+            !controlsEnabled -> secondaryText.copy(alpha = 0.35f)
+            leftPull > 0.1f -> Color.White
+            else -> AccentRose
+        },
         animationSpec = tween(140),
-        label = "leftArrowTint"
+        label = "dockLeftTint"
     )
     val rightTint by animateColorAsState(
-        targetValue = if (rightPull > 0.12f) accentBlue else idleTint,
+        targetValue = when {
+            !controlsEnabled -> secondaryText.copy(alpha = 0.35f)
+            rightPull > 0.1f -> Color.White
+            else -> likeAccent
+        },
         animationSpec = tween(140),
-        label = "rightArrowTint"
+        label = "dockRightTint"
     )
 
-    val leftBg by animateColorAsState(
-        targetValue = if (leftPull > 0.12f) passAccent.copy(alpha = 0.14f * leftPull + 0.04f) else surfaceBg,
+    val leftFill by animateColorAsState(
+        targetValue = if (leftPull > 0.12f) {
+            AccentRose.copy(alpha = 0.35f + 0.55f * leftPull)
+        } else {
+            AccentRose.copy(alpha = if (isDark) 0.12f else 0.10f)
+        },
         animationSpec = tween(140),
-        label = "leftPillBg"
+        label = "dockLeftFill"
     )
-    val rightBg by animateColorAsState(
-        targetValue = if (rightPull > 0.12f) accentBlue.copy(alpha = 0.16f * rightPull + 0.04f) else surfaceBg,
+    val rightFill by animateColorAsState(
+        targetValue = if (rightPull > 0.12f) {
+            likeAccent.copy(alpha = 0.35f + 0.55f * rightPull)
+        } else {
+            likeAccent.copy(alpha = if (isDark) 0.12f else 0.10f)
+        },
         animationSpec = tween(140),
-        label = "rightPillBg"
-    )
-
-    val leftBorder by animateColorAsState(
-        targetValue = if (leftPull > 0.12f) passAccent.copy(alpha = 0.55f) else borderColor,
-        animationSpec = tween(140),
-        label = "leftPillBorder"
-    )
-    val rightBorder by animateColorAsState(
-        targetValue = if (rightPull > 0.12f) accentBlue.copy(alpha = 0.6f) else borderColor,
-        animationSpec = tween(140),
-        label = "rightPillBorder"
+        label = "dockRightFill"
     )
 
+    val dockShape = RoundedCornerShape(30.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 18.dp, start = 4.dp, end = 4.dp),
+            .padding(top = 18.dp, bottom = 14.dp)
+            .then(
+                if (!isDark) {
+                    Modifier.shadow(
+                        elevation = 10.dp,
+                        shape = dockShape,
+                        spotColor = Color.Black.copy(alpha = 0.10f)
+                    )
+                } else Modifier
+            )
+            .clip(dockShape)
+            .background(surfaceBg)
+            .border(
+                width = 1.dp,
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        AccentRose.copy(alpha = 0.25f + 0.5f * leftPull),
+                        borderColor,
+                        likeAccent.copy(alpha = 0.25f + 0.5f * rightPull)
+                    )
+                ),
+                shape = dockShape
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left Pass Pill
+        // Left Pass Circle
         Box(
             modifier = Modifier
-                .width(72.dp)
-                .height(46.dp)
+                .size(54.dp)
                 .scale(leftScale)
-                .alpha(1f - 0.3f * rightPull)
-                .clip(RoundedCornerShape(23.dp))
-                .background(leftBg)
-                .border(1.dp, leftBorder, RoundedCornerShape(23.dp))
+                .alpha(1f - 0.35f * rightPull)
+                .clip(CircleShape)
+                .background(leftFill)
+                .border(1.2.dp, AccentRose.copy(alpha = if (leftPull > 0.1f) 0.9f else 0.45f), CircleShape)
                 .clickable(enabled = controlsEnabled, onClick = onPassClick),
             contentAlignment = Alignment.Center
         ) {
             MinimalArrowIcon(
                 pointLeft = true,
                 color = leftTint,
-                modifier = Modifier.width(26.dp).height(16.dp)
+                modifier = Modifier.width(24.dp).height(15.dp)
             )
         }
 
-        // Center Minimalist Label + Subtle Progress Dots
+        // Center Status: ‹ Swipe it › + Glowing Slots
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = stringResource(Res.string.discover_swipe_it),
-                color = if (isDark) Color(0xFFA8B3CF) else accentBlue.copy(alpha = 0.9f),
+                text = "‹ ${stringResource(Res.string.discover_swipe_it)} ›",
+                color = if (isDark) Color(0xFFC7CEDE) else Color(0xFF2D3342),
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 1.2.sp
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 repeat(targetLikesCount) { idx ->
                     val filled = idx < likedCount
-                    val dotColor by animateColorAsState(
-                        targetValue = if (filled) accentBlue else onBgColor.copy(alpha = 0.16f),
-                        animationSpec = tween(220),
-                        label = "bottomDotColor"
-                    )
                     Box(
                         modifier = Modifier
-                            .size(width = if (filled) 12.dp else 5.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(dotColor)
+                            .size(width = if (filled) 16.dp else 7.dp, height = 5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                if (filled) {
+                                    Brush.horizontalGradient(listOf(AccentIndigo, AccentEmerald))
+                                } else {
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            onBgColor.copy(alpha = 0.16f),
+                                            onBgColor.copy(alpha = 0.16f)
+                                        )
+                                    )
+                                }
+                            )
                     )
                 }
             }
         }
 
-        // Right Like Pill
+        // Right Like Circle
         Box(
             modifier = Modifier
-                .width(72.dp)
-                .height(46.dp)
+                .size(54.dp)
                 .scale(rightScale)
-                .alpha(1f - 0.3f * leftPull)
-                .clip(RoundedCornerShape(23.dp))
-                .background(rightBg)
-                .border(1.dp, rightBorder, RoundedCornerShape(23.dp))
+                .alpha(1f - 0.35f * leftPull)
+                .clip(CircleShape)
+                .background(rightFill)
+                .border(1.2.dp, likeAccent.copy(alpha = if (rightPull > 0.1f) 0.9f else 0.45f), CircleShape)
                 .clickable(enabled = controlsEnabled, onClick = onLikeClick),
             contentAlignment = Alignment.Center
         ) {
             MinimalArrowIcon(
                 pointLeft = false,
                 color = rightTint,
-                modifier = Modifier.width(26.dp).height(16.dp)
+                modifier = Modifier.width(24.dp).height(15.dp)
             )
         }
     }
@@ -990,11 +1415,11 @@ private fun MinimalArrowIcon(
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
-        val strokePx = 1.8.dp.toPx()
+        val strokePx = 2.dp.toPx()
         val cy = size.height / 2f
-        val startX = size.width * 0.12f
-        val endX = size.width * 0.88f
-        val headLength = size.height * 0.34f
+        val startX = size.width * 0.10f
+        val endX = size.width * 0.90f
+        val headLength = size.height * 0.36f
 
         val path = Path().apply {
             if (pointLeft) {
@@ -1143,23 +1568,28 @@ private fun DiscoverPosterCardContent(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    val cardShape = RoundedCornerShape(22.dp)
-    val cardBorderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+    val cardShape = RoundedCornerShape(24.dp)
+    val cardBorderColor = when {
+        swipeProgress > 0.15f -> AccentEmerald.copy(alpha = 0.55f * swipeProgress)
+        swipeProgress < -0.15f -> AccentRose.copy(alpha = 0.55f * abs(swipeProgress))
+        isDark -> Color.White.copy(alpha = 0.11f)
+        else -> Color.Black.copy(alpha = 0.08f)
+    }
 
     Box(
         modifier = modifier
             .then(
                 if (!isDark) {
                     Modifier.shadow(
-                        elevation = 14.dp,
+                        elevation = 16.dp,
                         shape = cardShape,
-                        spotColor = Color.Black.copy(alpha = 0.2f)
+                        spotColor = AccentIndigo.copy(alpha = 0.22f)
                     )
                 } else Modifier
             )
             .clip(cardShape)
-            .background(if (isDark) Color(0xFF17181E) else Color(0xFFE8E9EF))
-            .border(1.dp, cardBorderColor, cardShape)
+            .background(if (isDark) Color(0xFF151720) else Color(0xFFE6E8F0))
+            .border(1.2.dp, cardBorderColor, cardShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         AsyncImage(
@@ -1170,131 +1600,177 @@ private fun DiscoverPosterCardContent(
             error = rememberVectorPainter(Icons.Default.Warning)
         )
 
-        // Subtle top gradient for genre chip legibility
+        // Top Scrim Gradient for badges
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(100.dp)
+                .height(105.dp)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.45f),
+                            Color.Black.copy(alpha = 0.52f),
                             Color.Transparent
                         )
                     )
                 )
         )
 
+        // Rich Bottom Scrim Gradient
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .height(280.dp)
+                .height(295.dp)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.62f),
-                            Color.Black.copy(alpha = 0.94f)
+                            Color(0xFF0A0B10).copy(alpha = 0.65f),
+                            Color(0xFF0A0B10).copy(alpha = 0.96f)
                         )
                     )
                 )
         )
 
-        // Top-left Frosted Genre Pills
-        val genreResList = remember(item.genreIds) {
-            item.genreIds.mapNotNull { resolveGenreNameRes(it) }.distinct().take(3)
+        // Top-Left Genre Pills with Colored Dots + Top-Right Year/Type Badge
+        val typeLabel = when (item.mediaType) {
+            MediaType.MOVIE -> stringResource(Res.string.home_movie)
+            MediaType.SERIAL -> stringResource(Res.string.home_serial)
+            MediaType.ANIME -> stringResource(Res.string.home_anime)
         }
-        if (genreResList.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+        val genreList = remember(item.genreIds) {
+            item.genreIds.mapNotNull { id ->
+                resolveGenreNameRes(id)?.let { id to it }
+            }.distinctBy { it.second }.take(2)
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Row(
+                modifier = Modifier.weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                genreResList.forEach { res ->
-                    Box(
+                genreList.forEach { (genreId, res) ->
+                    val dotColor = resolveGenreColor(genreId)
+                    Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xFF12141A).copy(alpha = 0.56f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
-                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                            .background(Color(0xFF0E1016).copy(alpha = 0.64f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(50))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(res),
-                            color = Color.White.copy(alpha = 0.94f),
+                            color = Color.White,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            val yearTypeText = if (item.releaseYear.isNotBlank()) {
+                "${item.releaseYear} • $typeLabel"
+            } else {
+                typeLabel
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF0E1016).copy(alpha = 0.64f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = yearTypeText,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
         }
 
+        // Frosted Swipe Reaction Badges
         if (swipeProgress > 0.08f) {
-            val badgeAlpha = ((swipeProgress - 0.08f) / 0.55f).coerceIn(0f, 1f)
-            val likeColor = Color(0xFF8AA8E6)
+            val badgeAlpha = ((swipeProgress - 0.08f) / 0.50f).coerceIn(0f, 1f)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(top = 60.dp, start = 18.dp)
+                    .padding(top = 62.dp, start = 18.dp)
                     .alpha(badgeAlpha)
-                    .scale(0.94f + 0.06f * badgeAlpha)
+                    .scale(0.92f + 0.08f * badgeAlpha)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF12141A).copy(alpha = 0.78f))
-                    .border(1.dp, likeColor.copy(alpha = 0.65f), RoundedCornerShape(50))
+                    .background(Color(0xFF0D1F18).copy(alpha = 0.85f))
+                    .border(1.4.dp, AccentEmerald, RoundedCornerShape(50))
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = likeColor,
+                    tint = AccentEmerald,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(Res.string.discover_like_stamp),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.4.sp
+                    color = AccentEmerald,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.3.sp
                 )
             }
         } else if (swipeProgress < -0.08f) {
-            val badgeAlpha = ((abs(swipeProgress) - 0.08f) / 0.55f).coerceIn(0f, 1f)
-            val passColor = Color(0xFFD97373)
+            val badgeAlpha = ((abs(swipeProgress) - 0.08f) / 0.50f).coerceIn(0f, 1f)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 60.dp, end = 18.dp)
+                    .padding(top = 62.dp, end = 18.dp)
                     .alpha(badgeAlpha)
-                    .scale(0.94f + 0.06f * badgeAlpha)
+                    .scale(0.92f + 0.08f * badgeAlpha)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF12141A).copy(alpha = 0.78f))
-                    .border(1.dp, passColor.copy(alpha = 0.65f), RoundedCornerShape(50))
+                    .background(Color(0xFF241013).copy(alpha = 0.85f))
+                    .border(1.4.dp, AccentRose, RoundedCornerShape(50))
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = null,
-                    tint = passColor,
+                    tint = AccentRose,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(Res.string.discover_nope_stamp),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.4.sp
+                    color = AccentRose,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.3.sp
                 )
             }
         }
 
-        // Bottom Text & Frosted Rating Pill
+        // Bottom Title, Metadata, Rating & Overview
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -1310,34 +1786,23 @@ private fun DiscoverPosterCardContent(
                     Text(
                         text = item.title,
                         color = Color.White,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.4).sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.height(5.dp))
-
                     val runtimeText = formatRuntime(item.runtimeMinutes)
-                    val typeLabel = when (item.mediaType) {
-                        MediaType.MOVIE -> stringResource(Res.string.home_movie)
-                        MediaType.SERIAL -> stringResource(Res.string.home_serial)
-                        MediaType.ANIME -> stringResource(Res.string.home_anime)
-                    }
                     val metaParts = buildList {
                         item.director?.takeIf { it.isNotBlank() }?.let {
                             add(stringResource(Res.string.directed_by, it))
                         }
-                        if (runtimeText != null) {
-                            add(runtimeText)
-                        } else {
-                            if (item.releaseYear.isNotBlank()) add(item.releaseYear)
-                            add(typeLabel)
-                        }
+                        if (runtimeText != null) add(runtimeText)
                     }
 
                     if (metaParts.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(5.dp))
                         Text(
                             text = metaParts.joinToString(" • "),
                             color = Color.White.copy(alpha = 0.78f),
@@ -1348,33 +1813,33 @@ private fun DiscoverPosterCardContent(
                     }
                 }
 
-                // Sleek Frosted Rating Pill
-                val starTint = when {
-                    ratingSource == DiscoverRatingSource.OMNI && item.formattedOmniRating != null -> Color(0xFF7B96CC)
-                    else -> Color(0xFFE5B84B)
+                // Glowing Frosted Rating Badge
+                val badgeAccent = when {
+                    ratingSource == DiscoverRatingSource.OMNI && item.formattedOmniRating != null -> AccentIndigo
+                    else -> AccentGold
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xFF14161D).copy(alpha = 0.78f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .background(Color(0xFF12141E).copy(alpha = 0.84f))
+                            .border(1.dp, badgeAccent.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Star,
                             contentDescription = null,
-                            tint = starTint,
-                            modifier = Modifier.size(13.dp)
+                            tint = badgeAccent,
+                            modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = item.displayRating,
                             color = Color.White,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
                     if (ratingSource != DiscoverRatingSource.TMDB && item.formattedOmniRating != null) {
@@ -1385,7 +1850,7 @@ private fun DiscoverPosterCardContent(
                             } else {
                                 "${stringResource(Res.string.review_tmdb_label)} + ${stringResource(Res.string.review_omni_label)}"
                             },
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = Color.White.copy(alpha = 0.72f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1400,7 +1865,7 @@ private fun DiscoverPosterCardContent(
             }
             Text(
                 text = displayOverview,
-                color = Color.White.copy(alpha = 0.74f),
+                color = Color.White.copy(alpha = 0.76f),
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 maxLines = 3,
@@ -1426,12 +1891,12 @@ private fun formatRuntime(runtimeMinutes: Int?): String? {
 private fun DiscoverDeckSkeleton() {
     val isDark = isSystemInDarkTheme()
     val shimmerBrush = rememberOmniShimmerBrush()
-    val secondaryText = if (isDark) Color(0xFF8E93A2) else Color(0xFF666B78)
+    val secondaryText = if (isDark) Color(0xFF9399AD) else Color(0xFF636878)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(shimmerBrush),
         contentAlignment = Alignment.Center
     ) {
@@ -1439,23 +1904,23 @@ private fun DiscoverDeckSkeleton() {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .clip(RoundedCornerShape(18.dp))
-                .background(if (isDark) Color(0xFF12141A).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.88f))
+                .background(if (isDark) Color(0xFF12141E).copy(alpha = 0.80f) else Color.White.copy(alpha = 0.90f))
                 .border(
                     1.dp,
-                    if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
+                    if (isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.06f),
                     RoundedCornerShape(18.dp)
                 )
                 .padding(horizontal = 24.dp, vertical = 18.dp)
         ) {
             CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
+                color = AccentIndigo,
                 strokeWidth = 2.5.dp,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(30.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(Res.string.discover_loading_deck),
-                color = if (isDark) Color.White.copy(alpha = 0.9f) else secondaryText,
+                color = if (isDark) Color.White else secondaryText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -1475,42 +1940,39 @@ private fun DiscoverEmptyOrErrorState(
     onShowPartialClick: (() -> Unit)?
 ) {
     val isDark = isSystemInDarkTheme()
-    val cardBg = if (isDark) Color(0xFF17181D) else Color.White
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+    val cardBg = if (isDark) Color(0xFF151720) else Color.White
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
     val onBgColor = MaterialTheme.colorScheme.onBackground
-    val secondaryText = if (isDark) Color(0xFF8E93A2) else Color(0xFF666B78)
-    val primary = MaterialTheme.colorScheme.primary
-    val accent = if (isDark) Color(0xFF7B96CC) else primary
+    val secondaryText = if (isDark) Color(0xFF9399AD) else Color(0xFF636878)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(cardBg)
-            .border(1.dp, borderColor, RoundedCornerShape(22.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(24.dp))
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(accent.copy(alpha = 0.12f))
-                .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(16.dp)),
+                .size(60.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(AccentIndigo, AccentDeepBlue))),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Explore,
                 contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(28.dp)
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = title,
             color = onBgColor,
-            fontSize = 19.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
@@ -1523,13 +1985,16 @@ private fun DiscoverEmptyOrErrorState(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(22.dp))
-        Button(
-            onClick = onPrimaryClick,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = Color.White)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.horizontalGradient(listOf(AccentIndigo, AccentDeepBlue)))
+                .clickable(onClick = onPrimaryClick),
+            contentAlignment = Alignment.Center
         ) {
-            Text(text = primaryButtonText, fontWeight = FontWeight.SemiBold)
+            Text(text = primaryButtonText, color = Color.White, fontWeight = FontWeight.SemiBold)
         }
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedButton(
@@ -1545,8 +2010,8 @@ private fun DiscoverEmptyOrErrorState(
             TextButton(onClick = onShowPartialClick) {
                 Text(
                     text = stringResource(Res.string.discover_show_partial_matches, partialCount),
-                    color = accent,
-                    fontWeight = FontWeight.SemiBold
+                    color = AccentEmerald,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -1560,49 +2025,48 @@ private fun DiscoverMatchedContent(
     onCardClick: (DiscoverCardItem) -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val bgColor = if (isDark) Color(0xFF101114) else Color(0xFFFAFAFA)
-    val cardBg = if (isDark) Color(0xFF17181D) else Color.White
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+    val fadeColor = if (isDark) Color(0xFF0D0E13) else Color(0xFFF5F6FA)
+    val cardBg = if (isDark) Color(0xFF151720).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
     val onBgColor = MaterialTheme.colorScheme.onBackground
-    val secondaryText = if (isDark) Color(0xFF8E93A2) else Color(0xFF666B78)
-    val primary = MaterialTheme.colorScheme.primary
-    val accent = if (isDark) Color(0xFF7B96CC) else primary
+    val secondaryText = if (isDark) Color(0xFF9399AD) else Color(0xFF636878)
+    val primaryGradient = Brush.horizontalGradient(listOf(AccentIndigo, AccentDeepBlue))
+    val winnerGradient = Brush.linearGradient(listOf(AccentEmerald, AccentIndigo, AccentDeepBlue))
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 92.dp)
         ) {
-            // Minimalist Matched Pill Badge
-            Box(
+            // Matched Pill Badge
+            Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(accent.copy(alpha = 0.14f))
-                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .background(AccentEmerald.copy(alpha = if (isDark) 0.16f else 0.12f))
+                    .border(1.dp, AccentEmerald.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            Res.string.discover_matched_badge,
-                            state.likedItems.size,
-                            state.targetLikesCount
-                        ),
-                        color = accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = AccentEmerald,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(
+                        Res.string.discover_matched_badge,
+                        state.likedItems.size,
+                        state.targetLikesCount
+                    ),
+                    color = AccentEmerald,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1611,7 +2075,7 @@ private fun DiscoverMatchedContent(
                 text = stringResource(Res.string.discover_matched_title),
                 color = onBgColor,
                 fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.5).sp
             )
 
@@ -1626,115 +2090,136 @@ private fun DiscoverMatchedContent(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Random Winner Picker Button
+            // Random Winner Picker Gradient Action Card
             if (state.likedItems.size > 1) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(cardBg)
-                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            spotColor = AccentDeepBlue.copy(alpha = 0.35f)
+                        )
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(primaryGradient)
                         .clickable { onEvent(DiscoverEvent.OnSurpriseMeClicked) }
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(Res.string.discover_surprise_me),
-                        color = accent,
+                        color = Color.White,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
             }
 
-            // 3 Picked Cards
-            state.likedItems.forEach { item ->
+            // Cinema Showcase Cards (#1, #2, #3)
+            state.likedItems.forEachIndexed { index, item ->
                 val isWinner = state.highlightedWinnerId == item.id
                 val isAddedToPlan = item.id in state.addedToPlanIds
                 val isAddingToPlan = item.id in state.addingToPlanIds
-
-                val cardBorderColor by animateColorAsState(
-                    if (isWinner) accent else borderColor,
-                    label = "matchedCardBorder"
-                )
                 val scale by animateFloatAsState(
-                    if (isWinner) 1.012f else 1f,
+                    if (isWinner) 1.015f else 1f,
                     label = "matchedCardScale"
                 )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 14.dp)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
+                val cardModifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .then(
+                        if (!isDark) {
+                            Modifier.shadow(
+                                elevation = if (isWinner) 12.dp else 4.dp,
+                                shape = RoundedCornerShape(20.dp),
+                                spotColor = if (isWinner) AccentEmerald.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.08f)
+                            )
+                        } else Modifier
+                    )
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(cardBg)
+                    .then(
+                        if (isWinner) {
+                            Modifier.border(1.8.dp, winnerGradient, RoundedCornerShape(20.dp))
+                        } else {
+                            Modifier.border(1.dp, borderColor, RoundedCornerShape(20.dp))
                         }
-                        .then(
-                            if (!isDark) {
-                                Modifier.shadow(
-                                    elevation = if (isWinner) 8.dp else 3.dp,
-                                    shape = RoundedCornerShape(18.dp),
-                                    spotColor = if (isWinner) accent.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.08f)
-                                )
-                            } else Modifier
-                        )
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(cardBg)
-                        .border(
-                            width = if (isWinner) 1.5.dp else 1.dp,
-                            color = cardBorderColor,
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                        .clickable { onCardClick(item) }
-                        .padding(14.dp)
-                ) {
+                    )
+                    .clickable { onCardClick(item) }
+                    .padding(14.dp)
+
+                Column(modifier = cardModifier) {
                     if (isWinner) {
                         Row(
                             modifier = Modifier
                                 .padding(bottom = 10.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(accent.copy(alpha = 0.14f))
-                                .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50))
+                                .background(winnerGradient)
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
-                                tint = accent,
+                                tint = Color.White,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = stringResource(Res.string.discover_winner_badge),
-                                color = accent,
+                                color = Color.White,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
 
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        AsyncImage(
-                            model = item.posterUrl,
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
+                        Box(
                             modifier = Modifier
-                                .width(88.dp)
+                                .width(92.dp)
                                 .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(12.dp)),
-                            error = rememberVectorPainter(Icons.Default.Warning)
-                        )
+                                .clip(RoundedCornerShape(14.dp))
+                        ) {
+                            AsyncImage(
+                                model = item.posterUrl,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                                error = rememberVectorPainter(Icons.Default.Warning)
+                            )
+                            // Numbered Pick Badge (#1, #2, #3)
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF0E1016).copy(alpha = 0.78f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "#${index + 1}",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
 
                         Spacer(modifier = Modifier.width(14.dp))
 
@@ -1742,8 +2227,8 @@ private fun DiscoverMatchedContent(
                             Text(
                                 text = item.title,
                                 color = onBgColor,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1767,77 +2252,56 @@ private fun DiscoverMatchedContent(
                                 Spacer(modifier = Modifier.height(8.dp))
                             }
 
-                            // Clean Rating Chips
+                            // Rating Chips
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isDark) Color(0xFF1F2128) else Color(0xFFF3F4F8))
-                                        .border(0.8.dp, borderColor, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = Color(0xFFE5B84B),
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "${item.formattedTmdbRating} ${stringResource(Res.string.review_tmdb_label)}",
-                                        color = onBgColor,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
+                                MatchedRatingPill(
+                                    text = "${item.formattedTmdbRating} ${stringResource(Res.string.review_tmdb_label)}",
+                                    starColor = AccentGold,
+                                    bgColor = AccentGold.copy(alpha = if (isDark) 0.16f else 0.12f),
+                                    borderColor = AccentGold.copy(alpha = 0.35f),
+                                    textColor = onBgColor
+                                )
 
                                 if (item.formattedOmniRating != null) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(accent.copy(alpha = 0.14f))
-                                            .border(0.8.dp, accent.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Star,
-                                            contentDescription = null,
-                                            tint = accent,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "${item.formattedOmniRating} ${stringResource(Res.string.review_omni_label)}",
-                                            color = onBgColor,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
+                                    MatchedRatingPill(
+                                        text = "${item.formattedOmniRating} ${stringResource(Res.string.review_omni_label)}",
+                                        starColor = AccentIndigo,
+                                        bgColor = AccentIndigo.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                        borderColor = AccentIndigo.copy(alpha = 0.38f),
+                                        textColor = onBgColor
+                                    )
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            val genreBadges = item.genreIds.mapNotNull { resolveGenreNameRes(it) }.distinct().take(2)
+                            val genreBadges = item.genreIds.mapNotNull { id ->
+                                resolveGenreNameRes(id)?.let { id to it }
+                            }.distinctBy { it.second }.take(2)
                             if (genreBadges.isNotEmpty()) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    genreBadges.forEach { res ->
-                                        Box(
+                                    genreBadges.forEach { (genreId, res) ->
+                                        val dotColor = resolveGenreColor(genreId)
+                                        Row(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(
-                                                    if (isDark) Color(0xFF1F2128) else Color(0xFFF3F4F8)
-                                                )
-                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                .background(if (isDark) Color(0xFF1F2230) else Color(0xFFF3F4FA))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(dotColor)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
                                             Text(
                                                 text = stringResource(res),
                                                 color = secondaryText,
@@ -1872,25 +2336,25 @@ private fun DiscoverMatchedContent(
                         OutlinedButton(
                             onClick = { onEvent(DiscoverEvent.OnAddToPlanToWatch(item)) },
                             enabled = !isAddedToPlan && !isAddingToPlan,
-                            modifier = Modifier.weight(1f).height(40.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (isAddedToPlan) accent else borderColor
+                                if (isAddedToPlan) AccentEmerald else borderColor
                             )
                         ) {
                             if (isAddingToPlan) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
-                                    color = accent
+                                    color = AccentIndigo
                                 )
                             } else {
                                 Icon(
                                     imageVector = if (isAddedToPlan) Icons.Default.Check else Icons.Default.TurnedInNot,
                                     contentDescription = null,
-                                    tint = if (isAddedToPlan) accent else onBgColor.copy(alpha = 0.85f),
+                                    tint = if (isAddedToPlan) AccentEmerald else onBgColor.copy(alpha = 0.85f),
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -1898,29 +2362,30 @@ private fun DiscoverMatchedContent(
                                     text = stringResource(
                                         if (isAddedToPlan) Res.string.discover_added_to_plan else Res.string.discover_add_to_plan
                                     ),
-                                    color = if (isAddedToPlan) accent else onBgColor.copy(alpha = 0.85f),
+                                    color = if (isAddedToPlan) AccentEmerald else onBgColor.copy(alpha = 0.85f),
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
-                        Button(
-                            onClick = { onCardClick(item) },
-                            modifier = Modifier.weight(1f).height(40.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = primary,
-                                contentColor = Color.White
-                            )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(primaryGradient)
+                                .clickable { onCardClick(item) }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = stringResource(Res.string.discover_open_details),
+                                color = Color.White,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1930,19 +2395,29 @@ private fun DiscoverMatchedContent(
             }
         }
 
-        // Bottom Actions: Change Filters & Swipe Again
+        // Bottom Sticky Actions
         Row(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(bgColor)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            fadeColor.copy(alpha = 0f),
+                            fadeColor.copy(alpha = 0.94f),
+                            fadeColor
+                        )
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             OutlinedButton(
                 onClick = { onEvent(DiscoverEvent.OnBackToSetup) },
                 modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, borderColor)
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, borderColor),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = cardBg)
             ) {
                 Icon(
                     imageVector = Icons.Default.Tune,
@@ -1955,35 +2430,96 @@ private fun DiscoverMatchedContent(
                     text = stringResource(Res.string.discover_change_filters),
                     color = onBgColor.copy(alpha = 0.85f),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Button(
-                onClick = { onEvent(DiscoverEvent.OnSwipeAgain) },
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = primary,
-                    contentColor = Color.White
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(Res.string.discover_swipe_again),
-                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(primaryGradient)
+                    .clickable { onEvent(DiscoverEvent.OnSwipeAgain) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(Res.string.discover_swipe_again),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun MatchedRatingPill(
+    text: String,
+    starColor: Color,
+    bgColor: Color,
+    borderColor: Color,
+    textColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .border(0.8.dp, borderColor, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.Star,
+            contentDescription = null,
+            tint = starColor,
+            modifier = Modifier.size(12.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun resolveGenreColor(genreId: Int): Color {
+    return when (genreId) {
+        28, 10759 -> Color(0xFFD32F2F)
+        12 -> Color(0xFFF57C00)
+        16 -> Color(0xFF2E7D32)
+        35 -> Color(0xFFF57F17)
+        80 -> Color(0xFF1565C0)
+        99 -> Color(0xFF6A1B9A)
+        18 -> Color(0xFF00838F)
+        10751 -> Color(0xFF0277BD)
+        14 -> Color(0xFF4527A0)
+        36 -> Color(0xFF6D4C41)
+        27 -> Color(0xFFE55353)
+        10402 -> Color(0xFFC2185B)
+        9648 -> Color(0xFF3949AB)
+        10749 -> Color(0xFFD84315)
+        878, 10765 -> Color(0xFF00897B)
+        53 -> Color(0xFF546E7A)
+        10752, 10768 -> Color(0xFF558B2F)
+        37 -> Color(0xFF8D6E63)
+        10762 -> Color(0xFFE91E63)
+        else -> AccentIndigo
     }
 }

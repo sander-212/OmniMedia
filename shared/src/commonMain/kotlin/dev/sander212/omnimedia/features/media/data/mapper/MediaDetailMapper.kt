@@ -1,7 +1,8 @@
 package dev.sander212.omnimedia.features.media.data.mapper
 
-import dev.sander212.omnimedia.core.utils.getDeviceLanguage
+import dev.sander212.omnimedia.core.utils.isUkrainianOrRussianLocale
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaDetailDto
+import dev.sander212.omnimedia.features.media.data.remote.dto.TranslationDto
 import dev.sander212.omnimedia.features.media.data.remote.dto.VideoDto
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
@@ -10,8 +11,23 @@ import kotlin.math.round
 fun MediaDetailDto.toDomain(): MediaDetail {
     val baseImageUrl = "https://image.tmdb.org/t/p/w185"
     val posterBaseUrl = "https://image.tmdb.org/t/p/w500"
-    val deviceLang = getDeviceLanguage().substringBefore("-").lowercase()
-    val resolvedTitle = title ?: name ?: ""
+    val isUkOrRu = isUkrainianOrRussianLocale()
+    val translationsList = translations?.translations.orEmpty()
+    val primaryTitle = title ?: name ?: ""
+
+    val resolvedTitle = if (isUkOrRu) {
+        translationsList.findTitle("uk", "UA")
+            ?: primaryTitle.takeIf { it.containsCyrillic() }
+            ?: translationsList.findTitle("ru", "RU")
+            ?: translationsList.findTitle("en", "US")
+            ?: translationsList.findTitle("en")
+            ?: primaryTitle
+    } else {
+        translationsList.findTitle("en", "US")
+            ?: translationsList.findTitle("en")
+            ?: primaryTitle
+    }
+
     val resolvedPoster = posterPath?.let { "$posterBaseUrl$it" } ?: ""
     val resolvedRating = voteAverage?.let { (round(it * 10) / 10).toString() } ?: "0.0"
 
@@ -28,11 +44,21 @@ fun MediaDetailDto.toDomain(): MediaDetail {
                 else -> 3
             }
         }.thenBy { video ->
-            when (video.iso6391?.lowercase()) {
-                deviceLang -> 0
-                "en" -> 1
-                "ja" -> 2
-                else -> 3
+            val videoLang = video.iso6391?.lowercase()
+            if (isUkOrRu) {
+                when (videoLang) {
+                    "uk" -> 0
+                    "ru" -> 1
+                    "en" -> 2
+                    "ja" -> 3
+                    else -> 4
+                }
+            } else {
+                when (videoLang) {
+                    "en" -> 0
+                    "ja" -> 1
+                    else -> 2
+                }
             }
         }.thenByDescending { it.official == true }
     ).firstOrNull()
@@ -46,20 +72,22 @@ fun MediaDetailDto.toDomain(): MediaDetail {
                 it.job.equals("Executive Producer", ignoreCase = true)
     }
 
-    val resolvedOverview = overview?.takeIf { it.isNotBlank() }
-        ?: translations?.translations
-            ?.firstOrNull { it.iso6391.equals(deviceLang, ignoreCase = true) && !it.data?.overview.isNullOrBlank() }
-            ?.data?.overview
-        ?: translations?.translations
-            ?.firstOrNull { it.iso6391.equals("en", ignoreCase = true) && it.iso31661.equals("US", ignoreCase = true) && !it.data?.overview.isNullOrBlank() }
-            ?.data?.overview
-        ?: translations?.translations
-            ?.firstOrNull { it.iso6391.equals("en", ignoreCase = true) && !it.data?.overview.isNullOrBlank() }
-            ?.data?.overview
-        ?: "Synopsis is not available."
+    val resolvedOverview = if (isUkOrRu) {
+        overview?.takeIf { it.isNotBlank() }
+            ?: translationsList.findOverview("uk", "UA")
+            ?: translationsList.findOverview("ru", "RU")
+            ?: translationsList.findOverview("en", "US")
+            ?: translationsList.findOverview("en")
+            ?: "Опис відсутній."
+    } else {
+        overview?.takeIf { it.isNotBlank() }
+            ?: translationsList.findOverview("en", "US")
+            ?: translationsList.findOverview("en")
+            ?: "Synopsis is not available."
+    }
 
     val localizedGenres = genres?.map { genre ->
-        if (deviceLang == "uk") localizeGenreNameUk(genre.id, genre.name) else genre.name
+        if (isUkOrRu) localizeGenreNameUk(genre.id, genre.name) else genre.name
     } ?: emptyList()
 
     return MediaDetail(
@@ -82,6 +110,32 @@ fun MediaDetailDto.toDomain(): MediaDetail {
         voteCount = voteCount ?: 0,
         runtimeMinutes = runtime?.takeIf { it > 0 } ?: episodeRunTime?.firstOrNull { it > 0 }
     )
+}
+
+private fun String.containsCyrillic(): Boolean {
+    return any { it in '\u0400'..'\u04FF' }
+}
+
+private fun List<TranslationDto>.findTitle(iso6391: String, preferredRegion: String? = null): String? {
+    val matches = filter {
+        it.iso6391.equals(iso6391, ignoreCase = true) &&
+            (!it.data?.title.isNullOrBlank() || !it.data?.name.isNullOrBlank())
+    }
+    val chosen = preferredRegion?.let { region ->
+        matches.firstOrNull { it.iso31661.equals(region, ignoreCase = true) }
+    } ?: matches.firstOrNull()
+    return chosen?.data?.title?.takeIf { it.isNotBlank() }
+        ?: chosen?.data?.name?.takeIf { it.isNotBlank() }
+}
+
+private fun List<TranslationDto>.findOverview(iso6391: String, preferredRegion: String? = null): String? {
+    val matches = filter {
+        it.iso6391.equals(iso6391, ignoreCase = true) && !it.data?.overview.isNullOrBlank()
+    }
+    val chosen = preferredRegion?.let { region ->
+        matches.firstOrNull { it.iso31661.equals(region, ignoreCase = true) }
+    } ?: matches.firstOrNull()
+    return chosen?.data?.overview?.takeIf { it.isNotBlank() }
 }
 
 private fun localizeGenreNameUk(id: Int?, rawName: String): String {
