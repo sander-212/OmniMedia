@@ -2,6 +2,7 @@ package dev.sander212.omnimedia.core.ui.components
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
@@ -19,6 +20,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -97,6 +100,23 @@ private fun rememberTextFieldValueBridge(
 }
 
 @Composable
+private fun rememberResolvedKeyboardActions(keyboardActions: KeyboardActions): KeyboardActions {
+    if (keyboardActions != KeyboardActions.Default) return keyboardActions
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val dismiss: KeyboardActionScope.() -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
+    return KeyboardActions(
+        onDone = dismiss,
+        onSearch = dismiss,
+        onGo = dismiss,
+        onSend = dismiss
+    )
+}
+
+@Composable
 fun OmniOutlinedTextField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -128,6 +148,7 @@ fun OmniOutlinedTextField(
         onValueChange = onValueChange,
         valueFilter = valueFilter
     )
+    val resolvedKeyboardActions = rememberResolvedKeyboardActions(keyboardActions)
 
     OutlinedTextField(
         value = tfv,
@@ -146,7 +167,7 @@ fun OmniOutlinedTextField(
         isError = isError,
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
+        keyboardActions = resolvedKeyboardActions,
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
@@ -183,6 +204,7 @@ fun OmniBasicTextField(
         onValueChange = onValueChange,
         valueFilter = valueFilter
     )
+    val resolvedKeyboardActions = rememberResolvedKeyboardActions(keyboardActions)
 
     BasicTextField(
         value = tfv,
@@ -192,7 +214,7 @@ fun OmniBasicTextField(
         readOnly = readOnly,
         textStyle = textStyle,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
+        keyboardActions = resolvedKeyboardActions,
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,

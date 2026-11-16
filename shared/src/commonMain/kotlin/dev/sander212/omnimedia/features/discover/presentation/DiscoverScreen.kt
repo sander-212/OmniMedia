@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,10 +78,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -89,6 +92,8 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -277,12 +282,33 @@ private fun DiscoverSetupContent(
     val onBgColor = MaterialTheme.colorScheme.onBackground
     val secondaryText = if (isDark) Color(0xFF9399AD) else Color(0xFF636878)
     val primaryGradient = Brush.horizontalGradient(listOf(AccentIndigo, AccentDeepBlue))
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scrollState = rememberScrollState()
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    LaunchedEffect(scrollState.isScrollInProgress) {
+        if (scrollState.isScrollInProgress) {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                )
+            }
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 98.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -615,35 +641,91 @@ private fun DiscoverSetupContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Box(
+                var isYearFocused by remember { mutableStateOf(false) }
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(trackBg)
-                        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                        .border(
+                            width = if (isYearFocused) 1.2.dp else 1.dp,
+                            color = if (isYearFocused) AccentIndigo else borderColor,
+                            shape = RoundedCornerShape(14.dp)
+                        )
                         .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (state.exactYear.isEmpty()) {
-                        Text(
-                            text = stringResource(Res.string.filter_exact_year_hint),
-                            color = secondaryText.copy(alpha = 0.72f),
-                            fontSize = 13.sp
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (state.exactYear.isEmpty()) {
+                            Text(
+                                text = stringResource(Res.string.filter_exact_year_hint),
+                                color = secondaryText.copy(alpha = 0.72f),
+                                fontSize = 13.sp
+                            )
+                        }
+                        OmniBasicTextField(
+                            value = state.exactYear,
+                            onValueChange = { next ->
+                                onEvent(DiscoverEvent.OnExactYearChanged(next))
+                                if (next.length == 4 && state.exactYear.length < 4) {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                }
+                            },
+                            valueFilter = { s -> s.filter { char -> char.isDigit() }.take(4) },
+                            textStyle = TextStyle(color = onBgColor, fontSize = 14.sp),
+                            cursorBrush = SolidColor(AccentIndigo),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { isYearFocused = it.isFocused }
                         )
                     }
-                    OmniBasicTextField(
-                        value = state.exactYear,
-                        onValueChange = { onEvent(DiscoverEvent.OnExactYearChanged(it)) },
-                        valueFilter = { s -> s.filter { char -> char.isDigit() }.take(4) },
-                        textStyle = TextStyle(color = onBgColor, fontSize = 14.sp),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done
-                        ),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (state.exactYear.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable { onEvent(DiscoverEvent.OnExactYearChanged("")) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = null,
+                                tint = secondaryText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    if (isYearFocused) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(AccentIndigo)
+                                .clickable {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))

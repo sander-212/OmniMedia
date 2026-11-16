@@ -117,7 +117,7 @@ class MediaRepositoryImpl(
             try {
                 val ruResults = httpClient.get(endpoint) {
                     block()
-                    parameter("language", "ru-RU")
+                    url.parameters["language"] = "ru-RU"
                 }.body<MediaListResponse>().results
                 mergeDtosWithFallback(primaryResults, ruResults, preferCyrillicTitle = true)
             } catch (e: Exception) {
@@ -142,7 +142,7 @@ class MediaRepositoryImpl(
         return try {
             val enResults = httpClient.get(endpoint) {
                 block()
-                parameter("language", "en-US")
+                url.parameters["language"] = "en-US"
             }.body<MediaListResponse>().results
             mergeDtosWithFallback(afterRu, enResults, preferCyrillicTitle = false)
         } catch (e: Exception) {
@@ -535,7 +535,7 @@ class MediaRepositoryImpl(
                                     parameter("query", query)
                                     parameter("page", page)
                                     parameter("include_adult", "false")
-                                    parameter("language", "ru-RU")
+                                    url.parameters["language"] = "ru-RU"
                                 }.body<MediaListResponse>().results
                             } catch (e: Exception) {
                                 emptyList()
@@ -548,7 +548,7 @@ class MediaRepositoryImpl(
                                     parameter("query", query)
                                     parameter("page", page)
                                     parameter("include_adult", "false")
-                                    parameter("language", "en-US")
+                                    url.parameters["language"] = "en-US"
                                 }.body<MediaListResponse>().results
                             } catch (e: Exception) {
                                 emptyList()

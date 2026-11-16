@@ -9,6 +9,7 @@ import kotlin.math.max
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -19,12 +20,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -32,14 +36,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -492,12 +501,30 @@ fun FilterBottomSheetContent(
 
     val chipBg = if (isSystemInDarkTheme()) Color(0xFF2A2A2A) else Color(0xFFE0E0E0)
     val chipTextUnselected = if (isSystemInDarkTheme()) Color.White else Color.Black
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(scrollState.isScrollInProgress) {
+        if (scrollState.isScrollInProgress) {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                )
+            }
             .padding(horizontal = 24.dp, vertical = 16.dp)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -552,27 +579,83 @@ fun FilterBottomSheetContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Box(
+        var isYearFocused by remember { mutableStateOf(false) }
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
                 .background(chipBg, RoundedCornerShape(12.dp))
-                .border(1.dp, onSurface.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                .border(
+                    width = if (isYearFocused) 1.5.dp else 1.dp,
+                    color = if (isYearFocused) primary else onSurface.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(12.dp)
+                )
                 .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.CenterStart
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (filters.exactYear.isEmpty()) {
-                Text(stringResource(Res.string.filter_exact_year_hint), color = onSurface.copy(alpha = 0.5f), fontSize = 14.sp)
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (filters.exactYear.isEmpty()) {
+                    Text(stringResource(Res.string.filter_exact_year_hint), color = onSurface.copy(alpha = 0.5f), fontSize = 14.sp)
+                }
+                OmniBasicTextField(
+                    value = filters.exactYear,
+                    onValueChange = { next ->
+                        onEvent(SearchEvent.SetExactYearFilter(next))
+                        if (next.length == 4 && filters.exactYear.length < 4) {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        }
+                    },
+                    valueFilter = { s -> s.filter { char -> char.isDigit() }.take(4) },
+                    textStyle = TextStyle(color = onSurface, fontSize = 14.sp),
+                    cursorBrush = SolidColor(primary),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { isYearFocused = it.isFocused }
+                )
             }
-            OmniBasicTextField(
-                value = filters.exactYear,
-                onValueChange = { onEvent(SearchEvent.SetExactYearFilter(it)) },
-                valueFilter = { s -> s.filter { char -> char.isDigit() }.take(4) },
-                textStyle = TextStyle(color = onSurface, fontSize = 14.sp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (filters.exactYear.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable { onEvent(SearchEvent.SetExactYearFilter("")) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        tint = onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            if (isYearFocused) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(primary)
+                        .clickable {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
