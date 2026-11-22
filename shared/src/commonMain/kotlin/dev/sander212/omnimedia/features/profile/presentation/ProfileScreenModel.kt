@@ -7,11 +7,11 @@ import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
 import dev.sander212.omnimedia.features.auth.domain.usecase.ChangePasswordUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignOutUseCase
-import dev.sander212.omnimedia.features.friends.domain.usecase.GetUserFriendsUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveFriendsUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.review.domain.repository.ReviewRepository
 import dev.sander212.omnimedia.features.review.domain.usecase.GetUserReviewsUseCase
 import dev.sander212.omnimedia.features.review.domain.usecase.RemoveUserReviewUseCase
 import dev.sander212.omnimedia.features.user.domain.usecase.GetUserProfileUseCase
@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
+import kotlin.time.Clock
 
 class ProfileScreenModel(
     private val getUserProfileUseCase: GetUserProfileUseCase,
@@ -37,11 +38,20 @@ class ProfileScreenModel(
     private val getUserReviewsUseCase: GetUserReviewsUseCase,
     private val removeUserReviewUseCase: RemoveUserReviewUseCase,
     private val observeFriendsUseCase: ObserveFriendsUseCase,
-    private val getUserFriendsUseCase: GetUserFriendsUseCase
+    private val reviewRepository: ReviewRepository
 ) : StateScreenModel<ProfileState>(ProfileState()) {
 
     private var libraryStatsJob: Job? = null
     private var friendsJob: Job? = null
+    private var observingLibraryUid: String? = null
+    private var observingFriendsUid: String? = null
+    private var lastLoadedUid: String? = null
+    private var lastLoadedAtMs: Long = 0L
+    private var lastLoadedReviewsVersion: Long = -1L
+
+    companion object {
+        private const val PROFILE_REFRESH_TTL_MS = 60_000L
+    }
 
     private val allGenreOptions = listOf(
         ProfileGenreOption(28, Res.string.genre_action),
@@ -78,7 +88,17 @@ class ProfileScreenModel(
     }
 
     fun refreshProfile() {
-        loadUserProfile(showLoading = mutableState.value.username.isBlank())
+        val currentUid = Firebase.auth.currentUser?.uid ?: return
+        val now = Clock.System.now().toEpochMilliseconds()
+        val currentReviewsVersion = reviewRepository.reviewsVersion.value
+        val needsProfileReload = lastLoadedUid != currentUid ||
+            lastLoadedReviewsVersion != currentReviewsVersion ||
+            (now - lastLoadedAtMs) > PROFILE_REFRESH_TTL_MS ||
+            mutableState.value.username.isBlank()
+
+        if (needsProfileReload) {
+            loadUserProfile(showLoading = mutableState.value.username.isBlank())
+        }
         observeLibraryStats()
         observeFriends()
     }
@@ -90,6 +110,10 @@ class ProfileScreenModel(
             return
         }
 
+        lastLoadedUid = currentUser.uid
+        lastLoadedAtMs = Clock.System.now().toEpochMilliseconds()
+        lastLoadedReviewsVersion = reviewRepository.reviewsVersion.value
+
         screenModelScope.launch {
             if (showLoading) {
                 mutableState.update { it.copy(isLoading = true) }
@@ -97,11 +121,9 @@ class ProfileScreenModel(
 
             val isEmailUser = authRepository.isEmailPasswordUser()
             val profileDeferred = async { getUserProfileUseCase(currentUser.uid) }
-            val friendsDeferred = async { getUserFriendsUseCase(currentUser.uid) }
             val reviewsDeferred = async { getUserReviewsUseCase(currentUser.uid) }
 
             val profileResult = profileDeferred.await()
-            val friendsResult = friendsDeferred.await()
             val reviewsResult = reviewsDeferred.await()
 
             val validGenreIds = allGenreOptions.map { it.id }.toSet()
@@ -130,7 +152,6 @@ class ProfileScreenModel(
 
             mutableState.update { state ->
                 val profile = profileResult.getOrNull()
-                val loadedFriends = friendsResult.getOrNull() ?: state.friends
                 state.copy(
                     isLoading = false,
                     isEmailPasswordUser = isEmailUser,
@@ -144,8 +165,6 @@ class ProfileScreenModel(
                     },
                     favoriteGenreIds = profile?.favoriteGenres?.filter { it in validGenreIds }?.take(5)
                         ?: state.favoriteGenreIds,
-                    friends = loadedFriends,
-                    friendsAvatars = loadedFriends.map { it.avatarUrl },
                     reviews = reviewPreviews ?: state.reviews
                 )
             }
@@ -153,9 +172,12 @@ class ProfileScreenModel(
     }
 
     private fun observeFriends() {
+        val currentUid = Firebase.auth.currentUser?.uid ?: return
+        if (observingFriendsUid == currentUid && friendsJob?.isActive == true) return
+        observingFriendsUid = currentUid
         friendsJob?.cancel()
         friendsJob = screenModelScope.launch {
-            observeFriendsUseCase()
+            observeFriendsUseCase(currentUid)
                 .catch { /* Ignore */ }
                 .collectLatest { friends ->
                     mutableState.update { state ->
@@ -170,6 +192,8 @@ class ProfileScreenModel(
 
     private fun observeLibraryStats() {
         val currentUid = Firebase.auth.currentUser?.uid ?: return
+        if (observingLibraryUid == currentUid && libraryStatsJob?.isActive == true) return
+        observingLibraryUid = currentUid
         libraryStatsJob?.cancel()
         libraryStatsJob = screenModelScope.launch {
             getLibraryItemsUseCase(currentUid)
@@ -292,6 +316,11 @@ class ProfileScreenModel(
                 screenModelScope.launch {
                     libraryStatsJob?.cancel()
                     friendsJob?.cancel()
+                    observingLibraryUid = null
+                    observingFriendsUid = null
+                    lastLoadedUid = null
+                    lastLoadedAtMs = 0L
+                    lastLoadedReviewsVersion = -1L
                     signOutUseCase()
                     mutableState.update { it.copy(isLoggedOut = true) }
                 }

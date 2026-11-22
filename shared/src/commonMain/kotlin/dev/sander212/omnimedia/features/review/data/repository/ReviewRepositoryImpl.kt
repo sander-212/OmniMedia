@@ -9,8 +9,12 @@ import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.model.OmniRatingSummary
 import dev.sander212.omnimedia.features.review.domain.repository.ReviewRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +56,19 @@ data class ReviewDto(
     val updatedAt: Long = 0L
 )
 
+private data class CachedUserSnippet(
+    val exists: Boolean,
+    val username: String?,
+    val avatarUrl: String?,
+    val cachedAtMs: Long
+)
+
+private data class CachedUserReviews(
+    val reviews: List<MediaReview>,
+    val version: Long,
+    val cachedAtMs: Long
+)
+
 class ReviewRepositoryImpl : ReviewRepository {
     private val firestore = Firebase.firestore
     private val auth = Firebase.auth
@@ -60,6 +77,29 @@ class ReviewRepositoryImpl : ReviewRepository {
     private val _mediaRatingsFlow = MutableStateFlow<Map<String, String>>(emptyMap())
     override val mediaRatingsFlow: StateFlow<Map<String, String>> = _mediaRatingsFlow.asStateFlow()
 
+    private val _reviewsVersion = MutableStateFlow(0L)
+    override val reviewsVersion: StateFlow<Long> = _reviewsVersion.asStateFlow()
+
+    private var hasLoadedInitialRatings = false
+    private var lastRatingsRefreshMs = 0L
+    private val userSnippetCache = mutableMapOf<String, CachedUserSnippet>()
+    private val userReviewsCache = mutableMapOf<String, CachedUserReviews>()
+    private val inFlightUserReviews = mutableMapOf<String, Deferred<Result<List<MediaReview>>>>()
+
+    companion object {
+        private const val RATINGS_REFRESH_COOLDOWN_MS = 120_000L
+        private const val USER_CACHE_TTL_MS = 300_000L
+        private const val USER_REVIEWS_CACHE_TTL_MS = 180_000L
+        private const val MEDIA_STATS_INITIAL_LIMIT = 500
+    }
+
+    override fun prefetchUserReviews(userId: String) {
+        if (userId.isBlank()) return
+        scope.launch {
+            getUserReviews(userId)
+        }
+    }
+
     init {
         scope.launch {
             refreshAllRatings()
@@ -67,11 +107,18 @@ class ReviewRepositoryImpl : ReviewRepository {
     }
 
     override suspend fun refreshAllRatings() {
+        val now = Clock.System.now().toEpochMilliseconds()
+        if (hasLoadedInitialRatings && (now - lastRatingsRefreshMs) < RATINGS_REFRESH_COOLDOWN_MS) {
+            return
+        }
+
         runCatching {
             val formattedMap = mutableMapOf<String, String>()
 
             runCatching {
-                val statsSnap = firestore.collection("media_stats").get()
+                val statsSnap = firestore.collection("media_stats")
+                    .limit(MEDIA_STATS_INITIAL_LIMIT)
+                    .get()
                 for (doc in statsSnap.documents) {
                     runCatching {
                         val dto = doc.data<MediaStatsDto>()
@@ -83,6 +130,8 @@ class ReviewRepositoryImpl : ReviewRepository {
                 }
             }
 
+            hasLoadedInitialRatings = true
+            lastRatingsRefreshMs = Clock.System.now().toEpochMilliseconds()
             _mediaRatingsFlow.value = formattedMap
         }
     }
@@ -102,19 +151,16 @@ class ReviewRepositoryImpl : ReviewRepository {
             val now = Clock.System.now().toEpochMilliseconds()
             val clampedRating = rating.coerceIn(1, 10)
 
-            var username = currentUser.displayName ?: "User"
-            var avatarUrl: String? = currentUser.photoURL
-            runCatching {
-                val userDoc = firestore.collection("users").document(uid).get()
-                if (userDoc.exists) {
-                    val dbName = runCatching { userDoc.get<String>("username") }.getOrNull()
-                    val dbAvatar = runCatching { userDoc.get<String>("avatarUrl") }.getOrNull()
-                    if (!dbName.isNullOrBlank()) username = dbName
-                    if (!dbAvatar.isNullOrBlank()) avatarUrl = dbAvatar
-                }
+            val (userSnippet, statsAndReview) = coroutineScope {
+                val userDeferred = async { fetchUserSnippetCached(uid) }
+                val existingDeferred = async { readMediaStatsAndReviewDoc(mediaKey, uid) }
+                userDeferred.await() to existingDeferred.await()
             }
 
-            val existingDto = readMediaReviewDoc(mediaKey, uid)
+            val username = userSnippet?.username ?: currentUser.displayName ?: "User"
+            val avatarUrl: String? = userSnippet?.avatarUrl ?: currentUser.photoURL
+
+            val (existingStats, existingDto) = statsAndReview
             val previousRating = existingDto?.rating?.takeIf { it in 1..10 }
 
             val finalText = text?.trim() ?: existingDto?.text ?: ""
@@ -144,19 +190,26 @@ class ReviewRepositoryImpl : ReviewRepository {
                 updatedAt = now
             )
 
-            val mediaReviewSave = runCatching {
-                firestore.collection("media_stats")
-                    .document(mediaKey)
-                    .collection("reviews")
-                    .document(uid)
-                    .set(dto)
-            }
-            val userReviewSave = runCatching {
-                firestore.collection("users")
-                    .document(uid)
-                    .collection("reviews")
-                    .document(mediaKey)
-                    .set(dto)
+            val (mediaReviewSave, userReviewSave) = coroutineScope {
+                val mediaDef = async {
+                    runCatching {
+                        firestore.collection("media_stats")
+                            .document(mediaKey)
+                            .collection("reviews")
+                            .document(uid)
+                            .set(dto)
+                    }
+                }
+                val userDef = async {
+                    runCatching {
+                        firestore.collection("users")
+                            .document(uid)
+                            .collection("reviews")
+                            .document(mediaKey)
+                            .set(dto)
+                    }
+                }
+                mediaDef.await() to userDef.await()
             }
 
             if (mediaReviewSave.isFailure && userReviewSave.isFailure) {
@@ -167,10 +220,12 @@ class ReviewRepositoryImpl : ReviewRepository {
                 mediaKey = mediaKey,
                 mediaId = mediaPreview.id,
                 mediaType = mediaPreview.mediaType,
+                existingStats = existingStats,
                 previousRating = previousRating,
                 newRating = clampedRating,
                 now = now
             )
+            _reviewsVersion.update { it + 1L }
 
             Result.success(Unit)
         } catch (e: Exception) {
@@ -185,32 +240,30 @@ class ReviewRepositoryImpl : ReviewRepository {
         return try {
             val uid = auth.currentUser?.uid ?: return Result.success(Unit)
             val mediaKey = "${mediaType.name}_${mediaId}"
-            val docId = "${mediaKey}_${uid}"
             val now = Clock.System.now().toEpochMilliseconds()
 
-            val existingDto = readMediaReviewDoc(mediaKey, uid)
+            val (existingStats, existingDto) = readMediaStatsAndReviewDoc(mediaKey, uid)
             val oldRating = existingDto?.rating?.takeIf { it in 1..10 }
 
-            runCatching {
-                firestore.collection("media_stats")
-                    .document(mediaKey)
-                    .collection("reviews")
-                    .document(uid)
-                    .delete()
-            }
-
-            runCatching {
-                firestore.collection("users")
-                    .document(uid)
-                    .collection("reviews")
-                    .document(mediaKey)
-                    .delete()
-            }
-
-            runCatching {
-                firestore.collection("reviews")
-                    .document(docId)
-                    .delete()
+            coroutineScope {
+                launch {
+                    runCatching {
+                        firestore.collection("media_stats")
+                            .document(mediaKey)
+                            .collection("reviews")
+                            .document(uid)
+                            .delete()
+                    }
+                }
+                launch {
+                    runCatching {
+                        firestore.collection("users")
+                            .document(uid)
+                            .collection("reviews")
+                            .document(mediaKey)
+                            .delete()
+                    }
+                }
             }
 
             if (oldRating != null) {
@@ -218,10 +271,12 @@ class ReviewRepositoryImpl : ReviewRepository {
                     mediaKey = mediaKey,
                     mediaId = mediaId,
                     mediaType = mediaType,
+                    existingStats = existingStats,
                     removedRating = oldRating,
                     now = now
                 )
             }
+            _reviewsVersion.update { it + 1L }
 
             Result.success(Unit)
         } catch (e: Exception) {
@@ -238,7 +293,8 @@ class ReviewRepositoryImpl : ReviewRepository {
             val mediaKey = "${mediaType.name}_${mediaId}"
             val now = Clock.System.now().toEpochMilliseconds()
 
-            val existingDto = readMediaReviewDoc(mediaKey, uid) ?: return Result.success(Unit)
+            val (_, existingDto) = readMediaStatsAndReviewDoc(mediaKey, uid)
+            if (existingDto == null) return Result.success(Unit)
 
             val updatedDto = existingDto.copy(
                 text = "",
@@ -248,21 +304,27 @@ class ReviewRepositoryImpl : ReviewRepository {
                 updatedAt = now
             )
 
-            runCatching {
-                firestore.collection("media_stats")
-                    .document(mediaKey)
-                    .collection("reviews")
-                    .document(uid)
-                    .set(updatedDto)
+            coroutineScope {
+                launch {
+                    runCatching {
+                        firestore.collection("media_stats")
+                            .document(mediaKey)
+                            .collection("reviews")
+                            .document(uid)
+                            .set(updatedDto)
+                    }
+                }
+                launch {
+                    runCatching {
+                        firestore.collection("users")
+                            .document(uid)
+                            .collection("reviews")
+                            .document(mediaKey)
+                            .set(updatedDto)
+                    }
+                }
             }
-
-            runCatching {
-                firestore.collection("users")
-                    .document(uid)
-                    .collection("reviews")
-                    .document(mediaKey)
-                    .set(updatedDto)
-            }
+            _reviewsVersion.update { it + 1L }
 
             Result.success(Unit)
         } catch (e: Exception) {
@@ -309,85 +371,95 @@ class ReviewRepositoryImpl : ReviewRepository {
                 likesCount = updatedList.size
             )
 
-            runCatching {
-                reviewDocRef.set(updatedDto)
-            }
-            runCatching {
-                firestore.collection("users")
-                    .document(reviewAuthorId)
-                    .collection("reviews")
-                    .document(mediaKey)
-                    .set(updatedDto)
-            }
-
             val notificationDocId = "like_${mediaKey}_${currentUid}"
             val notificationRef = firestore.collection("users")
                 .document(reviewAuthorId)
                 .collection("notifications")
                 .document(notificationDocId)
 
-            if (isLikedNow) {
-                runCatching {
-                    var senderName = auth.currentUser?.displayName ?: "User"
-                    var senderAvatar: String? = auth.currentUser?.photoURL
-                    val senderDoc = firestore.collection("users").document(currentUid).get()
-                    if (senderDoc.exists) {
-                        val dbName = runCatching { senderDoc.get<String>("username") }.getOrNull()
-                        val dbAvatar = runCatching { senderDoc.get<String>("avatarUrl") }.getOrNull()
-                        if (!dbName.isNullOrBlank()) senderName = dbName
-                        if (!dbAvatar.isNullOrBlank()) senderAvatar = dbAvatar
+            coroutineScope {
+                launch { runCatching { reviewDocRef.set(updatedDto) } }
+                launch {
+                    runCatching {
+                        firestore.collection("users")
+                            .document(reviewAuthorId)
+                            .collection("reviews")
+                            .document(mediaKey)
+                            .set(updatedDto)
                     }
-                    val snippet = currentDto.text.trim().let {
-                        if (it.length > 60) "${it.take(60)}..." else it
-                    }
-                    val notificationData = mapOf(
-                        "id" to notificationDocId,
-                        "type" to "REVIEW_LIKE",
-                        "senderId" to currentUid,
-                        "senderUsername" to senderName,
-                        "senderAvatarUrl" to (senderAvatar ?: ""),
-                        "targetMediaId" to mediaId,
-                        "targetMediaType" to mediaType.name,
-                        "targetMediaTitle" to currentDto.mediaTitle,
-                        "reviewSnippet" to snippet,
-                        "status" to "NONE",
-                        "isRead" to false,
-                        "createdAt" to Clock.System.now().toEpochMilliseconds()
-                    )
-                    notificationRef.set(notificationData)
                 }
-            } else {
-                runCatching {
-                    notificationRef.delete()
+                launch {
+                    if (isLikedNow) {
+                        runCatching {
+                            val senderSnippet = fetchUserSnippetCached(currentUid)
+                            val senderName = senderSnippet?.username
+                                ?: auth.currentUser?.displayName
+                                ?: "User"
+                            val senderAvatar = senderSnippet?.avatarUrl
+                                ?: auth.currentUser?.photoURL
+                            val snippet = currentDto.text.trim().let {
+                                if (it.length > 60) "${it.take(60)}..." else it
+                            }
+                            val notificationData = mapOf(
+                                "id" to notificationDocId,
+                                "type" to "REVIEW_LIKE",
+                                "senderId" to currentUid,
+                                "senderUsername" to senderName,
+                                "senderAvatarUrl" to (senderAvatar ?: ""),
+                                "targetMediaId" to mediaId,
+                                "targetMediaType" to mediaType.name,
+                                "targetMediaTitle" to currentDto.mediaTitle,
+                                "reviewSnippet" to snippet,
+                                "status" to "NONE",
+                                "isRead" to false,
+                                "createdAt" to Clock.System.now().toEpochMilliseconds()
+                            )
+                            notificationRef.set(notificationData)
+                        }
+                    } else {
+                        runCatching { notificationRef.delete() }
+                    }
                 }
             }
 
-            val authorDoc = fetchUserDoc(reviewAuthorId)
-            val resultDto = updatedDto.overlayUserDoc(authorDoc)
+            val authorSnippet = fetchUserSnippetCached(reviewAuthorId)
+            val resultDto = updatedDto.overlayUserSnippet(authorSnippet)
+            _reviewsVersion.update { it + 1L }
             Result.success(resultDto.toDomain(currentUid))
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private suspend fun fetchUserDoc(userId: String): dev.gitlive.firebase.firestore.DocumentSnapshot? {
+    private suspend fun fetchUserSnippetCached(userId: String): CachedUserSnippet? {
         if (userId.isBlank()) return null
-        return runCatching { firestore.collection("users").document(userId).get() }.getOrNull()
+        val now = Clock.System.now().toEpochMilliseconds()
+        userSnippetCache[userId]?.let { cached ->
+            if ((now - cached.cachedAtMs) < USER_CACHE_TTL_MS) {
+                return cached
+            }
+        }
+        val doc = runCatching { firestore.collection("users").document(userId).get() }.getOrNull()
+            ?: return null
+        val snippet = CachedUserSnippet(
+            exists = doc.exists,
+            username = if (doc.exists) {
+                runCatching { doc.get<String>("username") }.getOrNull()?.takeIf { it.isNotBlank() }
+            } else null,
+            avatarUrl = if (doc.exists) {
+                runCatching { doc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
+            } else null,
+            cachedAtMs = now
+        )
+        userSnippetCache[userId] = snippet
+        return snippet
     }
 
-    private fun ReviewDto.overlayUserDoc(
-        userDoc: dev.gitlive.firebase.firestore.DocumentSnapshot?
-    ): ReviewDto {
-        if (userDoc == null || !userDoc.exists) return this
-        val liveUsername = runCatching { userDoc.get<String>("username") }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-        val liveAvatar = runCatching { userDoc.get<String>("avatarUrl") }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
+    private fun ReviewDto.overlayUserSnippet(snippet: CachedUserSnippet?): ReviewDto {
+        if (snippet == null || !snippet.exists) return this
         return copy(
-            username = liveUsername ?: username,
-            userAvatarUrl = liveAvatar ?: userAvatarUrl
+            username = snippet.username ?: username,
+            userAvatarUrl = snippet.avatarUrl ?: userAvatarUrl
         )
     }
 
@@ -404,36 +476,15 @@ class ReviewRepositoryImpl : ReviewRepository {
             }.getOrNull()
 
             if (statsDoc == null || !statsDoc.exists) {
-                runCatching {
-                    val orphanSnap = firestore.collection("media_stats")
-                        .document(mediaKey)
-                        .collection("reviews")
-                        .get()
-                    for (doc in orphanSnap.documents) {
-                        runCatching { doc.reference.delete() }
-                    }
-                }
-                if (currentUid != null) {
-                    runCatching {
-                        firestore.collection("users")
-                            .document(currentUid)
-                            .collection("reviews")
-                            .document(mediaKey)
-                            .delete()
-                    }
-                }
                 _mediaRatingsFlow.update { currentMap ->
-                    val mutable = currentMap.toMutableMap()
-                    mutable.remove(mediaKey)
-                    mutable
+                    if (mediaKey !in currentMap) currentMap else currentMap - mediaKey
                 }
                 return Result.success(OmniRatingSummary() to emptyList())
             }
 
-            var statsDto = runCatching { statsDoc.data<MediaStatsDto>() }.getOrNull()
+            val statsDto = runCatching { statsDoc.data<MediaStatsDto>() }.getOrNull()
 
-            val reviewsByUser = linkedMapOf<String, ReviewDto>()
-            var orphansRemoved = false
+            val rawDtos = mutableListOf<ReviewDto>()
             runCatching {
                 val subSnap = firestore.collection("media_stats")
                     .document(mediaKey)
@@ -443,47 +494,31 @@ class ReviewRepositoryImpl : ReviewRepository {
                     runCatching {
                         val dto = doc.data<ReviewDto>()
                         if (dto.userId.isNotBlank() && dto.rating in 1..10) {
-                            val userDoc = runCatching {
-                                firestore.collection("users").document(dto.userId).get()
-                            }.getOrNull()
-                            if (userDoc != null && !userDoc.exists) {
-                                runCatching { doc.reference.delete() }
-                                orphansRemoved = true
-                            } else {
-                                reviewsByUser[dto.userId] = dto.overlayUserDoc(userDoc)
-                            }
+                            rawDtos.add(dto)
                         }
                     }
                 }
             }
 
-            if (orphansRemoved) {
-                val newCount = reviewsByUser.size
-                if (newCount == 0) {
-                    runCatching { firestore.collection("media_stats").document(mediaKey).delete() }
-                    _mediaRatingsFlow.update { currentMap ->
-                        val mutable = currentMap.toMutableMap()
-                        mutable.remove(mediaKey)
-                        mutable
-                    }
-                    return Result.success(OmniRatingSummary() to emptyList())
-                } else {
-                    val newSum = reviewsByUser.values.sumOf { it.rating.toLong() }
-                    val newAvg = newSum.toDouble() / newCount.toDouble()
-                    val updatedStats = MediaStatsDto(
-                        mediaKey = mediaKey,
-                        mediaId = mediaId,
-                        mediaType = mediaType.name,
-                        ratingSum = newSum,
-                        voteCount = newCount,
-                        averageRating = newAvg,
-                        updatedAt = Clock.System.now().toEpochMilliseconds()
-                    )
-                    statsDto = updatedStats
-                    runCatching {
-                        firestore.collection("media_stats").document(mediaKey).set(updatedStats)
-                    }
-                }
+            // Only resolve live user profiles for written reviews (and cached in parallel)
+            val writtenUserIds = rawDtos
+                .asSequence()
+                .filter { it.text.isNotBlank() }
+                .map { it.userId }
+                .distinct()
+                .toList()
+
+            val snippetsByUser = coroutineScope {
+                writtenUserIds.map { uid ->
+                    async { uid to fetchUserSnippetCached(uid) }
+                }.awaitAll().toMap()
+            }
+
+            val reviewsByUser = linkedMapOf<String, ReviewDto>()
+            for (dto in rawDtos) {
+                val snippet = snippetsByUser[dto.userId]
+                if (snippet != null && !snippet.exists) continue
+                reviewsByUser[dto.userId] = dto.overlayUserSnippet(snippet)
             }
 
             val finalVoteCount = statsDto?.voteCount ?: 0
@@ -520,85 +555,98 @@ class ReviewRepositoryImpl : ReviewRepository {
     }
 
     override suspend fun getUserReviews(userId: String): Result<List<MediaReview>> {
-        return try {
-            val currentUid = auth.currentUser?.uid
-            val reviewsMap = linkedMapOf<String, MediaReview>()
+        if (userId.isBlank()) return Result.success(emptyList())
+        val now = Clock.System.now().toEpochMilliseconds()
+        val currentVersion = _reviewsVersion.value
+        userReviewsCache[userId]?.let { cached ->
+            if (cached.version == currentVersion && (now - cached.cachedAtMs) < USER_REVIEWS_CACHE_TTL_MS) {
+                return Result.success(cached.reviews)
+            }
+        }
+        inFlightUserReviews[userId]?.let { existing ->
+            if (existing.isActive) {
+                return existing.await()
+            }
+        }
 
-            runCatching {
-                val userDoc = fetchUserDoc(userId)
-                val snapshot = firestore.collection("users")
-                    .document(userId)
-                    .collection("reviews")
-                    .get()
-                for (doc in snapshot.documents) {
-                    runCatching {
-                        val dto = doc.data<ReviewDto>()
-                        if (dto.mediaKey.isNotBlank()) {
-                            val mediaReviewDoc = runCatching {
-                                firestore.collection("media_stats")
-                                    .document(dto.mediaKey)
-                                    .collection("reviews")
-                                    .document(userId)
-                                    .get()
-                            }.getOrNull()
+        val deferred = scope.async {
+            try {
+                val currentUid = auth.currentUser?.uid
+                val reviewsMap = linkedMapOf<String, MediaReview>()
 
-                            val statsDoc = runCatching {
-                                firestore.collection("media_stats")
-                                    .document(dto.mediaKey)
-                                    .get()
-                            }.getOrNull()
+                runCatching {
+                    val (userSnippet, snapshot) = coroutineScope {
+                        val userDef = async { fetchUserSnippetCached(userId) }
+                        val snapDef = async {
+                            firestore.collection("users")
+                                .document(userId)
+                                .collection("reviews")
+                                .get()
+                        }
+                        userDef.await() to snapDef.await()
+                    }
 
-                            if (mediaReviewDoc != null && !mediaReviewDoc.exists || (statsDoc != null && !statsDoc.exists)) {
-                                runCatching { doc.reference.delete() }
-                            } else if (dto.text.isNotBlank()) {
-                                val latestDto = if (mediaReviewDoc != null && mediaReviewDoc.exists) {
-                                    runCatching { mediaReviewDoc.data<ReviewDto>() }.getOrDefault(dto)
-                                } else dto
-                                if (latestDto.text.isNotBlank()) {
-                                    reviewsMap[dto.mediaKey] = latestDto
-                                        .overlayUserDoc(userDoc)
-                                        .toDomain(currentUid)
-                                }
+                    for (doc in snapshot.documents) {
+                        runCatching {
+                            val dto = doc.data<ReviewDto>()
+                            if (dto.mediaKey.isNotBlank() && dto.text.isNotBlank()) {
+                                reviewsMap[dto.mediaKey] = dto
+                                    .overlayUserSnippet(userSnippet)
+                                    .toDomain(currentUid)
                             }
                         }
                     }
                 }
-            }
 
-            val sorted = reviewsMap.values.sortedByDescending { it.createdAt }
-            Result.success(sorted)
-        } catch (e: Exception) {
-            Result.failure(e)
+                val sorted = reviewsMap.values.sortedByDescending { it.createdAt }
+                userReviewsCache[userId] = CachedUserReviews(
+                    reviews = sorted,
+                    version = _reviewsVersion.value,
+                    cachedAtMs = Clock.System.now().toEpochMilliseconds()
+                )
+                Result.success(sorted)
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                inFlightUserReviews.remove(userId)
+            }
         }
+        inFlightUserReviews[userId] = deferred
+        return deferred.await()
     }
 
-    private suspend fun readMediaReviewDoc(mediaKey: String, uid: String): ReviewDto? {
+    private suspend fun readMediaStatsAndReviewDoc(
+        mediaKey: String,
+        uid: String
+    ): Pair<MediaStatsDto?, ReviewDto?> {
         return runCatching {
             val statsDoc = firestore.collection("media_stats").document(mediaKey).get()
-            if (!statsDoc.exists) return null
+            if (!statsDoc.exists) return null to null
 
-            val doc = firestore.collection("media_stats")
+            val statsDto = runCatching { statsDoc.data<MediaStatsDto>() }.getOrNull()
+            val reviewDoc = firestore.collection("media_stats")
                 .document(mediaKey)
                 .collection("reviews")
                 .document(uid)
                 .get()
-            if (doc.exists) doc.data<ReviewDto>() else null
-        }.getOrNull()
+            val reviewDto = if (reviewDoc.exists) {
+                runCatching { reviewDoc.data<ReviewDto>() }.getOrNull()
+            } else null
+
+            statsDto to reviewDto
+        }.getOrDefault(null to null)
     }
 
     private suspend fun updateAggregatedStatsOnUpsert(
         mediaKey: String,
         mediaId: Int,
         mediaType: MediaType,
+        existingStats: MediaStatsDto?,
         previousRating: Int?,
         newRating: Int,
         now: Long
     ) {
         val statsRef = firestore.collection("media_stats").document(mediaKey)
-        val existingStats = runCatching {
-            val snap = statsRef.get()
-            if (snap.exists) snap.data<MediaStatsDto>() else null
-        }.getOrNull()
 
         val oldCount = existingStats?.voteCount ?: 0
         val oldSum = existingStats?.ratingSum ?: 0L
@@ -643,14 +691,12 @@ class ReviewRepositoryImpl : ReviewRepository {
         mediaKey: String,
         mediaId: Int,
         mediaType: MediaType,
+        existingStats: MediaStatsDto?,
         removedRating: Int,
         now: Long
     ) {
+        if (existingStats == null) return
         val statsRef = firestore.collection("media_stats").document(mediaKey)
-        val existingStats = runCatching {
-            val snap = statsRef.get()
-            if (snap.exists) snap.data<MediaStatsDto>() else null
-        }.getOrNull() ?: return
 
         val newCount = (existingStats.voteCount - 1).coerceAtLeast(0)
         val newSum = (existingStats.ratingSum - removedRating).coerceAtLeast(0L)

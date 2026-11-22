@@ -6,5 +6,5 @@ import org.koin.dsl.module
 
 val profileModule = module {
     factory { ProfileScreenModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
-    factory { UserProfileScreenModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    factory { UserProfileScreenModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 }

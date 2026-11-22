@@ -8,6 +8,7 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.domain.model.SearchFilters
 
 interface MediaRepository {
+    fun prefetchHomeAndSearch()
     suspend fun getTrendingMovies(): Result<List<MediaPreview>>
     suspend fun getTrendingSerials(): Result<List<MediaPreview>>
     suspend fun getAnime(): Result<List<MediaPreview>>

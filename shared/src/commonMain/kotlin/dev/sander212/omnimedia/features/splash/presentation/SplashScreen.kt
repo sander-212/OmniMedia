@@ -49,6 +49,9 @@ import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.auth.presentation.verification.EmailVerificationScreen
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
 import dev.sander212.omnimedia.features.home.presentation.HomeScreen
+import dev.sander212.omnimedia.features.media.domain.repository.MediaRepository
+import dev.sander212.omnimedia.features.review.domain.repository.ReviewRepository
+import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -56,11 +59,15 @@ import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.app_name
 import omnimedia.shared.generated.resources.track_everything_discover_anything
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 
 class SplashScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val mediaRepository = koinInject<MediaRepository>()
+        val userRepository = koinInject<UserRepository>()
+        val reviewRepository = koinInject<ReviewRepository>()
         var startAnimation by remember { mutableStateOf(false) }
 
         val entryScale by animateFloatAsState(
@@ -87,6 +94,11 @@ class SplashScreen : Screen {
             coroutineScope {
                 val minSplashDelay = async { delay(700) }
                 val user = Firebase.auth.currentUser
+                if (user != null && user.isEmailVerified) {
+                    mediaRepository.prefetchHomeAndSearch()
+                    userRepository.prefetchUserProfile(user.uid)
+                    reviewRepository.prefetchUserReviews(user.uid)
+                }
 
                 val destination: Screen = if (user != null) {
                     try {

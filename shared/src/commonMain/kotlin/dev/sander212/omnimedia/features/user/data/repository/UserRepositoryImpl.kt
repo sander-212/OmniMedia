@@ -8,8 +8,34 @@ import dev.gitlive.firebase.firestore.firestore
 import dev.gitlive.firebase.storage.storage
 import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
 import dev.sander212.omnimedia.features.user.domain.model.UserProfile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+
+private data class CachedUserProfile(
+    val profile: UserProfile,
+    val cachedAtMs: Long
+)
 
 class UserRepositoryImpl : UserRepository {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val profileCache = mutableMapOf<String, CachedUserProfile>()
+    private val inFlightProfiles = mutableMapOf<String, Deferred<Result<UserProfile>>>()
+
+    companion object {
+        private const val PROFILE_CACHE_TTL_MS = 180_000L
+    }
+
+    override fun prefetchUserProfile(uid: String) {
+        if (uid.isBlank()) return
+        scope.launch {
+            getUserProfile(uid)
+        }
+    }
     override suspend fun createUserProfile(uid: String, username: String, email: String): Result<Unit> {
         return try {
             val docRef = Firebase.firestore.collection("users").document(uid)
@@ -35,9 +61,13 @@ class UserRepositoryImpl : UserRepository {
                     "usernameLowercase" to username.trim().lowercase(),
                     "email" to email,
                     "favoriteGenres" to emptyList<Int>(),
+                    "moviesCount" to 0,
+                    "seriesCount" to 0,
+                    "animeCount" to 0,
                     "createdAt" to FieldValue.serverTimestamp
                 )
                 docRef.set(userData, merge = true)
+                profileCache.remove(uid)
             }
 
             Result.success(Unit)
@@ -112,6 +142,7 @@ class UserRepositoryImpl : UserRepository {
                 }
             }
 
+            profileCache.remove(uid)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -133,40 +164,63 @@ class UserRepositoryImpl : UserRepository {
     }
 
     override suspend fun getUserProfile(uid: String): Result<UserProfile> {
-        return try {
-            val snapshot = Firebase.firestore.collection("users").document(uid).get()
-
-            if (snapshot.exists) {
-                val username = try { snapshot.get<String>("username") } catch (e: Exception) { "" }
-                val email = try { snapshot.get<String>("email") } catch (e: Exception) { "" }
-
-                val bio = try { snapshot.get<String>("bio") } catch (e: Exception) { null }
-                val avatarUrl = try { snapshot.get<String>("avatarUrl") } catch (e: Exception) { null }
-
-                val favoriteGenres = try {
-                    snapshot.get<List<Int>>("favoriteGenres")
-                } catch (e: Exception) {
-                    try {
-                        snapshot.get<List<Long>>("favoriteGenres").map { it.toInt() }
-                    } catch (e2: Exception) {
-                        emptyList()
-                    }
-                }
-
-                val userProfile = UserProfile(
-                    uid = uid,
-                    username = username,
-                    email = email,
-                    bio = if (bio.isNullOrBlank()) null else bio,
-                    avatarUrl = if (avatarUrl.isNullOrBlank()) null else avatarUrl,
-                    favoriteGenres = favoriteGenres
-                )
-                Result.success(userProfile)
-            } else {
-                Result.failure(Exception("Користувача не знайдено в базі даних"))
+        if (uid.isBlank()) return Result.failure(Exception("User ID is empty"))
+        val now = Clock.System.now().toEpochMilliseconds()
+        profileCache[uid]?.let { cached ->
+            if ((now - cached.cachedAtMs) < PROFILE_CACHE_TTL_MS) {
+                return Result.success(cached.profile)
             }
-        } catch (e: Exception) {
-            Result.failure(e)
         }
+        inFlightProfiles[uid]?.let { existing ->
+            if (existing.isActive) {
+                return existing.await()
+            }
+        }
+
+        val deferred = scope.async {
+            try {
+                val snapshot = Firebase.firestore.collection("users").document(uid).get()
+
+                if (snapshot.exists) {
+                    val username = try { snapshot.get<String>("username") } catch (e: Exception) { "" }
+                    val email = try { snapshot.get<String>("email") } catch (e: Exception) { "" }
+
+                    val bio = try { snapshot.get<String>("bio") } catch (e: Exception) { null }
+                    val avatarUrl = try { snapshot.get<String>("avatarUrl") } catch (e: Exception) { null }
+
+                    val favoriteGenres = try {
+                        snapshot.get<List<Int>>("favoriteGenres")
+                    } catch (e: Exception) {
+                        try {
+                            snapshot.get<List<Long>>("favoriteGenres").map { it.toInt() }
+                        } catch (e2: Exception) {
+                            emptyList()
+                        }
+                    }
+
+                    val userProfile = UserProfile(
+                        uid = uid,
+                        username = username,
+                        email = email,
+                        bio = if (bio.isNullOrBlank()) null else bio,
+                        avatarUrl = if (avatarUrl.isNullOrBlank()) null else avatarUrl,
+                        favoriteGenres = favoriteGenres
+                    )
+                    profileCache[uid] = CachedUserProfile(
+                        profile = userProfile,
+                        cachedAtMs = Clock.System.now().toEpochMilliseconds()
+                    )
+                    Result.success(userProfile)
+                } else {
+                    Result.failure(Exception("Користувача не знайдено в базі даних"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                inFlightProfiles.remove(uid)
+            }
+        }
+        inFlightProfiles[uid] = deferred
+        return deferred.await()
     }
 }

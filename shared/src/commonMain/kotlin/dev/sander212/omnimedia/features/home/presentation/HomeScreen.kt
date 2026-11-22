@@ -74,7 +74,9 @@ class HomeScreen : Screen {
         val screenModel = getScreenModel<HomeScreenModel>()
         val state by screenModel.state.collectAsState()
         val observeMailUseCase = koinInject<ObserveMailNotificationsUseCase>()
-        val mailNotifications by observeMailUseCase().collectAsState(initial = emptyList())
+        val currentUid = Firebase.auth.currentUser?.uid
+        val mailNotificationsFlow = remember(currentUid) { observeMailUseCase() }
+        val mailNotifications by mailNotificationsFlow.collectAsState(initial = emptyList())
         val hasUnreadOrPendingMail = mailNotifications.any {
             !it.isRead || it.status == FriendRequestStatus.PENDING
         }

@@ -9,10 +9,18 @@ import dev.sander212.omnimedia.features.library.domain.repository.LibraryReposit
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 
@@ -30,10 +38,16 @@ data class LibraryItemDto(
 class LibraryRepositoryImpl : LibraryRepository {
     private val firestore = Firebase.firestore
     private val auth = Firebase.auth
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val sharedLibraryFlows = mutableMapOf<String, Flow<List<LibraryItem>>>()
+    private val activeLibraryCache = mutableMapOf<String, List<LibraryItem>>()
+    private val lastSyncedCountsByUser = mutableMapOf<String, Triple<Int, Int, Int>>()
 
     override suspend fun addMediaToList(item: MediaPreview, listType: LibraryListType): Result<Unit> {
         return try {
             val userId = auth.currentUser?.uid ?: throw Exception("User is not authenticated")
+            val now = Clock.System.now().toEpochMilliseconds()
 
             val libraryItem = LibraryItemDto(
                 mediaId = item.id,
@@ -42,12 +56,27 @@ class LibraryRepositoryImpl : LibraryRepository {
                 rating = item.rating,
                 mediaType = item.mediaType.name,
                 listType = listType.name,
-                addedAt = Clock.System.now().toEpochMilliseconds()
+                addedAt = now
             )
 
             firestore.collection("users").document(userId)
                 .collection("library").document(item.id.toString())
                 .set(libraryItem)
+
+            activeLibraryCache[userId]?.let { cached ->
+                val updatedDomain = LibraryItem(
+                    mediaId = item.id,
+                    title = item.title,
+                    posterUrl = item.posterUrl,
+                    rating = item.rating,
+                    mediaType = item.mediaType.name,
+                    listType = listType,
+                    addedAt = now
+                )
+                val next = cached.filterNot { it.mediaId == item.id } + updatedDomain
+                activeLibraryCache[userId] = next
+                syncDenormalizedCountsIfNeeded(userId, next)
+            }
 
             Result.success(Unit)
         } catch (e: Exception) {
@@ -63,21 +92,44 @@ class LibraryRepositoryImpl : LibraryRepository {
     override fun getUserLibraryItemsFlow(userId: String): Flow<List<LibraryItem>> {
         if (userId.isBlank()) return flowOf(emptyList())
 
-        return firestore.collection("users").document(userId).collection("library")
-            .snapshots()
-            .map { querySnapshot ->
-                querySnapshot.documents.mapNotNull { doc ->
-                    parseLibraryDoc(doc)
+        return sharedLibraryFlows.getOrPut(userId) {
+            firestore.collection("users").document(userId).collection("library")
+                .snapshots()
+                .map { querySnapshot ->
+                    querySnapshot.documents.mapNotNull { doc ->
+                        parseLibraryDoc(doc)
+                    }
                 }
-            }
-            .catch {
-                emit(emptyList())
-            }
+                .onEach { items ->
+                    activeLibraryCache[userId] = items
+                    if (auth.currentUser?.uid == userId) {
+                        syncDenormalizedCountsIfNeeded(userId, items)
+                    }
+                }
+                .catch {
+                    emit(emptyList())
+                }
+                .onCompletion {
+                    activeLibraryCache.remove(userId)
+                }
+                .shareIn(
+                    scope = scope,
+                    started = SharingStarted.WhileSubscribed(
+                        stopTimeoutMillis = 5_000L,
+                        replayExpirationMillis = 0L
+                    ),
+                    replay = 1
+                )
+        }
     }
 
     override suspend fun getMediaListType(mediaId: Int): Result<LibraryListType?> {
         return try {
             val userId = auth.currentUser?.uid ?: throw Exception("User is not authenticated")
+
+            activeLibraryCache[userId]?.let { cachedItems ->
+                return Result.success(cachedItems.firstOrNull { it.mediaId == mediaId }?.listType)
+            }
 
             val document = firestore.collection("users").document(userId)
                 .collection("library").document(mediaId.toString())
@@ -91,6 +143,30 @@ class LibraryRepositoryImpl : LibraryRepository {
             }
         } catch (e: Exception) {
             Result.success(null)
+        }
+    }
+
+    private fun syncDenormalizedCountsIfNeeded(userId: String, items: List<LibraryItem>) {
+        val movies = items.count { it.mediaType == MediaType.MOVIE.name }
+        val series = items.count { it.mediaType == MediaType.SERIAL.name }
+        val anime = items.count { it.mediaType == MediaType.ANIME.name }
+        val counts = Triple(movies, series, anime)
+        if (lastSyncedCountsByUser[userId] == counts) return
+        lastSyncedCountsByUser[userId] = counts
+
+        scope.launch {
+            runCatching {
+                firestore.collection("users")
+                    .document(userId)
+                    .set(
+                        mapOf(
+                            "moviesCount" to movies,
+                            "seriesCount" to series,
+                            "animeCount" to anime
+                        ),
+                        merge = true
+                    )
+            }
         }
     }
 
@@ -139,6 +215,12 @@ class LibraryRepositoryImpl : LibraryRepository {
             firestore.collection("users").document(userId)
                 .collection("library").document(mediaId.toString())
                 .delete()
+
+            activeLibraryCache[userId]?.let { cached ->
+                val next = cached.filterNot { it.mediaId == mediaId }
+                activeLibraryCache[userId] = next
+                syncDenormalizedCountsIfNeeded(userId, next)
+            }
 
             Result.success(Unit)
         } catch (e: Exception) {

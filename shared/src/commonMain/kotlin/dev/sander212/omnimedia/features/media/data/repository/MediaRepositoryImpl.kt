@@ -1,5 +1,6 @@
 package dev.sander212.omnimedia.features.media.data.repository
 
+import dev.sander212.omnimedia.core.utils.getPrimaryTmdbLanguage
 import dev.sander212.omnimedia.core.utils.isUkrainianOrRussianLocale
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverCardItem
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverFilters
@@ -18,14 +19,45 @@ import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlin.time.Clock
+
+private data class CachedEntry<T>(
+    val value: T,
+    val cachedAtMs: Long
+)
 
 class MediaRepositoryImpl(
     private val httpClient: HttpClient
 ) : MediaRepository {
+
+    companion object {
+        private const val DETAIL_CACHE_TTL_MS = 15 * 60 * 1000L
+        private const val LIST_CACHE_TTL_MS = 5 * 60 * 1000L
+        private const val MAX_DETAIL_CACHE_SIZE = 120
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val detailCache = linkedMapOf<String, CachedEntry<MediaDetail>>()
+    private val listCache = linkedMapOf<String, CachedEntry<List<MediaPreview>>>()
+    private val inFlightLists = mutableMapOf<String, Deferred<Result<List<MediaPreview>>>>()
+
+    override fun prefetchHomeAndSearch() {
+        scope.launch {
+            launch { getTrendingMovies() }
+            launch { getTrendingSerials() }
+            launch { getAnime() }
+            launch { getTrendingAll() }
+        }
+    }
 
     private val ANIME_KEYWORD = "210024"
     private val ADULT_KEYWORDS = "209714|11059|195669"
@@ -106,11 +138,12 @@ class MediaRepositoryImpl(
 
         val needsRuFallback = primaryResults.any { dto ->
             val rawTitle = dto.title ?: dto.name ?: ""
-            rawTitle.isBlank() ||
-                rawTitle.containsUnreadableScript() ||
-                !rawTitle.containsCyrillic() ||
-                dto.posterPath.isNullOrBlank() ||
-                dto.overview.isNullOrBlank()
+            (dto.title != null || dto.name != null) && (
+                rawTitle.isBlank() ||
+                    rawTitle.containsUnreadableScript() ||
+                    !rawTitle.containsCyrillic() ||
+                    dto.posterPath.isNullOrBlank()
+                )
         }
 
         val afterRu = if (needsRuFallback) {
@@ -129,10 +162,11 @@ class MediaRepositoryImpl(
 
         val needsEnFallback = afterRu.any { dto ->
             val rawTitle = dto.title ?: dto.name ?: ""
-            rawTitle.isBlank() ||
-                rawTitle.containsUnreadableScript() ||
-                dto.posterPath.isNullOrBlank() ||
-                dto.overview.isNullOrBlank()
+            (dto.title != null || dto.name != null) && (
+                rawTitle.isBlank() ||
+                    rawTitle.containsUnreadableScript() ||
+                    dto.posterPath.isNullOrBlank()
+                )
         }
 
         if (!needsEnFallback) {
@@ -262,44 +296,77 @@ class MediaRepositoryImpl(
         }
     }
 
+    private fun getCachedList(key: String): List<MediaPreview>? {
+        val fullKey = "${getPrimaryTmdbLanguage()}_$key"
+        val entry = listCache[fullKey] ?: return null
+        val now = Clock.System.now().toEpochMilliseconds()
+        return if ((now - entry.cachedAtMs) < LIST_CACHE_TTL_MS) entry.value else null
+    }
+
+    private fun putCachedList(key: String, items: List<MediaPreview>) {
+        if (items.isEmpty()) return
+        val fullKey = "${getPrimaryTmdbLanguage()}_$key"
+        listCache[fullKey] = CachedEntry(items, Clock.System.now().toEpochMilliseconds())
+    }
+
+    private suspend fun getOrFetchList(
+        key: String,
+        loader: suspend () -> List<MediaPreview>
+    ): Result<List<MediaPreview>> {
+        getCachedList(key)?.let { return Result.success(it) }
+        val fullKey = "${getPrimaryTmdbLanguage()}_$key"
+        inFlightLists[fullKey]?.let { existing ->
+            if (existing.isActive) {
+                return existing.await()
+            }
+        }
+        val deferred = scope.async {
+            try {
+                val items = loader()
+                putCachedList(key, items)
+                Result.success(items)
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                inFlightLists.remove(fullKey)
+            }
+        }
+        inFlightLists[fullKey] = deferred
+        return deferred.await()
+    }
+
     override suspend fun getTrendingMovies(): Result<List<MediaPreview>> {
-        return try {
+        return getOrFetchList("home_movies") {
             val results = fetchListWithFallback("discover/movie") {
                 parameter("sort_by", "popularity.desc")
                 parameter("include_adult", "false")
                 parameter("vote_count.gte", "50")
                 parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
             }
-            val items = results
+            results
                 .filter { !isAnimeDto(it) && isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
-            Result.success(items)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
     override suspend fun getTrendingSerials(): Result<List<MediaPreview>> {
-        return try {
+        return getOrFetchList("home_serials") {
             val results = fetchListWithFallback("discover/tv") {
                 parameter("sort_by", "popularity.desc")
                 parameter("include_adult", "false")
                 parameter("vote_count.gte", "50")
                 parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
             }
-            val items = results
+            results
                 .filter { !isAnimeDto(it) && isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
-            Result.success(items)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
     override suspend fun getAnime(): Result<List<MediaPreview>> {
-        return try {
+        return getOrFetchList("home_anime") {
             coroutineScope {
                 val tvAnimeDeferred = async {
                     fetchListWithFallback("discover/tv") {
@@ -328,22 +395,26 @@ class MediaRepositoryImpl(
                 val tvAnime = tvAnimeDeferred.await()
                 val movieAnime = movieAnimeDeferred.await()
 
-                val combinedAnime = (tvAnime + movieAnime)
+                (tvAnime + movieAnime)
                     .filter { isSafeTitle(it) && isValidAnimeItem(it) }
                     .distinctBy { it.id }
                     .sortedByDescending { it.popularity ?: 0.0 }
                     .take(20)
                     .map { it.toDomain() }
                     .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
-
-                Result.success(combinedAnime)
             }
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
     override suspend fun getMediaDetails(id: Int, isMovie: Boolean): Result<MediaDetail> {
+        val cacheKey = "${getPrimaryTmdbLanguage()}_${isMovie}_$id"
+        val now = Clock.System.now().toEpochMilliseconds()
+        detailCache[cacheKey]?.let { entry ->
+            if ((now - entry.cachedAtMs) < DETAIL_CACHE_TTL_MS) {
+                return Result.success(entry.value)
+            }
+        }
+
         return try {
             val path = if (isMovie) "movie/$id" else "tv/$id"
             val videoLangs = if (isUkrainianOrRussianLocale()) "uk,ru,en,ja,null" else "en,ja,null"
@@ -352,7 +423,13 @@ class MediaRepositoryImpl(
                 parameter("include_video_language", videoLangs)
             }.body<MediaDetailDto>()
 
-            Result.success(response.toDomain())
+            val domain = response.toDomain()
+            if (detailCache.size >= MAX_DETAIL_CACHE_SIZE) {
+                val oldestKey = detailCache.keys.firstOrNull()
+                if (oldestKey != null) detailCache.remove(oldestKey)
+            }
+            detailCache[cacheKey] = CachedEntry(domain, Clock.System.now().toEpochMilliseconds())
+            Result.success(domain)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -423,19 +500,16 @@ class MediaRepositoryImpl(
     }
 
     override suspend fun getTrendingAll(): Result<List<MediaPreview>> {
-        return try {
+        return getOrFetchList("trending_all") {
             val results = fetchListWithFallback("trending/all/week") {
                 parameter("include_adult", "false")
             }
 
-            val items = results
+            results
                 .filter { it.title != null || it.name != null }
                 .filter { isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
-            Result.success(items)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
@@ -507,68 +581,31 @@ class MediaRepositoryImpl(
             val rawCert = filters?.certification?.takeIf { it.isNotEmpty() }
 
             val rawResults = if (query.isNotBlank()) {
-                coroutineScope {
-                    val endpoint = when (categoryIndex) {
-                        1 -> "search/movie"
-                        2 -> "search/tv"
-                        else -> "search/multi"
-                    }
+                val endpoint = when (categoryIndex) {
+                    1 -> "search/movie"
+                    2 -> "search/tv"
+                    else -> "search/multi"
+                }
 
-                    if (!isUkrainianOrRussianLocale()) {
-                        fetchListWithFallback(endpoint) {
+                val primaryList = fetchListWithFallback(endpoint) {
+                    parameter("query", query)
+                    parameter("page", page)
+                    parameter("include_adult", "false")
+                }
+
+                if (primaryList.isEmpty() && isUkrainianOrRussianLocale()) {
+                    try {
+                        httpClient.get(endpoint) {
                             parameter("query", query)
                             parameter("page", page)
                             parameter("include_adult", "false")
-                        }
-                    } else {
-                        val ukDeferred = async {
-                            httpClient.get(endpoint) {
-                                parameter("query", query)
-                                parameter("page", page)
-                                parameter("include_adult", "false")
-                            }.body<MediaListResponse>().results
-                        }
-
-                        val ruDeferred = async {
-                            try {
-                                httpClient.get(endpoint) {
-                                    parameter("query", query)
-                                    parameter("page", page)
-                                    parameter("include_adult", "false")
-                                    url.parameters["language"] = "ru-RU"
-                                }.body<MediaListResponse>().results
-                            } catch (e: Exception) {
-                                emptyList()
-                            }
-                        }
-
-                        val enDeferred = async {
-                            try {
-                                httpClient.get(endpoint) {
-                                    parameter("query", query)
-                                    parameter("page", page)
-                                    parameter("include_adult", "false")
-                                    url.parameters["language"] = "en-US"
-                                }.body<MediaListResponse>().results
-                            } catch (e: Exception) {
-                                emptyList()
-                            }
-                        }
-
-                        val ukList = ukDeferred.await()
-                        val ruList = ruDeferred.await()
-                        val enList = enDeferred.await()
-
-                        val afterRu = mergeDtosWithFallback(ukList, ruList, preferCyrillicTitle = true)
-                        val mergedPrimary = mergeDtosWithFallback(afterRu, enList, preferCyrillicTitle = false)
-                        val primaryIds = mergedPrimary.map { it.id }.toSet()
-                        val additionalFromEn = mergeDtosWithFallback(
-                            enList.filter { it.id !in primaryIds },
-                            ruList,
-                            preferCyrillicTitle = true
-                        )
-                        mergedPrimary + additionalFromEn
+                            url.parameters["language"] = "en-US"
+                        }.body<MediaListResponse>().results
+                    } catch (e: Exception) {
+                        emptyList()
                     }
+                } else {
+                    primaryList
                 }
             } else {
                 coroutineScope {

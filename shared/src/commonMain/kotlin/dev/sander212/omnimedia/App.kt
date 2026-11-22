@@ -25,10 +25,10 @@ import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
-import coil3.util.DebugLogger
 import com.mmk.kmpauth.google.GoogleAuthCredentials
 import com.mmk.kmpauth.google.GoogleAuthProvider
 import dev.sander212.omnimedia.core.di.appModule
+import dev.sander212.omnimedia.core.network.createPlatformHttpClient
 import dev.sander212.omnimedia.core.ui.theme.OmniMediaTheme
 import dev.sander212.omnimedia.features.auth.di.authModule
 import dev.sander212.omnimedia.features.discover.di.discoverModule
@@ -41,7 +41,6 @@ import dev.sander212.omnimedia.features.review.di.reviewModule
 import dev.sander212.omnimedia.features.search.di.searchModule
 import dev.sander212.omnimedia.features.splash.presentation.SplashScreen
 import dev.sander212.omnimedia.features.user.di.userModule
-import io.ktor.client.HttpClient
 import org.koin.compose.KoinApplication
 import org.koin.core.KoinApplication
 import org.koin.dsl.koinConfiguration
@@ -51,7 +50,7 @@ import org.koin.dsl.koinConfiguration
 fun App() {
 
     setSingletonImageLoaderFactory { context ->
-        val imageHttpClient = HttpClient {
+        val imageHttpClient = createPlatformHttpClient {
             install(io.ktor.client.plugins.UserAgent) {
                 agent = "OmniMedia/1.0"
             }
@@ -61,7 +60,6 @@ fun App() {
             .components {
                 add(KtorNetworkFetcherFactory(imageHttpClient))
             }
-            .logger(DebugLogger())
             .crossfade(true)
             .build()
     }

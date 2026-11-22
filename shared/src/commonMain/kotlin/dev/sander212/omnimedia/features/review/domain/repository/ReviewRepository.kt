@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface ReviewRepository {
     val mediaRatingsFlow: StateFlow<Map<String, String>>
+    val reviewsVersion: StateFlow<Long>
 
     suspend fun refreshAllRatings()
 
@@ -41,4 +42,5 @@ interface ReviewRepository {
     ): Result<Pair<OmniRatingSummary, List<MediaReview>>>
 
     suspend fun getUserReviews(userId: String): Result<List<MediaReview>>
+    fun prefetchUserReviews(userId: String)
 }

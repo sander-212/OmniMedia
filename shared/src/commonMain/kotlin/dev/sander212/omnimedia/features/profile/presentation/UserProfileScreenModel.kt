@@ -7,7 +7,6 @@ import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
 import dev.sander212.omnimedia.features.friends.domain.usecase.AcceptFriendRequestUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.GetFriendshipStatusUseCase
-import dev.sander212.omnimedia.features.friends.domain.usecase.GetUserFriendsUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveFriendsUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.RemoveFriendUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.SendFriendRequestUseCase
@@ -31,7 +30,6 @@ class UserProfileScreenModel(
     private val getUserReviewsUseCase: GetUserReviewsUseCase,
     private val toggleReviewLikeUseCase: ToggleReviewLikeUseCase,
     private val observeFriendsUseCase: ObserveFriendsUseCase,
-    private val getUserFriendsUseCase: GetUserFriendsUseCase,
     private val getFriendshipStatusUseCase: GetFriendshipStatusUseCase,
     private val sendFriendRequestUseCase: SendFriendRequestUseCase,
     private val acceptFriendRequestUseCase: AcceptFriendRequestUseCase,
@@ -40,6 +38,8 @@ class UserProfileScreenModel(
 
     private var libraryStatsJob: Job? = null
     private var friendsJob: Job? = null
+    private var observingLibraryUid: String? = null
+    private var observingFriendsUid: String? = null
 
     private val allGenreOptions = listOf(
         ProfileGenreOption(28, Res.string.genre_action),
@@ -90,14 +90,6 @@ class UserProfileScreenModel(
                 mutableState.update { it.copy(friendshipStatus = FriendshipStatus.FRIEND) }
                 screenModelScope.launch {
                     acceptFriendRequestUseCase(notifId, targetUid)
-                    getUserFriendsUseCase(targetUid).onSuccess { loadedFriends ->
-                        mutableState.update { state ->
-                            state.copy(
-                                friends = loadedFriends,
-                                friendsAvatars = loadedFriends.map { it.avatarUrl }
-                            )
-                        }
-                    }
                 }
             }
             UserProfileEvent.OnRequestRemoveFriend -> {
@@ -157,12 +149,10 @@ class UserProfileScreenModel(
             val validGenreIds = allGenreOptions.map { it.id }.toSet()
 
             val profileDeferred = async { getUserProfileUseCase(userId) }
-            val friendsDeferred = async { getUserFriendsUseCase(userId) }
             val friendshipStatusDeferred = async { getFriendshipStatusUseCase(userId) }
             val reviewsDeferred = async { getUserReviewsUseCase(userId) }
 
             val profileResult = profileDeferred.await()
-            val friendsResult = friendsDeferred.await()
             val friendshipStatusResult = friendshipStatusDeferred.await()
             val reviewsResult = reviewsDeferred.await()
 
@@ -172,12 +162,11 @@ class UserProfileScreenModel(
                 ?: initialAvatarUrl?.takeIf { it.isNotBlank() }
                 ?: "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
 
-            val loadedFriends = friendsResult.getOrNull()
             val currentUid = Firebase.auth.currentUser?.uid
-            val isFriendFromList = currentUid != null && loadedFriends?.any { it.uid == currentUid } == true
+            val isFriendFromState = currentUid != null && mutableState.value.friends.any { it.uid == currentUid }
             val (statusFromUseCase, notifId) = friendshipStatusResult.getOrNull()
-                ?: ((if (isFriendFromList) FriendshipStatus.FRIEND else FriendshipStatus.NONE) to null)
-            val resolvedFriendshipStatus = if (isFriendFromList && statusFromUseCase == FriendshipStatus.NONE) {
+                ?: ((if (isFriendFromState) FriendshipStatus.FRIEND else FriendshipStatus.NONE) to null)
+            val resolvedFriendshipStatus = if (isFriendFromState && statusFromUseCase == FriendshipStatus.NONE) {
                 FriendshipStatus.FRIEND
             } else {
                 statusFromUseCase
@@ -207,7 +196,6 @@ class UserProfileScreenModel(
             }
 
             mutableState.update { state ->
-                val finalFriends = loadedFriends ?: state.friends
                 state.copy(
                     isLoading = false,
                     username = resolvedName,
@@ -215,8 +203,6 @@ class UserProfileScreenModel(
                     avatarUrl = resolvedAvatar,
                     favoriteGenreIds = profile?.favoriteGenres?.filter { it in validGenreIds }?.take(5)
                         ?: state.favoriteGenreIds,
-                    friends = finalFriends,
-                    friendsAvatars = finalFriends.map { it.avatarUrl },
                     friendshipStatus = resolvedFriendshipStatus,
                     incomingNotificationId = notifId,
                     reviews = reviewItems ?: state.reviews
@@ -226,15 +212,25 @@ class UserProfileScreenModel(
     }
 
     private fun observeUserFriends(userId: String) {
+        if (observingFriendsUid == userId && friendsJob?.isActive == true) return
+        observingFriendsUid = userId
         friendsJob?.cancel()
         friendsJob = screenModelScope.launch {
             observeFriendsUseCase(userId)
                 .catch { /* Ignore */ }
                 .collectLatest { friends ->
+                    val currentUid = Firebase.auth.currentUser?.uid
+                    val isFriendInList = currentUid != null && friends.any { it.uid == currentUid }
                     mutableState.update { state ->
+                        val nextStatus = if (isFriendInList && state.friendshipStatus == FriendshipStatus.NONE) {
+                            FriendshipStatus.FRIEND
+                        } else {
+                            state.friendshipStatus
+                        }
                         state.copy(
                             friends = friends,
-                            friendsAvatars = friends.map { it.avatarUrl }
+                            friendsAvatars = friends.map { it.avatarUrl },
+                            friendshipStatus = nextStatus
                         )
                     }
                 }
@@ -242,6 +238,8 @@ class UserProfileScreenModel(
     }
 
     private fun observeUserLibraryStats(userId: String) {
+        if (observingLibraryUid == userId && libraryStatsJob?.isActive == true) return
+        observingLibraryUid = userId
         libraryStatsJob?.cancel()
         libraryStatsJob = screenModelScope.launch {
             getLibraryItemsUseCase(userId)

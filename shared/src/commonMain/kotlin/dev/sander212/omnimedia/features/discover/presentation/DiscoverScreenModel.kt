@@ -69,6 +69,7 @@ class DiscoverScreenModel(
     private var libraryNumericIds: Set<Int> = emptySet()
     private var didPreselectProfileGenres = false
     private var loadJob: Job? = null
+    private val prefetchJobs = mutableListOf<Job>()
 
     init {
         mutableState.update {
@@ -209,6 +210,7 @@ class DiscoverScreenModel(
 
             DiscoverEvent.OnBackToSetup -> {
                 loadJob?.cancel()
+                cancelPrefetchJobs()
                 mutableState.update {
                     it.copy(
                         stage = DiscoverStage.SETUP,
@@ -248,6 +250,7 @@ class DiscoverScreenModel(
 
     private fun startNewSession() {
         loadJob?.cancel()
+        cancelPrefetchJobs()
         pagesOrder = (1..3).shuffled() + (4..8).shuffled() + (9..15).shuffled()
         nextPagePointer = 0
         seenMediaKeys.clear()
@@ -422,14 +425,20 @@ class DiscoverScreenModel(
         }
     }
 
+    private fun cancelPrefetchJobs() {
+        prefetchJobs.forEach { it.cancel() }
+        prefetchJobs.clear()
+    }
+
     private fun prefetchDetailsAround(startIndex: Int) {
+        prefetchJobs.removeAll { !it.isActive }
         val currentDeck = state.value.deck
         for (idx in startIndex..(startIndex + 2)) {
             val card = currentDeck.getOrNull(idx) ?: continue
             if (card.mediaKey in prefetchedDetailKeys) continue
             prefetchedDetailKeys.add(card.mediaKey)
 
-            screenModelScope.launch {
+            val job = screenModelScope.launch {
                 getMediaDetailUseCase(card.id, card.isMovie).onSuccess { detail ->
                     mutableState.update { state ->
                         val updatedDeck = state.deck.map { item ->
@@ -460,6 +469,7 @@ class DiscoverScreenModel(
                     }
                 }
             }
+            prefetchJobs.add(job)
         }
     }
 

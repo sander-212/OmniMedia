@@ -19,6 +19,7 @@ class SearchScreenModel(
 ) : StateScreenModel<SearchState>(SearchState()) {
 
     private var searchJob: Job? = null
+    private var filtersAtSheetOpen: SearchFilterState? = null
 
     private val masterGenres = listOf(
         GenreUiModel(28, Res.string.genre_action, Color(0xFFD32F2F)),       // Бойовик
@@ -111,8 +112,19 @@ class SearchScreenModel(
             }
             SearchEvent.OnRetry -> loadData()
 
-            is SearchEvent.SetFilterSheetVisibility -> mutableState.update {
-                it.copy(isFilterSheetVisible = event.isVisible)
+            is SearchEvent.SetFilterSheetVisibility -> {
+                if (event.isVisible) {
+                    filtersAtSheetOpen = state.value.filters
+                    mutableState.update { it.copy(isFilterSheetVisible = true) }
+                } else {
+                    val previousFilters = filtersAtSheetOpen
+                    filtersAtSheetOpen = null
+                    val changed = previousFilters != null && previousFilters != state.value.filters
+                    mutableState.update { it.copy(isFilterSheetVisible = false) }
+                    if (changed) {
+                        applyFiltersAndSearch()
+                    }
+                }
             }
             is SearchEvent.ToggleGenreFilter -> {
                 mutableState.update { state ->
@@ -120,7 +132,9 @@ class SearchScreenModel(
                     if (current.contains(event.genreId)) current.remove(event.genreId) else current.add(event.genreId)
                     state.copy(filters = state.filters.copy(selectedGenres = current))
                 }
-                applyFiltersAndSearch()
+                if (!state.value.isFilterSheetVisible) {
+                    applyFiltersAndSearch()
+                }
             }
 
             is SearchEvent.ToggleDecadeFilter -> {
@@ -129,31 +143,40 @@ class SearchScreenModel(
                     if (current.contains(event.decade)) current.remove(event.decade) else current.add(event.decade)
                     state.copy(filters = state.filters.copy(selectedDecades = current, exactYear = ""))
                 }
-                applyFiltersAndSearch()
+                if (!state.value.isFilterSheetVisible) {
+                    applyFiltersAndSearch()
+                }
             }
 
             is SearchEvent.SetExactYearFilter -> {
                 mutableState.update {
                     it.copy(filters = it.filters.copy(exactYear = event.year, selectedDecades = emptySet()))
                 }
-                applyFiltersAndSearch(debounce = true)
+                if (!state.value.isFilterSheetVisible) {
+                    applyFiltersAndSearch(debounce = true)
+                }
             }
 
             is SearchEvent.SetCertificationFilter -> {
                 mutableState.update {
                     it.copy(filters = it.filters.copy(selectedCertification = event.cert))
                 }
-                applyFiltersAndSearch()
+                if (!state.value.isFilterSheetVisible) {
+                    applyFiltersAndSearch()
+                }
             }
 
             is SearchEvent.ResetFilters -> {
                 mutableState.update {
                     it.copy(filters = SearchFilterState())
                 }
-                applyFiltersAndSearch()
+                if (!state.value.isFilterSheetVisible) {
+                    applyFiltersAndSearch()
+                }
             }
 
             is SearchEvent.ApplyFilters -> {
+                filtersAtSheetOpen = null
                 mutableState.update { it.copy(isFilterSheetVisible = false) }
                 applyFiltersAndSearch()
             }
@@ -221,7 +244,7 @@ class SearchScreenModel(
                     )
                 }
                 if (debounce) {
-                    delay(400)
+                    delay(300)
                 }
             }
 

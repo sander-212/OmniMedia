@@ -14,10 +14,21 @@ import dev.sander212.omnimedia.features.library.data.repository.LibraryItemDto
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 
@@ -56,37 +67,98 @@ data class MailNotificationDto(
     val createdAt: Long = 0L
 )
 
+private data class CachedFriendUserInfo(
+    val exists: Boolean,
+    val username: String?,
+    val avatarUrl: String?,
+    val moviesCount: Int?,
+    val seriesCount: Int?,
+    val animeCount: Int?,
+    val cachedAtMs: Long
+)
+
+private data class CachedWatchedCounts(
+    val counts: Triple<Int, Int, Int>,
+    val cachedAtMs: Long
+)
+
+private data class CachedRelationSets(
+    val friendIds: Set<String>,
+    val sentRequestIds: Set<String>,
+    val cachedAtMs: Long
+)
+
+private data class CachedSearchDirectoryEntry(
+    val uid: String,
+    val username: String,
+    val avatarUrl: String?,
+    val moviesCount: Int?,
+    val seriesCount: Int?,
+    val animeCount: Int?
+)
+
 class FriendsRepositoryImpl : FriendsRepository {
     private val firestore = Firebase.firestore
     private val auth = Firebase.auth
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val sharedFriendsFlows = mutableMapOf<String, Flow<List<FriendUser>>>()
+    private val sharedMailFlows = mutableMapOf<String, Flow<List<MailNotification>>>()
+    private val activeMailCache = mutableMapOf<String, List<MailNotification>>()
+
+    private val userInfoCache = mutableMapOf<String, CachedFriendUserInfo>()
+    private val watchedCountsCache = mutableMapOf<String, CachedWatchedCounts>()
+    private val relationSetsCache = mutableMapOf<String, CachedRelationSets>()
+    private var fallbackUserDirectory: List<CachedSearchDirectoryEntry>? = null
+    private var fallbackUserDirectoryAtMs: Long = 0L
+
+    companion object {
+        private const val USER_INFO_TTL_MS = 180_000L
+        private const val COUNTS_TTL_MS = 180_000L
+        private const val RELATIONS_TTL_MS = 30_000L
+        private const val DIRECTORY_TTL_MS = 120_000L
+        private const val SEARCH_LIMIT = 25
+        private const val FALLBACK_DIRECTORY_LIMIT = 200
+    }
 
     override fun observeFriends(userId: String?): Flow<List<FriendUser>> {
         val targetUid = userId?.takeIf { it.isNotBlank() } ?: auth.currentUser?.uid ?: return flowOf(emptyList())
 
-        return firestore.collection("users")
-            .document(targetUid)
-            .collection("friends")
-            .snapshots()
-            .map { snapshot ->
-                val list = mutableListOf<FriendUser>()
-                for (doc in snapshot.documents) {
-                    val parsed = parseFriendDoc(doc)
-                    val friendUid = parsed.uid.ifBlank { doc.id }
-                    if (friendUid.isBlank()) continue
-
-                    val enriched = buildFriendUser(
-                        uid = friendUid,
-                        fallbackUsername = parsed.username,
-                        fallbackAvatar = parsed.avatarUrl,
-                        relationshipStatus = FriendshipStatus.FRIEND
-                    )
-                    if (enriched != null) {
-                        list.add(enriched)
+        return sharedFriendsFlows.getOrPut(targetUid) {
+            firestore.collection("users")
+                .document(targetUid)
+                .collection("friends")
+                .snapshots()
+                .map { snapshot ->
+                    coroutineScope {
+                        snapshot.documents.map { doc ->
+                            async {
+                                val parsed = parseFriendDoc(doc)
+                                val friendUid = parsed.uid.ifBlank { doc.id }
+                                if (friendUid.isBlank()) {
+                                    null
+                                } else {
+                                    buildFriendUser(
+                                        uid = friendUid,
+                                        fallbackUsername = parsed.username,
+                                        fallbackAvatar = parsed.avatarUrl,
+                                        relationshipStatus = FriendshipStatus.FRIEND
+                                    )
+                                }
+                            }
+                        }.awaitAll().filterNotNull()
                     }
                 }
-                list.toList()
-            }
-            .catch { emit(emptyList<FriendUser>()) }
+                .catch { emit(emptyList<FriendUser>()) }
+                .shareIn(
+                    scope = scope,
+                    started = SharingStarted.WhileSubscribed(
+                        stopTimeoutMillis = 5_000L,
+                        replayExpirationMillis = 0L
+                    ),
+                    replay = 1
+                )
+        }
     }
 
     override suspend fun getUserFriends(userId: String): Result<List<FriendUser>> {
@@ -97,21 +169,23 @@ class FriendsRepositoryImpl : FriendsRepository {
                 .collection("friends")
                 .get()
 
-            val list = mutableListOf<FriendUser>()
-            for (doc in snap.documents) {
-                val parsed = parseFriendDoc(doc)
-                val friendUid = parsed.uid.ifBlank { doc.id }
-                if (friendUid.isBlank()) continue
-
-                val enriched = buildFriendUser(
-                    uid = friendUid,
-                    fallbackUsername = parsed.username,
-                    fallbackAvatar = parsed.avatarUrl,
-                    relationshipStatus = FriendshipStatus.FRIEND
-                )
-                if (enriched != null) {
-                    list.add(enriched)
-                }
+            val list = coroutineScope {
+                snap.documents.map { doc ->
+                    async {
+                        val parsed = parseFriendDoc(doc)
+                        val friendUid = parsed.uid.ifBlank { doc.id }
+                        if (friendUid.isBlank()) {
+                            null
+                        } else {
+                            buildFriendUser(
+                                uid = friendUid,
+                                fallbackUsername = parsed.username,
+                                fallbackAvatar = parsed.avatarUrl,
+                                relationshipStatus = FriendshipStatus.FRIEND
+                            )
+                        }
+                    }
+                }.awaitAll().filterNotNull()
             }
             Result.success(list)
         } catch (e: Exception) {
@@ -126,53 +200,64 @@ class FriendsRepositoryImpl : FriendsRepository {
                 return Result.success(FriendshipStatus.NONE to null)
             }
 
-            val isFriend = runCatching {
-                firestore.collection("users")
-                    .document(currentUid)
-                    .collection("friends")
-                    .document(targetUserId)
-                    .get()
-                    .exists
-            }.getOrDefault(false)
+            val (isFriend, incomingNotifId, isRequestSent) = coroutineScope {
+                val friendDeferred = async {
+                    runCatching {
+                        firestore.collection("users")
+                            .document(currentUid)
+                            .collection("friends")
+                            .document(targetUserId)
+                            .get()
+                            .exists
+                    }.getOrDefault(false)
+                }
 
-            if (isFriend) {
-                return Result.success(FriendshipStatus.FRIEND to null)
-            }
-
-            val incomingNotifId = runCatching {
-                val notifSnap = firestore.collection("users")
-                    .document(currentUid)
-                    .collection("notifications")
-                    .get()
-                var matchedId: String? = null
-                for (doc in notifSnap.documents) {
-                    val dto = parseNotificationDoc(doc) ?: continue
-                    if (dto.type == "FRIEND_REQUEST" && dto.status == "PENDING" && dto.senderId == targetUserId) {
-                        matchedId = dto.id.ifBlank { doc.id }
-                        break
+                val incomingDeferred = async {
+                    val cachedMail = activeMailCache[currentUid]
+                    if (cachedMail != null) {
+                        cachedMail.firstOrNull {
+                            it.type == MailNotificationType.FRIEND_REQUEST &&
+                                it.status == FriendRequestStatus.PENDING &&
+                                it.senderId == targetUserId
+                        }?.id
+                    } else {
+                        runCatching {
+                            val expectedId = "friend_req_$targetUserId"
+                            val doc = firestore.collection("users")
+                                .document(currentUid)
+                                .collection("notifications")
+                                .document(expectedId)
+                                .get()
+                            if (doc.exists) {
+                                val dto = parseNotificationDoc(doc)
+                                if (dto != null && dto.type == "FRIEND_REQUEST" && dto.status == "PENDING") {
+                                    dto.id.ifBlank { doc.id }
+                                } else null
+                            } else null
+                        }.getOrNull()
                     }
                 }
-                matchedId
-            }.getOrNull()
 
-            if (!incomingNotifId.isNullOrBlank()) {
-                return Result.success(FriendshipStatus.REQUEST_RECEIVED to incomingNotifId)
+                val sentDeferred = async {
+                    runCatching {
+                        firestore.collection("users")
+                            .document(currentUid)
+                            .collection("sent_requests")
+                            .document(targetUserId)
+                            .get()
+                            .exists
+                    }.getOrDefault(false)
+                }
+
+                Triple(friendDeferred.await(), incomingDeferred.await(), sentDeferred.await())
             }
 
-            val isRequestSent = runCatching {
-                firestore.collection("users")
-                    .document(currentUid)
-                    .collection("sent_requests")
-                    .document(targetUserId)
-                    .get()
-                    .exists
-            }.getOrDefault(false)
-
-            if (isRequestSent) {
-                return Result.success(FriendshipStatus.REQUEST_SENT to null)
+            when {
+                isFriend -> Result.success(FriendshipStatus.FRIEND to null)
+                !incomingNotifId.isNullOrBlank() -> Result.success(FriendshipStatus.REQUEST_RECEIVED to incomingNotifId)
+                isRequestSent -> Result.success(FriendshipStatus.REQUEST_SENT to null)
+                else -> Result.success(FriendshipStatus.NONE to null)
             }
-
-            Result.success(FriendshipStatus.NONE to null)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -184,83 +269,197 @@ class FriendsRepositoryImpl : FriendsRepository {
             val cleanQuery = query.trim().removePrefix("@").trim()
             if (cleanQuery.isBlank()) return Result.success(emptyList())
 
-            val friendIds = runCatching {
-                firestore.collection("users")
-                    .document(currentUid)
-                    .collection("friends")
-                    .get()
-                    .documents
-                    .map { it.id }
-                    .toSet()
-            }.getOrDefault(emptySet())
+            val lowerQuery = cleanQuery.lowercase()
 
-            val sentRequestIds = runCatching {
-                firestore.collection("users")
-                    .document(currentUid)
-                    .collection("sent_requests")
-                    .get()
-                    .documents
-                    .map { it.id }
-                    .toSet()
-            }.getOrDefault(emptySet())
+            val (relations, incomingRequestBySender, prefixCandidates) = coroutineScope {
+                val relDeferred = async { getRelationSetsCached(currentUid) }
+                val incomingDeferred = async { getPendingIncomingRequestsMap(currentUid) }
+                val prefixDeferred = async {
+                    runCatching {
+                        firestore.collection("users")
+                            .where {
+                                ("usernameLowercase" greaterThanOrEqualTo lowerQuery) and
+                                    ("usernameLowercase" lessThanOrEqualTo "$lowerQuery\uf8ff")
+                            }
+                            .limit(SEARCH_LIMIT)
+                            .get()
+                            .documents
+                            .mapNotNull { doc -> parseDirectoryEntry(doc) }
+                    }.getOrDefault(emptyList())
+                }
+                Triple(relDeferred.await(), incomingDeferred.await(), prefixDeferred.await())
+            }
 
-            val incomingRequestBySender = mutableMapOf<String, String>()
-            runCatching {
-                val notifSnap = firestore.collection("users")
-                    .document(currentUid)
-                    .collection("notifications")
-                    .get()
-                for (doc in notifSnap.documents) {
-                    val dto = parseNotificationDoc(doc) ?: continue
-                    if (dto.type == "FRIEND_REQUEST" && dto.status == "PENDING" && dto.senderId.isNotBlank()) {
-                        incomingRequestBySender[dto.senderId] = dto.id.ifBlank { doc.id }
+            val candidatesByUid = linkedMapOf<String, CachedSearchDirectoryEntry>()
+            for (entry in prefixCandidates) {
+                if (entry.uid != currentUid) {
+                    candidatesByUid[entry.uid] = entry
+                }
+            }
+
+            // Fallback to bounded cached directory for substring matches or legacy accounts without usernameLowercase
+            if (candidatesByUid.size < 5) {
+                val directory = getFallbackDirectoryCached()
+                for (entry in directory) {
+                    if (entry.uid == currentUid || entry.uid in candidatesByUid) continue
+                    if (entry.username.contains(cleanQuery, ignoreCase = true)) {
+                        candidatesByUid[entry.uid] = entry
+                        if (candidatesByUid.size >= SEARCH_LIMIT) break
                     }
                 }
             }
 
-            val usersSnap = firestore.collection("users").get()
-            val matchedUsers = mutableListOf<FriendUser>()
+            val matchedUsers = coroutineScope {
+                candidatesByUid.values.take(SEARCH_LIMIT).map { entry ->
+                    async {
+                        val avatarUrl = entry.avatarUrl?.takeIf { it.isNotBlank() }
+                            ?: "https://ui-avatars.com/api/?name=${entry.username}&background=5A75B3&color=fff&size=256"
 
-            for (doc in usersSnap.documents) {
-                val uid = doc.id
-                if (uid == currentUid) continue
+                        val status = when {
+                            entry.uid in relations.friendIds -> FriendshipStatus.FRIEND
+                            entry.uid in incomingRequestBySender -> FriendshipStatus.REQUEST_RECEIVED
+                            entry.uid in relations.sentRequestIds -> FriendshipStatus.REQUEST_SENT
+                            else -> FriendshipStatus.NONE
+                        }
 
-                val username = runCatching { doc.get<String>("username") }.getOrNull()?.trim() ?: ""
-                if (username.isBlank()) continue
+                        val (moviesCount, seriesCount, animeCount) = if (entry.moviesCount != null) {
+                            Triple(entry.moviesCount, entry.seriesCount ?: 0, entry.animeCount ?: 0)
+                        } else {
+                            fetchWatchedCountsCached(entry.uid)
+                        }
 
-                if (username.contains(cleanQuery, ignoreCase = true)) {
-                    val avatarUrl = runCatching { doc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
-                        ?: "https://ui-avatars.com/api/?name=$username&background=5A75B3&color=fff&size=256"
-
-                    val status = when {
-                        uid in friendIds -> FriendshipStatus.FRIEND
-                        uid in incomingRequestBySender -> FriendshipStatus.REQUEST_RECEIVED
-                        uid in sentRequestIds -> FriendshipStatus.REQUEST_SENT
-                        else -> FriendshipStatus.NONE
-                    }
-
-                    val (moviesCount, seriesCount, animeCount) = fetchWatchedCounts(uid)
-
-                    matchedUsers.add(
                         FriendUser(
-                            uid = uid,
-                            username = username,
+                            uid = entry.uid,
+                            username = entry.username,
                             avatarUrl = avatarUrl,
                             moviesWatched = moviesCount,
                             seriesWatched = seriesCount,
                             animeWatched = animeCount,
                             relationshipStatus = status,
-                            incomingNotificationId = incomingRequestBySender[uid]
+                            incomingNotificationId = incomingRequestBySender[entry.uid]
                         )
-                    )
-                    if (matchedUsers.size >= 25) break
-                }
+                    }
+                }.awaitAll()
             }
 
             Result.success(matchedUsers)
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private suspend fun getRelationSetsCached(currentUid: String): CachedRelationSets {
+        val now = Clock.System.now().toEpochMilliseconds()
+        relationSetsCache[currentUid]?.let { cached ->
+            if ((now - cached.cachedAtMs) < RELATIONS_TTL_MS) return cached
+        }
+        val (friendIds, sentRequestIds) = coroutineScope {
+            val friendsDef = async {
+                runCatching {
+                    firestore.collection("users")
+                        .document(currentUid)
+                        .collection("friends")
+                        .get()
+                        .documents
+                        .map { it.id }
+                        .toSet()
+                }.getOrDefault(emptySet())
+            }
+            val sentDef = async {
+                runCatching {
+                    firestore.collection("users")
+                        .document(currentUid)
+                        .collection("sent_requests")
+                        .get()
+                        .documents
+                        .map { it.id }
+                        .toSet()
+                }.getOrDefault(emptySet())
+            }
+            friendsDef.await() to sentDef.await()
+        }
+        val fresh = CachedRelationSets(friendIds, sentRequestIds, now)
+        relationSetsCache[currentUid] = fresh
+        return fresh
+    }
+
+    private suspend fun getPendingIncomingRequestsMap(currentUid: String): Map<String, String> {
+        activeMailCache[currentUid]?.let { cachedMail ->
+            return cachedMail
+                .filter {
+                    it.type == MailNotificationType.FRIEND_REQUEST &&
+                        it.status == FriendRequestStatus.PENDING &&
+                        it.senderId.isNotBlank()
+                }
+                .associate { it.senderId to it.id }
+        }
+
+        val incomingRequestBySender = mutableMapOf<String, String>()
+        runCatching {
+            val notifSnap = firestore.collection("users")
+                .document(currentUid)
+                .collection("notifications")
+                .where { "type" equalTo "FRIEND_REQUEST" }
+                .get()
+            for (doc in notifSnap.documents) {
+                val dto = parseNotificationDoc(doc) ?: continue
+                if (dto.status == "PENDING" && dto.senderId.isNotBlank()) {
+                    incomingRequestBySender[dto.senderId] = dto.id.ifBlank { doc.id }
+                }
+            }
+        }
+        return incomingRequestBySender
+    }
+
+    private suspend fun getFallbackDirectoryCached(): List<CachedSearchDirectoryEntry> {
+        val now = Clock.System.now().toEpochMilliseconds()
+        val cached = fallbackUserDirectory
+        if (cached != null && (now - fallbackUserDirectoryAtMs) < DIRECTORY_TTL_MS) {
+            return cached
+        }
+        val fresh = runCatching {
+            firestore.collection("users")
+                .limit(FALLBACK_DIRECTORY_LIMIT)
+                .get()
+                .documents
+                .mapNotNull { doc -> parseDirectoryEntry(doc) }
+        }.getOrDefault(emptyList())
+        fallbackUserDirectory = fresh
+        fallbackUserDirectoryAtMs = now
+        return fresh
+    }
+
+    private fun parseDirectoryEntry(doc: DocumentSnapshot): CachedSearchDirectoryEntry? {
+        val username = runCatching { doc.get<String>("username") }.getOrNull()?.trim().orEmpty()
+        if (username.isBlank()) return null
+        val avatarUrl = runCatching { doc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
+        val moviesCount = readOptionalInt(doc, "moviesCount")
+        val seriesCount = readOptionalInt(doc, "seriesCount")
+        val animeCount = readOptionalInt(doc, "animeCount")
+
+        userInfoCache[doc.id] = CachedFriendUserInfo(
+            exists = true,
+            username = username,
+            avatarUrl = avatarUrl,
+            moviesCount = moviesCount,
+            seriesCount = seriesCount,
+            animeCount = animeCount,
+            cachedAtMs = Clock.System.now().toEpochMilliseconds()
+        )
+
+        return CachedSearchDirectoryEntry(
+            uid = doc.id,
+            username = username,
+            avatarUrl = avatarUrl,
+            moviesCount = moviesCount,
+            seriesCount = seriesCount,
+            animeCount = animeCount
+        )
+    }
+
+    private fun readOptionalInt(doc: DocumentSnapshot, field: String): Int? {
+        return runCatching { doc.get<Int>(field) }.getOrNull()
+            ?: runCatching { doc.get<Long>(field).toInt() }.getOrNull()
     }
 
     override suspend fun sendFriendRequest(targetUserId: String): Result<Unit> {
@@ -298,6 +497,7 @@ class FriendsRepositoryImpl : FriendsRepository {
                 .document(targetUserId)
                 .set(SentRequestDto(targetUid = targetUserId, createdAt = now))
 
+            relationSetsCache.remove(currentUid)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -391,6 +591,7 @@ class FriendsRepositoryImpl : FriendsRepository {
                     .set(acceptedNotif)
             }
 
+            relationSetsCache.remove(currentUid)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -420,6 +621,7 @@ class FriendsRepositoryImpl : FriendsRepository {
                 }
             }
 
+            relationSetsCache.remove(currentUid)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -446,6 +648,7 @@ class FriendsRepositoryImpl : FriendsRepository {
                     .delete()
             }
 
+            relationSetsCache.remove(currentUid)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -538,63 +741,79 @@ class FriendsRepositoryImpl : FriendsRepository {
     override fun observeMailNotifications(): Flow<List<MailNotification>> {
         val currentUid = auth.currentUser?.uid ?: return flowOf(emptyList())
 
-        return firestore.collection("users")
-            .document(currentUid)
-            .collection("notifications")
-            .snapshots()
-            .map { snapshot ->
-                val notifications = mutableListOf<MailNotification>()
-                for (doc in snapshot.documents) {
-                    val dto = parseNotificationDoc(doc) ?: continue
-                    val parsedType = when (dto.type) {
-                        "FRIEND_REQUEST" -> MailNotificationType.FRIEND_REQUEST
-                        "FRIEND_ACCEPTED" -> MailNotificationType.FRIEND_ACCEPTED
-                        "REVIEW_LIKE" -> MailNotificationType.REVIEW_LIKE
-                        "MEDIA_RECOMMENDATION" -> MailNotificationType.MEDIA_RECOMMENDATION
-                        "PROFILE_SHARE" -> MailNotificationType.PROFILE_SHARE
-                        else -> continue
-                    }
-                    val parsedStatus = when (dto.status) {
-                        "PENDING" -> FriendRequestStatus.PENDING
-                        "ACCEPTED" -> FriendRequestStatus.ACCEPTED
-                        "IGNORED" -> FriendRequestStatus.IGNORED
-                        else -> FriendRequestStatus.NONE
-                    }
-                    if (parsedStatus == FriendRequestStatus.IGNORED) continue
+        return sharedMailFlows.getOrPut(currentUid) {
+            firestore.collection("users")
+                .document(currentUid)
+                .collection("notifications")
+                .snapshots()
+                .map { snapshot ->
+                    val notifications = mutableListOf<MailNotification>()
+                    for (doc in snapshot.documents) {
+                        val dto = parseNotificationDoc(doc) ?: continue
+                        val parsedType = when (dto.type) {
+                            "FRIEND_REQUEST" -> MailNotificationType.FRIEND_REQUEST
+                            "FRIEND_ACCEPTED" -> MailNotificationType.FRIEND_ACCEPTED
+                            "REVIEW_LIKE" -> MailNotificationType.REVIEW_LIKE
+                            "MEDIA_RECOMMENDATION" -> MailNotificationType.MEDIA_RECOMMENDATION
+                            "PROFILE_SHARE" -> MailNotificationType.PROFILE_SHARE
+                            else -> continue
+                        }
+                        val parsedStatus = when (dto.status) {
+                            "PENDING" -> FriendRequestStatus.PENDING
+                            "ACCEPTED" -> FriendRequestStatus.ACCEPTED
+                            "IGNORED" -> FriendRequestStatus.IGNORED
+                            else -> FriendRequestStatus.NONE
+                        }
+                        if (parsedStatus == FriendRequestStatus.IGNORED) continue
 
-                    val parsedMediaType = dto.targetMediaType?.let {
-                        runCatching { MediaType.valueOf(it) }.getOrNull()
-                    }
-                    val resolvedName = dto.senderUsername.ifBlank { "User" }
-                    val resolvedAvatar = dto.senderAvatarUrl.ifBlank {
-                        "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
-                    }
+                        val parsedMediaType = dto.targetMediaType?.let {
+                            runCatching { MediaType.valueOf(it) }.getOrNull()
+                        }
+                        val resolvedName = dto.senderUsername.ifBlank { "User" }
+                        val resolvedAvatar = dto.senderAvatarUrl.ifBlank {
+                            "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
+                        }
 
-                    notifications.add(
-                        MailNotification(
-                            id = dto.id.ifBlank { doc.id },
-                            type = parsedType,
-                            senderId = dto.senderId,
-                            senderUsername = resolvedName,
-                            senderAvatarUrl = resolvedAvatar,
-                            targetMediaId = dto.targetMediaId,
-                            targetMediaType = parsedMediaType,
-                            targetMediaTitle = dto.targetMediaTitle,
-                            targetMediaPosterUrl = dto.targetMediaPosterUrl,
-                            targetMediaRating = dto.targetMediaRating,
-                            sharedProfileUserId = dto.sharedProfileUserId,
-                            sharedProfileUsername = dto.sharedProfileUsername,
-                            sharedProfileAvatarUrl = dto.sharedProfileAvatarUrl,
-                            reviewSnippet = dto.reviewSnippet,
-                            status = parsedStatus,
-                            isRead = dto.isRead,
-                            createdAt = dto.createdAt
+                        notifications.add(
+                            MailNotification(
+                                id = dto.id.ifBlank { doc.id },
+                                type = parsedType,
+                                senderId = dto.senderId,
+                                senderUsername = resolvedName,
+                                senderAvatarUrl = resolvedAvatar,
+                                targetMediaId = dto.targetMediaId,
+                                targetMediaType = parsedMediaType,
+                                targetMediaTitle = dto.targetMediaTitle,
+                                targetMediaPosterUrl = dto.targetMediaPosterUrl,
+                                targetMediaRating = dto.targetMediaRating,
+                                sharedProfileUserId = dto.sharedProfileUserId,
+                                sharedProfileUsername = dto.sharedProfileUsername,
+                                sharedProfileAvatarUrl = dto.sharedProfileAvatarUrl,
+                                reviewSnippet = dto.reviewSnippet,
+                                status = parsedStatus,
+                                isRead = dto.isRead,
+                                createdAt = dto.createdAt
+                            )
                         )
-                    )
+                    }
+                    notifications.sortedByDescending { it.createdAt }
                 }
-                notifications.sortedByDescending { it.createdAt }
-            }
-            .catch { emit(emptyList<MailNotification>()) }
+                .onEach { list ->
+                    activeMailCache[currentUid] = list
+                }
+                .catch { emit(emptyList<MailNotification>()) }
+                .onCompletion {
+                    activeMailCache.remove(currentUid)
+                }
+                .shareIn(
+                    scope = scope,
+                    started = SharingStarted.WhileSubscribed(
+                        stopTimeoutMillis = 5_000L,
+                        replayExpirationMillis = 0L
+                    ),
+                    replay = 1
+                )
+        }
     }
 
     override suspend fun markAllNotificationsRead(): Result<Unit> {
@@ -603,13 +822,17 @@ class FriendsRepositoryImpl : FriendsRepository {
             val snap = firestore.collection("users")
                 .document(currentUid)
                 .collection("notifications")
+                .where { "isRead" equalTo false }
                 .get()
 
-            for (doc in snap.documents) {
-                val dto = parseNotificationDoc(doc) ?: continue
-                if (!dto.isRead) {
-                    runCatching {
-                        doc.reference.set(dto.copy(isRead = true))
+            if (snap.documents.isNotEmpty()) {
+                coroutineScope {
+                    snap.documents.forEach { doc ->
+                        launch {
+                            runCatching {
+                                doc.reference.set(mapOf("isRead" to true), merge = true)
+                            }
+                        }
                     }
                 }
             }
@@ -703,33 +926,63 @@ class FriendsRepositoryImpl : FriendsRepository {
         )
     }
 
+    private suspend fun fetchUserInfoCached(uid: String): CachedFriendUserInfo? {
+        if (uid.isBlank()) return null
+        val now = Clock.System.now().toEpochMilliseconds()
+        userInfoCache[uid]?.let { cached ->
+            if ((now - cached.cachedAtMs) < USER_INFO_TTL_MS) return cached
+        }
+        val userDoc = runCatching {
+            firestore.collection("users").document(uid).get()
+        }.getOrNull() ?: return null
+
+        val info = if (userDoc.exists) {
+            CachedFriendUserInfo(
+                exists = true,
+                username = runCatching { userDoc.get<String>("username") }.getOrNull()?.takeIf { it.isNotBlank() },
+                avatarUrl = runCatching { userDoc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() },
+                moviesCount = readOptionalInt(userDoc, "moviesCount"),
+                seriesCount = readOptionalInt(userDoc, "seriesCount"),
+                animeCount = readOptionalInt(userDoc, "animeCount"),
+                cachedAtMs = now
+            )
+        } else {
+            CachedFriendUserInfo(
+                exists = false,
+                username = null,
+                avatarUrl = null,
+                moviesCount = null,
+                seriesCount = null,
+                animeCount = null,
+                cachedAtMs = now
+            )
+        }
+        userInfoCache[uid] = info
+        return info
+    }
+
     private suspend fun buildFriendUser(
         uid: String,
         fallbackUsername: String,
         fallbackAvatar: String,
         relationshipStatus: FriendshipStatus
     ): FriendUser? {
-        val userDoc = runCatching {
-            firestore.collection("users").document(uid).get()
-        }.getOrNull()
+        val userInfo = fetchUserInfoCached(uid)
 
-        if (userDoc != null && !userDoc.exists && fallbackUsername.isBlank()) {
+        if (userInfo != null && !userInfo.exists && fallbackUsername.isBlank()) {
             return null
         }
 
-        val dbName = if (userDoc != null && userDoc.exists) {
-            runCatching { userDoc.get<String>("username") }.getOrNull()?.takeIf { it.isNotBlank() }
-        } else null
-        val dbAvatar = if (userDoc != null && userDoc.exists) {
-            runCatching { userDoc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
-        } else null
-
-        val resolvedName = dbName ?: fallbackUsername.ifBlank { "User" }
-        val resolvedAvatar = dbAvatar
+        val resolvedName = userInfo?.username ?: fallbackUsername.ifBlank { "User" }
+        val resolvedAvatar = userInfo?.avatarUrl
             ?: fallbackAvatar.takeIf { it.isNotBlank() }
             ?: "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
 
-        val (moviesCount, seriesCount, animeCount) = fetchWatchedCounts(uid)
+        val (moviesCount, seriesCount, animeCount) = if (userInfo?.moviesCount != null) {
+            Triple(userInfo.moviesCount, userInfo.seriesCount ?: 0, userInfo.animeCount ?: 0)
+        } else {
+            fetchWatchedCountsCached(uid)
+        }
 
         return FriendUser(
             uid = uid,
@@ -742,8 +995,13 @@ class FriendsRepositoryImpl : FriendsRepository {
         )
     }
 
-    private suspend fun fetchWatchedCounts(uid: String): Triple<Int, Int, Int> {
-        return runCatching {
+    private suspend fun fetchWatchedCountsCached(uid: String): Triple<Int, Int, Int> {
+        val now = Clock.System.now().toEpochMilliseconds()
+        watchedCountsCache[uid]?.let { cached ->
+            if ((now - cached.cachedAtMs) < COUNTS_TTL_MS) return cached.counts
+        }
+
+        val counts = runCatching {
             val snap = firestore.collection("users")
                 .document(uid)
                 .collection("library")
@@ -765,6 +1023,9 @@ class FriendsRepositoryImpl : FriendsRepository {
             }
             Triple(movies, series, anime)
         }.getOrDefault(Triple(0, 0, 0))
+
+        watchedCountsCache[uid] = CachedWatchedCounts(counts, now)
+        return counts
     }
 
     private suspend fun getBasicUserInfo(
@@ -775,14 +1036,10 @@ class FriendsRepositoryImpl : FriendsRepository {
         var name = fallbackName?.takeIf { it.isNotBlank() } ?: "User"
         var avatar = fallbackAvatar?.takeIf { it.isNotBlank() } ?: ""
 
-        runCatching {
-            val doc = firestore.collection("users").document(uid).get()
-            if (doc.exists) {
-                val dbName = runCatching { doc.get<String>("username") }.getOrNull()
-                val dbAvatar = runCatching { doc.get<String>("avatarUrl") }.getOrNull()
-                if (!dbName.isNullOrBlank()) name = dbName
-                if (!dbAvatar.isNullOrBlank()) avatar = dbAvatar
-            }
+        val cached = fetchUserInfoCached(uid)
+        if (cached != null && cached.exists) {
+            if (!cached.username.isNullOrBlank()) name = cached.username
+            if (!cached.avatarUrl.isNullOrBlank()) avatar = cached.avatarUrl
         }
 
         if (avatar.isBlank()) {

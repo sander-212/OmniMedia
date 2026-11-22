@@ -6,6 +6,7 @@ import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUs
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -19,8 +20,11 @@ class LibraryListDetailsScreenModel(
     private val getLibraryItemsUseCase: GetLibraryItemsUseCase
 ) : StateScreenModel<LibraryListDetailsState>(LibraryListDetailsState()) {
 
+    private var loadJob: Job? = null
+
     fun loadList(listType: LibraryListType, mediaType: MediaType, userId: String? = null) {
-        screenModelScope.launch {
+        loadJob?.cancel()
+        loadJob = screenModelScope.launch {
             getLibraryItemsUseCase(userId).collectLatest { allItems ->
                 val filtered = allItems
                     .filter { it.listType == listType && it.mediaType == mediaType.name }

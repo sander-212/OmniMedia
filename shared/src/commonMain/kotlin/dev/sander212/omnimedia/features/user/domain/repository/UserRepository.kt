@@ -14,4 +14,5 @@ interface UserRepository {
     suspend fun uploadAvatar(uid: String, imageBytes: ByteArray): Result<String>
 
     suspend fun getUserProfile(uid: String): Result<UserProfile>
+    fun prefetchUserProfile(uid: String)
 }
