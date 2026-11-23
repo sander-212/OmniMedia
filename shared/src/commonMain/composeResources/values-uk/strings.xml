@@ -60,6 +60,8 @@
     <string name="error_password_digit">Пароль має містити хоча б одну цифру.</string>
     <string name="error_empty_fields">Поля не можуть бути порожніми.</string>
     <string name="error_network">Помилка мережі. Перевірте з’єднання з інтернетом.</string>
+    <string name="error_google_play_services">Сервіси Google Play недоступні або потребують оновлення на цьому пристрої.</string>
+    <string name="error_google_sign_in">Не вдалося увійти через Google. Спробуйте ще раз або увійдіть за допомогою Email.</string>
     <string name="error_unknown">Сталася невідома помилка. Спробуйте пізніше.</string>
     <!-- BOTTOM NAVIGATION -->
     <string name="tab_home">Головна</string>

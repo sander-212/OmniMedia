@@ -34,6 +34,12 @@ fun mapErrorMessage(rawMessage: String?): String {
                 lower.contains("badly formatted") || lower.contains("invalid-email") ->
                     stringResource(Res.string.error_invalid_email)
 
+                lower.contains("google play services") ->
+                    stringResource(Res.string.error_google_play_services)
+
+                lower.contains("google sign-in") ->
+                    stringResource(Res.string.error_google_sign_in)
+
                 lower.contains("network") || lower.contains("timeout") || lower.contains("offline") ->
                     stringResource(Res.string.error_network)
 

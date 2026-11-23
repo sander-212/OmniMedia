@@ -752,7 +752,12 @@ class PartyScreenModel(
             topTied
         }
         val chosen = pool[Random.nextInt(pool.size)]
-        mutableState.update { it.copy(highlightedTieWinnerKey = chosen.item.mediaKey) }
+        mutableState.update {
+            it.copy(
+                highlightedTieWinnerKey = chosen.item.mediaKey,
+                tiePickScrollNonce = it.tiePickScrollNonce + 1
+            )
+        }
     }
 
     private fun addToPlanToWatch(item: PartyDeckItem) {

@@ -362,12 +362,15 @@ private fun PartySwipeablePosterCard(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 115.dp.toPx() }
+    val swipeThresholdPx = with(density) { 80.dp.toPx() }
+    val flickMinDistancePx = with(density) { 52.dp.toPx() }
+    val flickStepThresholdPx = with(density) { 12.dp.toPx() }
     val flyOutDistancePx = with(density) { 540.dp.toPx() }
 
     val offsetX = remember { Animatable(0f) }
     val offsetY = remember { Animatable(0f) }
     var isAnimatingOut by remember { mutableStateOf(false) }
+    var lastDragDx by remember { mutableStateOf(0f) }
 
     DisposableEffect(item.mediaKey) {
         onDispose { onDragProgressChanged(0f) }
@@ -412,9 +415,14 @@ private fun PartySwipeablePosterCard(
                 detectDragGestures(
                     onDragEnd = {
                         if (isAnimatingOut) return@detectDragGestures
+                        val isRightSwipe = offsetX.value >= swipeThresholdPx ||
+                            (offsetX.value >= flickMinDistancePx && lastDragDx >= flickStepThresholdPx)
+                        val isLeftSwipe = offsetX.value <= -swipeThresholdPx ||
+                            (offsetX.value <= -flickMinDistancePx && lastDragDx <= -flickStepThresholdPx)
+                        lastDragDx = 0f
                         when {
-                            offsetX.value >= swipeThresholdPx -> animateOut(PartySwipeDir.RIGHT)
-                            offsetX.value <= -swipeThresholdPx -> animateOut(PartySwipeDir.LEFT)
+                            isRightSwipe -> animateOut(PartySwipeDir.RIGHT)
+                            isLeftSwipe -> animateOut(PartySwipeDir.LEFT)
                             else -> {
                                 coroutineScope.launch {
                                     launch {
@@ -448,8 +456,9 @@ private fun PartySwipeablePosterCard(
                         }
                     },
                     onDrag = { change, dragAmount ->
-                        if (isAnimatingOut) return@detectDragGestures
                         change.consume()
+                        if (isAnimatingOut) return@detectDragGestures
+                        lastDragDx = dragAmount.x
                         coroutineScope.launch {
                             offsetX.snapTo(offsetX.value + dragAmount.x)
                             offsetY.snapTo((offsetY.value + dragAmount.y * 0.35f).coerceIn(-90f, 90f))

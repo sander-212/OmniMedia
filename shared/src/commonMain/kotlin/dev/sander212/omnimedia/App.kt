@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +29,10 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
 import com.mmk.kmpauth.google.GoogleAuthCredentials
 import com.mmk.kmpauth.google.GoogleAuthProvider
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.core.deeplink.DeepLinkDestination
+import dev.sander212.omnimedia.core.deeplink.DeepLinkHandler
 import dev.sander212.omnimedia.core.di.appModule
 import dev.sander212.omnimedia.core.network.createPlatformHttpClient
 import dev.sander212.omnimedia.core.ui.theme.OmniMediaTheme
@@ -34,10 +40,16 @@ import dev.sander212.omnimedia.features.auth.di.authModule
 import dev.sander212.omnimedia.features.discover.di.discoverModule
 import dev.sander212.omnimedia.features.friends.di.friendsModule
 import dev.sander212.omnimedia.features.home.di.homeModule
+import dev.sander212.omnimedia.features.home.presentation.HomeScreen
 import dev.sander212.omnimedia.features.library.di.libraryModule
 import dev.sander212.omnimedia.features.media.di.mediaModule
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.party.di.partyModule
+import dev.sander212.omnimedia.features.party.presentation.PartyModeScreen
 import dev.sander212.omnimedia.features.profile.di.profileModule
+import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import dev.sander212.omnimedia.features.review.di.reviewModule
 import dev.sander212.omnimedia.features.search.di.searchModule
 import dev.sander212.omnimedia.features.splash.presentation.SplashScreen
@@ -83,12 +95,59 @@ fun App() {
     }), content = {
         OmniMediaTheme {
 
-            GoogleAuthProvider.create(
-                credentials = GoogleAuthCredentials(serverId = "739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com")
-            )
+            remember {
+                GoogleAuthProvider.create(
+                    credentials = GoogleAuthCredentials(serverId = "739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com")
+                )
+                true
+            }
 
             Navigator(SplashScreen()) { navigator ->
                 var lastSwipePopMark by remember { mutableStateOf<TimeMark?>(null) }
+                val pendingDeepLink by DeepLinkHandler.pendingDestination.collectAsState()
+                val hasHomeInStack = navigator.items.any { it is HomeScreen }
+
+                LaunchedEffect(pendingDeepLink, hasHomeInStack) {
+                    if (!hasHomeInStack) return@LaunchedEffect
+                    val dest = pendingDeepLink ?: return@LaunchedEffect
+                    DeepLinkHandler.consumeDestination()
+                    when (dest) {
+                        is DeepLinkDestination.Media -> {
+                            navigator.push(
+                                MediaDetailScreen(
+                                    MediaPreview(
+                                        id = dest.mediaId,
+                                        title = dest.title,
+                                        posterUrl = dest.posterUrl,
+                                        rating = dest.rating,
+                                        isMovie = dest.mediaType == MediaType.MOVIE,
+                                        mediaType = dest.mediaType
+                                    )
+                                )
+                            )
+                        }
+                        is DeepLinkDestination.UserProfile -> {
+                            val currentUid = Firebase.auth.currentUser?.uid
+                            if (currentUid != null && dest.userId == currentUid) {
+                                navigator.popUntil { it is HomeScreen }
+                                DeepLinkHandler.requestHomeTab(4)
+                            } else {
+                                navigator.navigateToUserProfile(
+                                    userId = dest.userId,
+                                    initialUsername = dest.username,
+                                    initialAvatarUrl = null
+                                )
+                            }
+                        }
+                        is DeepLinkDestination.PartyRoom -> {
+                            if (navigator.lastItemOrNull is PartyModeScreen) {
+                                navigator.replace(PartyModeScreen(initialRoomCode = dest.roomCode))
+                            } else {
+                                navigator.push(PartyModeScreen(initialRoomCode = dest.roomCode))
+                            }
+                        }
+                    }
+                }
 
                 fun tryPopNavigator() {
                     val recentlySwiped =

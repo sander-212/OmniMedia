@@ -33,6 +33,17 @@ object DeepLinkHandler {
     private val _pendingDestination = MutableStateFlow<DeepLinkDestination?>(null)
     val pendingDestination: StateFlow<DeepLinkDestination?> = _pendingDestination.asStateFlow()
 
+    private val _pendingHomeTab = MutableStateFlow<Int?>(null)
+    val pendingHomeTab: StateFlow<Int?> = _pendingHomeTab.asStateFlow()
+
+    fun requestHomeTab(tabIndex: Int) {
+        _pendingHomeTab.value = tabIndex
+    }
+
+    fun consumeHomeTab() {
+        _pendingHomeTab.value = null
+    }
+
     fun buildMediaShareUrl(
         mediaId: Int,
         mediaType: MediaType,

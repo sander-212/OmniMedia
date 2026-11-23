@@ -5,6 +5,7 @@ package dev.sander212.omnimedia.features.discover.presentation
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -73,6 +74,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -96,6 +98,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -1626,12 +1630,15 @@ private fun SwipeablePosterCard(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 115.dp.toPx() }
+    val swipeThresholdPx = with(density) { 80.dp.toPx() }
+    val flickMinDistancePx = with(density) { 52.dp.toPx() }
+    val flickStepThresholdPx = with(density) { 12.dp.toPx() }
     val flyOutDistancePx = with(density) { 540.dp.toPx() }
 
     val offsetX = remember { Animatable(0f) }
     val offsetY = remember { Animatable(0f) }
     var isAnimatingOut by remember { mutableStateOf(false) }
+    var lastDragDx by remember { mutableStateOf(0f) }
 
     DisposableEffect(item.mediaKey) {
         onDispose { onDragProgressChanged(0f) }
@@ -1677,9 +1684,14 @@ private fun SwipeablePosterCard(
                 detectDragGestures(
                     onDragEnd = {
                         if (isAnimatingOut) return@detectDragGestures
+                        val isRightSwipe = offsetX.value >= swipeThresholdPx ||
+                            (offsetX.value >= flickMinDistancePx && lastDragDx >= flickStepThresholdPx)
+                        val isLeftSwipe = offsetX.value <= -swipeThresholdPx ||
+                            (offsetX.value <= -flickMinDistancePx && lastDragDx <= -flickStepThresholdPx)
+                        lastDragDx = 0f
                         when {
-                            offsetX.value >= swipeThresholdPx -> animateOut(SwipeDirection.RIGHT)
-                            offsetX.value <= -swipeThresholdPx -> animateOut(SwipeDirection.LEFT)
+                            isRightSwipe -> animateOut(SwipeDirection.RIGHT)
+                            isLeftSwipe -> animateOut(SwipeDirection.LEFT)
                             else -> {
                                 coroutineScope.launch {
                                     launch {
@@ -1715,6 +1727,7 @@ private fun SwipeablePosterCard(
                     onDrag = { change, dragAmount ->
                         change.consume()
                         if (isAnimatingOut) return@detectDragGestures
+                        lastDragDx = dragAmount.x
                         coroutineScope.launch {
                             offsetX.snapTo(offsetX.value + dragAmount.x)
                             offsetY.snapTo((offsetY.value + dragAmount.y * 0.35f).coerceIn(-90f, 90f))
@@ -2200,12 +2213,29 @@ private fun DiscoverMatchedContent(
     val winnerGradient = Brush.linearGradient(listOf(AccentEmerald, AccentIndigo, AccentDeepBlue))
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val scrollState = rememberScrollState()
+    val cardTopPositions = remember { mutableStateMapOf<Int, Float>() }
+    val density = LocalDensity.current
+    val scrollRevealMarginPx = with(density) { (statusBarTop + 20.dp).toPx() }
+
+    LaunchedEffect(state.highlightedWinnerId, state.surpriseScrollNonce) {
+        val winnerId = state.highlightedWinnerId ?: return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        val targetY = cardTopPositions[winnerId] ?: return@LaunchedEffect
+        val desiredScroll = (targetY - scrollRevealMarginPx)
+            .roundToInt()
+            .coerceIn(0, scrollState.maxValue)
+        scrollState.animateScrollTo(
+            value = desiredScroll,
+            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(start = 18.dp, end = 18.dp, top = statusBarTop + 18.dp, bottom = 92.dp)
         ) {
             // Matched Pill Badge
@@ -2304,6 +2334,9 @@ private fun DiscoverMatchedContent(
 
                 val cardModifier = Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        cardTopPositions[item.id] = coords.positionInParent().y
+                    }
                     .padding(bottom = 14.dp)
                     .graphicsLayer {
                         scaleX = scale

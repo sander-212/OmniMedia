@@ -214,7 +214,7 @@
           window.location.replace(isAndroid ? intentUrl : customUrl);
         }
       } else if (typeParam === 'party' && partyCode) {
-        const cleanCode = partyCode.replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        const cleanCode = partyCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
         const displayCode = cleanCode.length > 3 ? (cleanCode.slice(0, 3) + '-' + cleanCode.slice(3)) : cleanCode;
         titleEl.textContent = 'Party Mode • ' + displayCode;
         subtitleEl.textContent = isUk

@@ -60,6 +60,8 @@
     <string name="error_password_digit">Password must contain at least one digit.</string>
     <string name="error_empty_fields">Fields cannot be empty.</string>
     <string name="error_network">Network error. Please check your internet connection.</string>
+    <string name="error_google_play_services">Google Play Services is unavailable or needs an update on this device.</string>
+    <string name="error_google_sign_in">Google sign-in failed. Please try again or sign in with email.</string>
     <string name="error_unknown">An unexpected error occurred. Please try again later.</string>
     <!-- BOTTOM NAVIGATION -->
     <string name="tab_home">Home</string>

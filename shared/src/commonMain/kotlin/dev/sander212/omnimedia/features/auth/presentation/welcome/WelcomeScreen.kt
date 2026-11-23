@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -44,10 +48,6 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-
-// ПРАВИЛЬНІ ІМПОРТИ ДЛЯ ВЕРСІЇ 2.0.0+
-import com.mmk.kmpauth.google.GoogleButtonUiContainer
-import com.mmk.kmpauth.google.GoogleUser
 
 import dev.sander212.omnimedia.core.ui.components.OmniMediaErrorDialog
 import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
@@ -77,6 +77,29 @@ class WelcomeScreen : Screen {
         val screenModel = getScreenModel<WelcomeScreenModel>()
         val state by screenModel.state.collectAsState()
         val primaryColor = MaterialTheme.colorScheme.primary
+        var isGoogleLaunching by remember { mutableStateOf(false) }
+
+        val googleSignInLauncher = rememberPlatformGoogleSignInLauncher(
+            serverClientId = "739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com",
+            onSuccess = { googleAccount ->
+                isGoogleLaunching = false
+                screenModel.onEvent(
+                    WelcomeEvent.OnGoogleAuthResult(
+                        idToken = googleAccount.idToken,
+                        accessToken = googleAccount.accessToken,
+                        email = googleAccount.email,
+                        displayName = googleAccount.displayName
+                    )
+                )
+            },
+            onError = { errorMsg ->
+                isGoogleLaunching = false
+                screenModel.onEvent(WelcomeEvent.OnGoogleAuthError(errorMsg))
+            },
+            onCancel = {
+                isGoogleLaunching = false
+            }
+        )
 
         LaunchedEffect(state.isGoogleAuthSuccessful) {
             if (state.isGoogleAuthSuccessful) {
@@ -161,38 +184,34 @@ class WelcomeScreen : Screen {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
 
-                GoogleButtonUiContainer(
-                    onGoogleSignInResult = { googleUser: GoogleUser? ->
-                        if (googleUser != null) {
-                            val token = googleUser.idToken ?: ""
-                            val accessToken = googleUser.accessToken
-                            val name = googleUser.displayName ?: "Unknown"
-                            val email = googleUser.email ?: ""
-
-                            screenModel.onEvent(
-                                WelcomeEvent.OnGoogleAuthResult(
-                                    idToken = token,
-                                    accessToken = accessToken,
-                                    email = email,
-                                    displayName = name
-                                )
-                            )
+                val isGoogleBusy = isGoogleLaunching || state.isLoading
+                Button(
+                    onClick = {
+                        if (!isGoogleBusy) {
+                            isGoogleLaunching = true
+                            googleSignInLauncher.launch()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    enabled = !isGoogleBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                    ),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                 ) {
-                    Button(
-                        onClick = { this.onClick() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                    ) {
+                    if (isGoogleBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.4.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
                         Row(
                             modifier = Modifier.width(240.dp),
                             verticalAlignment = Alignment.CenterVertically

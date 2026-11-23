@@ -88,42 +88,12 @@ class HomeScreen : Screen {
         val discoverScreen = remember { DiscoverScreen() }
         val libraryScreen = remember { LibraryScreen() }
         val profileScreen = remember { ProfileScreen() }
-        val pendingDeepLink by DeepLinkHandler.pendingDestination.collectAsState()
+        val pendingHomeTab by DeepLinkHandler.pendingHomeTab.collectAsState()
 
-        LaunchedEffect(pendingDeepLink) {
-            val dest = pendingDeepLink ?: return@LaunchedEffect
-            DeepLinkHandler.consumeDestination()
-            when (dest) {
-                is DeepLinkDestination.Media -> {
-                    navigator.push(
-                        MediaDetailScreen(
-                            MediaPreview(
-                                id = dest.mediaId,
-                                title = dest.title,
-                                posterUrl = dest.posterUrl,
-                                rating = dest.rating,
-                                isMovie = dest.mediaType == MediaType.MOVIE,
-                                mediaType = dest.mediaType
-                            )
-                        )
-                    )
-                }
-                is DeepLinkDestination.UserProfile -> {
-                    val currentUid = Firebase.auth.currentUser?.uid
-                    if (currentUid != null && dest.userId == currentUid) {
-                        pagerState.animateScrollToPage(4)
-                    } else {
-                        navigator.navigateToUserProfile(
-                            userId = dest.userId,
-                            initialUsername = dest.username,
-                            initialAvatarUrl = null
-                        )
-                    }
-                }
-                is DeepLinkDestination.PartyRoom -> {
-                    navigator.push(PartyModeScreen(initialRoomCode = dest.roomCode))
-                }
-            }
+        LaunchedEffect(pendingHomeTab) {
+            val targetTab = pendingHomeTab ?: return@LaunchedEffect
+            DeepLinkHandler.consumeHomeTab()
+            pagerState.animateScrollToPage(targetTab.coerceIn(0, 4))
         }
 
         Scaffold(

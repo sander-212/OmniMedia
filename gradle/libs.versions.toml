@@ -20,6 +20,8 @@ voyager = "2.2.21-1.10.3"
 firebaseKmp = "3.0.0-alpha02"
 googleServices = "4.5.0"
 playServicesAuth = "22.0.0"
+androidxCredentials = "1.6.0"
+googleid = "1.2.0"
 kmpauth = "3.0.6"
 ktor = "3.6.0"
 coroutines = "1.8.0"
@@ -50,6 +52,9 @@ compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-previ
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koinCompose" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "androidxCredentials" }
+androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "androidxCredentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 
 material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "materialIconsExtended" }
 voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.ref = "voyager" }

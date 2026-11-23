@@ -2,7 +2,9 @@
 
 package dev.sander212.omnimedia.features.party.presentation.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,7 +47,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +61,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +78,7 @@ import dev.sander212.omnimedia.features.party.presentation.PartyState
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PartyResultsContent(
@@ -88,6 +98,23 @@ internal fun PartyResultsContent(
     val eval = state.evaluation
     val rankedItems = eval.rankedResults
     val topLeader = rankedItems.firstOrNull()
+    val scrollState = rememberScrollState()
+    val cardTopPositions = remember { mutableStateMapOf<String, Float>() }
+    val density = LocalDensity.current
+    val scrollRevealMarginPx = with(density) { 20.dp.toPx() }
+
+    LaunchedEffect(state.highlightedTieWinnerKey, state.tiePickScrollNonce) {
+        val targetKey = state.highlightedTieWinnerKey ?: return@LaunchedEffect
+        withFrameNanos { }
+        val targetY = cardTopPositions[targetKey] ?: return@LaunchedEffect
+        val desiredScroll = (targetY - scrollRevealMarginPx)
+            .roundToInt()
+            .coerceIn(0, scrollState.maxValue)
+        scrollState.animateScrollTo(
+            value = desiredScroll,
+            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -97,7 +124,7 @@ internal fun PartyResultsContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 18.dp)
                 .padding(top = 12.dp, bottom = 104.dp)
         ) {
@@ -262,6 +289,7 @@ internal fun PartyResultsContent(
                         onBgColor = onBgColor,
                         secondaryText = secondaryText,
                         winnerGradient = winnerGradient,
+                        onPositionedY = { y -> cardTopPositions[ranked.item.mediaKey] = y },
                         onCardClick = { onCardClick(ranked.item) },
                         onAddToPlanClick = { onEvent(PartyEvent.OnAddToPlanToWatch(ranked.item)) }
                     )
@@ -367,6 +395,7 @@ private fun PartyRankedResultCard(
     onBgColor: Color,
     secondaryText: Color,
     winnerGradient: Brush,
+    onPositionedY: (Float) -> Unit,
     onCardClick: () -> Unit,
     onAddToPlanClick: () -> Unit
 ) {
@@ -379,6 +408,9 @@ private fun PartyRankedResultCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                onPositionedY(coords.positionInParent().y)
+            }
             .padding(bottom = 14.dp)
             .graphicsLayer {
                 scaleX = scale

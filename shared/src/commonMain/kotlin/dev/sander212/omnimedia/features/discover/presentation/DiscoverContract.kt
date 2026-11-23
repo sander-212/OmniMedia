@@ -35,6 +35,7 @@ data class DiscoverState(
     val hasReachedEnd: Boolean = false,
     val error: String? = null,
     val highlightedWinnerId: Int? = null,
+    val surpriseScrollNonce: Int = 0,
     val addedToPlanIds: Set<Int> = emptySet(),
     val addingToPlanIds: Set<Int> = emptySet()
 ) {

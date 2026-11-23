@@ -62,6 +62,7 @@ data class PartyState(
     val localFinished: Boolean = false,
     val invitedUserIds: Set<String> = emptySet(),
     val highlightedTieWinnerKey: String? = null,
+    val tiePickScrollNonce: Int = 0,
     val addedToPlanIds: Set<Int> = emptySet(),
     val addingToPlanIds: Set<Int> = emptySet(),
     val isInviteSheetOpen: Boolean = false,

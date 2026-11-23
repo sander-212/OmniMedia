@@ -483,7 +483,12 @@ class DiscoverScreenModel(
             likes
         }
         val chosen = pool[Random.nextInt(pool.size)]
-        mutableState.update { it.copy(highlightedWinnerId = chosen.id) }
+        mutableState.update {
+            it.copy(
+                highlightedWinnerId = chosen.id,
+                surpriseScrollNonce = it.surpriseScrollNonce + 1
+            )
+        }
     }
 
     private fun addToPlanToWatch(item: DiscoverCardItem) {
