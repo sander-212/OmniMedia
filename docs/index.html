@@ -123,12 +123,14 @@
       let uid = params.get('uid');
       let mediaType = params.get('mediaType') || 'MOVIE';
       let mediaId = params.get('id');
+      let partyCode = params.get('code');
       let username = (params.get('username') || 'User').replace(/_/g, ' ');
 
       if (!typeParam) {
         const userIdx = segments.indexOf('user');
         const profileIdx = segments.indexOf('profile');
         const mediaIdx = segments.indexOf('media');
+        const partyIdx = segments.indexOf('party');
         if (userIdx !== -1 && segments[userIdx + 1]) {
           typeParam = 'user';
           uid = segments[userIdx + 1];
@@ -139,6 +141,9 @@
           typeParam = 'media';
           mediaType = segments[mediaIdx + 1].toUpperCase();
           mediaId = segments[mediaIdx + 2];
+        } else if (partyIdx !== -1 && segments[partyIdx + 1]) {
+          typeParam = 'party';
+          partyCode = segments[partyIdx + 1].toUpperCase();
         }
       }
 
@@ -202,6 +207,23 @@
         const customUrl = 'omnimedia://media/' + encodeURIComponent(mediaType) + '/' + encodeURIComponent(mediaId) + querySuffix;
         const currentWebUrl = window.location.href.split('#')[0];
         const intentUrl = 'intent://media/' + encodeURIComponent(mediaType) + '/' + encodeURIComponent(mediaId) + querySuffix +
+          '#Intent;scheme=omnimedia;package=dev.sander212.omnimedia;S.browser_fallback_url=' + encodeURIComponent(currentWebUrl + '#web') + ';end';
+
+        openBtn.href = isAndroid ? intentUrl : customUrl;
+        if (window.location.hash !== '#web') {
+          window.location.replace(isAndroid ? intentUrl : customUrl);
+        }
+      } else if (typeParam === 'party' && partyCode) {
+        const cleanCode = partyCode.replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        const displayCode = cleanCode.length > 3 ? (cleanCode.slice(0, 3) + '-' + cleanCode.slice(3)) : cleanCode;
+        titleEl.textContent = 'Party Mode • ' + displayCode;
+        subtitleEl.textContent = isUk
+          ? 'Вас запрошено до Party Mode у OmniMedia. Приєднуйтесь та свайпайте разом!'
+          : 'You are invited to a Party Mode room on OmniMedia. Join and swipe together!';
+
+        const customUrl = 'omnimedia://party/' + encodeURIComponent(cleanCode);
+        const currentWebUrl = window.location.href.split('#')[0];
+        const intentUrl = 'intent://party/' + encodeURIComponent(cleanCode) +
           '#Intent;scheme=omnimedia;package=dev.sander212.omnimedia;S.browser_fallback_url=' + encodeURIComponent(currentWebUrl + '#web') + ';end';
 
         openBtn.href = isAndroid ? intentUrl : customUrl;

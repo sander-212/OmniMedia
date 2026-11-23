@@ -94,3 +94,19 @@ class ShareProfileWithUserUseCase(private val repository: FriendsRepository) {
         )
     }
 }
+
+class SendPartyInviteUseCase(private val repository: FriendsRepository) {
+    suspend operator fun invoke(
+        recipientUserId: String,
+        roomCode: String,
+        mediaTypeIndex: Int,
+        genreIds: List<Int>
+    ): Result<Unit> {
+        return repository.sendPartyInvite(
+            recipientUserId = recipientUserId,
+            roomCode = roomCode,
+            mediaTypeIndex = mediaTypeIndex,
+            genreIds = genreIds
+        )
+    }
+}

@@ -20,6 +20,10 @@ sealed interface DeepLinkDestination {
         val userId: String,
         val username: String = ""
     ) : DeepLinkDestination
+
+    data class PartyRoom(
+        val roomCode: String
+    ) : DeepLinkDestination
 }
 
 object DeepLinkHandler {
@@ -63,6 +67,11 @@ object DeepLinkHandler {
     fun buildProfileShareUrl(userId: String, username: String): String {
         val cleanName = username.trim().replace(" ", "_")
         return "$WEB_BASE_URL/user/$userId?username=${cleanName.encodeURLQueryComponent()}"
+    }
+
+    fun buildPartyShareUrl(roomCode: String): String {
+        val cleanCode = roomCode.uppercase().filter { it.isLetterOrDigit() }.take(6)
+        return "$WEB_BASE_URL/party/$cleanCode"
     }
 
     private fun resolvePosterUrl(rawPoster: String?): String {
@@ -111,6 +120,13 @@ object DeepLinkHandler {
                         userId = uid,
                         username = username
                     )
+                    return true
+                }
+                "party" -> {
+                    val code = segments.getOrNull(0)?.uppercase()?.filter { it.isLetterOrDigit() }?.take(6)
+                        ?: return false
+                    if (code.length != 6) return false
+                    _pendingDestination.value = DeepLinkDestination.PartyRoom(roomCode = code)
                     return true
                 }
             }
@@ -163,6 +179,12 @@ object DeepLinkHandler {
                 )
                 return true
             }
+        } else if (queryType == "party") {
+            val code = parsed.parameters["code"]?.uppercase()?.filter { it.isLetterOrDigit() }?.take(6)
+            if (code != null && code.length == 6) {
+                _pendingDestination.value = DeepLinkDestination.PartyRoom(roomCode = code)
+                return true
+            }
         }
 
         // 4. OmniMedia web path links: /media/MOVIE/550 or /user/uid123
@@ -193,6 +215,13 @@ object DeepLinkHandler {
                     userId = uid,
                     username = username
                 )
+                return true
+            }
+            "party" -> {
+                val code = segments.getOrNull(1)?.uppercase()?.filter { it.isLetterOrDigit() }?.take(6)
+                    ?: return false
+                if (code.length != 6) return false
+                _pendingDestination.value = DeepLinkDestination.PartyRoom(roomCode = code)
                 return true
             }
         }

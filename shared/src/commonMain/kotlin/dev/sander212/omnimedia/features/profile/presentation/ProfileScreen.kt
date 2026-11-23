@@ -158,6 +158,7 @@ class ProfileScreen : Screen {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(bgColor)
+                    .statusBarsPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
             ) {

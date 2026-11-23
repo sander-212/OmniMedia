@@ -36,6 +36,7 @@ import dev.sander212.omnimedia.features.friends.di.friendsModule
 import dev.sander212.omnimedia.features.home.di.homeModule
 import dev.sander212.omnimedia.features.library.di.libraryModule
 import dev.sander212.omnimedia.features.media.di.mediaModule
+import dev.sander212.omnimedia.features.party.di.partyModule
 import dev.sander212.omnimedia.features.profile.di.profileModule
 import dev.sander212.omnimedia.features.review.di.reviewModule
 import dev.sander212.omnimedia.features.search.di.searchModule
@@ -76,7 +77,8 @@ fun App() {
             userModule,
             reviewModule,
             friendsModule,
-            discoverModule
+            discoverModule,
+            partyModule
         )
     }), content = {
         OmniMediaTheme {

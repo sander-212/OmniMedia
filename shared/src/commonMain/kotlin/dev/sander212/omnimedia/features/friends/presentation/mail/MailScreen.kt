@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
@@ -41,12 +42,15 @@ import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.components.OmniUserListSkeleton
+import dev.sander212.omnimedia.features.discover.presentation.resolveGenreNameRes
 import dev.sander212.omnimedia.features.friends.domain.model.FriendRequestStatus
 import dev.sander212.omnimedia.features.friends.domain.model.MailNotification
 import dev.sander212.omnimedia.features.friends.domain.model.MailNotificationType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
+import dev.sander212.omnimedia.features.party.domain.model.PartyRoomCodeFormatter
+import dev.sander212.omnimedia.features.party.presentation.PartyModeScreen
 import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -78,7 +82,8 @@ class MailScreen : Screen {
                             it.type == MailNotificationType.PROFILE_SHARE
                 }
                 MailFilterTab.INVITES -> state.notifications.filter {
-                    it.type == MailNotificationType.FRIEND_REQUEST
+                    it.type == MailNotificationType.FRIEND_REQUEST ||
+                            it.type == MailNotificationType.PARTY_INVITE
                 }
             }
         }
@@ -236,6 +241,13 @@ class MailScreen : Screen {
                                             )
                                         }
                                     }
+                                    MailNotificationType.PARTY_INVITE -> {
+                                        val code = notification.partyRoomCode
+                                        if (!code.isNullOrBlank()) {
+                                            screenModel.onEvent(MailEvent.OnAcceptPartyInvite(notification))
+                                            navigator.push(PartyModeScreen(initialRoomCode = code))
+                                        }
+                                    }
                                     else -> {
                                         if (notification.senderId.isNotBlank()) {
                                             navigator.navigateToUserProfile(
@@ -248,10 +260,22 @@ class MailScreen : Screen {
                                 }
                             },
                             onAcceptClick = {
-                                screenModel.onEvent(MailEvent.OnAcceptFriendRequest(notification))
+                                if (notification.type == MailNotificationType.PARTY_INVITE) {
+                                    val code = notification.partyRoomCode
+                                    screenModel.onEvent(MailEvent.OnAcceptPartyInvite(notification))
+                                    if (!code.isNullOrBlank()) {
+                                        navigator.push(PartyModeScreen(initialRoomCode = code))
+                                    }
+                                } else {
+                                    screenModel.onEvent(MailEvent.OnAcceptFriendRequest(notification))
+                                }
                             },
                             onIgnoreClick = {
-                                screenModel.onEvent(MailEvent.OnIgnoreFriendRequest(notification))
+                                if (notification.type == MailNotificationType.PARTY_INVITE) {
+                                    screenModel.onEvent(MailEvent.OnDeclinePartyInvite(notification))
+                                } else {
+                                    screenModel.onEvent(MailEvent.OnIgnoreFriendRequest(notification))
+                                }
                             },
                             onDeleteClick = {
                                 screenModel.onEvent(MailEvent.OnDeleteNotification(notification))
@@ -304,14 +328,19 @@ private fun MailNotificationCard(
     onIgnoreClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    val isPendingInvite = notification.type == MailNotificationType.FRIEND_REQUEST &&
+    val isPendingFriendInvite = notification.type == MailNotificationType.FRIEND_REQUEST &&
             notification.status == FriendRequestStatus.PENDING
+    val isPendingPartyInvite = notification.type == MailNotificationType.PARTY_INVITE &&
+            !notification.partyRoomCode.isNullOrBlank()
+    val isPendingInvite = isPendingFriendInvite || isPendingPartyInvite
+
     val actionText = when (notification.type) {
         MailNotificationType.FRIEND_REQUEST -> stringResource(Res.string.mail_friend_request_text)
         MailNotificationType.FRIEND_ACCEPTED -> stringResource(Res.string.mail_friend_accepted_text)
         MailNotificationType.REVIEW_LIKE -> stringResource(Res.string.mail_liked_review_text)
         MailNotificationType.MEDIA_RECOMMENDATION -> stringResource(Res.string.mail_recommended_media_text)
         MailNotificationType.PROFILE_SHARE -> stringResource(Res.string.mail_shared_profile_text)
+        MailNotificationType.PARTY_INVITE -> stringResource(Res.string.mail_party_invite_text)
     }
 
     val (iconVector, iconTint, iconBgColor) = when (notification.type) {
@@ -329,6 +358,11 @@ private fun MailNotificationCard(
         MailNotificationType.MEDIA_RECOMMENDATION,
         MailNotificationType.PROFILE_SHARE -> Triple(
             Icons.Outlined.Share,
+            primaryBlue,
+            primaryBlue.copy(alpha = 0.16f)
+        )
+        MailNotificationType.PARTY_INVITE -> Triple(
+            Icons.Outlined.Group,
             primaryBlue,
             primaryBlue.copy(alpha = 0.16f)
         )
@@ -455,9 +489,74 @@ private fun MailNotificationCard(
                     )
                 }
 
-                if (notification.type == MailNotificationType.FRIEND_REQUEST &&
-                    notification.status == FriendRequestStatus.PENDING
-                ) {
+                if (isPendingPartyInvite) {
+                    val displayCode = PartyRoomCodeFormatter.formatDisplay(notification.partyRoomCode.orEmpty())
+                    val genreLabels = notification.partyGenreIds
+                        .mapNotNull { resolveGenreNameRes(it) }
+                        .distinct()
+                        .take(2)
+                        .map { stringResource(it) }
+                    val mediaTypeLabel = when (notification.partyMediaTypeIndex) {
+                        1 -> stringResource(Res.string.cat_movies)
+                        2 -> stringResource(Res.string.cat_series)
+                        3 -> stringResource(Res.string.cat_anime)
+                        else -> stringResource(Res.string.party_media_type_any)
+                    }
+                    val detailLabel = if (genreLabels.isNotEmpty()) {
+                        genreLabels.joinToString(" & ")
+                    } else {
+                        mediaTypeLabel
+                    }
+                    val roomPrefix = stringResource(Res.string.mail_party_room_prefix, displayCode)
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "$roomPrefix • $detailLabel",
+                        color = secondaryTextColor,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = onAcceptClick,
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 0.dp),
+                            modifier = Modifier.height(38.dp)
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.mail_party_join_room),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onIgnoreClick,
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, cardBorderColor),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = secondaryTextColor),
+                            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 0.dp),
+                            modifier = Modifier.height(38.dp)
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.mail_party_decline),
+                                color = secondaryTextColor,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                if (isPendingFriendInvite) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -68,7 +68,11 @@ data class MediaListScreen(
         Scaffold(
             topBar = {
                 Row(
-                    modifier = Modifier.fillMaxWidth().background(bgColor).padding(top = 48.dp, bottom = 16.dp, start = 16.dp, end = 24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(bgColor)
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, bottom = 16.dp, start = 16.dp, end = 24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OmniBackButton(onClick = { navigator.pop() })

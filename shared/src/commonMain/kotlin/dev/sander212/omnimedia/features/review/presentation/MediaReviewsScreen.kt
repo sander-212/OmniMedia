@@ -144,7 +144,8 @@ data class MediaReviewsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(bgColor)
-                        .padding(top = 48.dp, bottom = 16.dp, start = 16.dp, end = 24.dp),
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, bottom = 16.dp, start = 16.dp, end = 24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OmniBackButton(onClick = { navigator.pop() })

@@ -69,6 +69,7 @@ class LibraryScreen : Screen {
             modifier = Modifier
                 .fillMaxSize()
                 .background(bgColor)
+                .statusBarsPadding()
                 .padding(horizontal = 24.dp)
         ) {
             Spacer(modifier = Modifier.height(24.dp))

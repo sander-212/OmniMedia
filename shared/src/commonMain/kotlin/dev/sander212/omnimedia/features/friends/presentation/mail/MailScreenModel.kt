@@ -62,6 +62,28 @@ class MailScreenModel(
                     ignoreFriendRequestUseCase(target.id, target.senderId)
                 }
             }
+            is MailEvent.OnAcceptPartyInvite -> {
+                val target = event.notification
+                mutableState.update { state ->
+                    state.copy(
+                        notifications = state.notifications.filterNot { it.id == target.id }
+                    )
+                }
+                screenModelScope.launch {
+                    deleteMailNotificationUseCase(target.id)
+                }
+            }
+            is MailEvent.OnDeclinePartyInvite -> {
+                val target = event.notification
+                mutableState.update { state ->
+                    state.copy(
+                        notifications = state.notifications.filterNot { it.id == target.id }
+                    )
+                }
+                screenModelScope.launch {
+                    deleteMailNotificationUseCase(target.id)
+                }
+            }
             is MailEvent.OnDeleteNotification -> {
                 val target = event.notification
                 mutableState.update { state ->

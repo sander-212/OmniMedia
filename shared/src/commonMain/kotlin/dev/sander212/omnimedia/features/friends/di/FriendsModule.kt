@@ -13,6 +13,7 @@ import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveMailNotifi
 import dev.sander212.omnimedia.features.friends.domain.usecase.RemoveFriendUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.SearchUsersUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.SendFriendRequestUseCase
+import dev.sander212.omnimedia.features.friends.domain.usecase.SendPartyInviteUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.ShareMediaWithUserUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.ShareProfileWithUserUseCase
 import dev.sander212.omnimedia.features.friends.presentation.find.FindFriendsScreenModel
@@ -35,6 +36,7 @@ val friendsModule = module {
     factory { DeleteMailNotificationUseCase(get()) }
     factory { ShareMediaWithUserUseCase(get()) }
     factory { ShareProfileWithUserUseCase(get()) }
+    factory { SendPartyInviteUseCase(get()) }
 
     factory { FindFriendsScreenModel(get(), get(), get(), get(), get()) }
     factory { MailScreenModel(get(), get(), get(), get(), get()) }

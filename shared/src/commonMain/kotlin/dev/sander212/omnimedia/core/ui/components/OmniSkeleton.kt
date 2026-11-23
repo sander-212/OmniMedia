@@ -236,7 +236,7 @@ fun OmniProfileSkeleton(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
-            .then(if (!isOwnProfile) Modifier.statusBarsPadding() else Modifier)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {

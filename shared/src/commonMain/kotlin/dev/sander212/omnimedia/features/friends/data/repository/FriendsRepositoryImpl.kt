@@ -61,6 +61,9 @@ data class MailNotificationDto(
     val sharedProfileUserId: String? = null,
     val sharedProfileUsername: String? = null,
     val sharedProfileAvatarUrl: String? = null,
+    val partyRoomCode: String? = null,
+    val partyMediaTypeIndex: Int? = null,
+    val partyGenreIds: List<Int> = emptyList(),
     val reviewSnippet: String? = null,
     val status: String = "PENDING",
     val isRead: Boolean = false,
@@ -738,6 +741,50 @@ class FriendsRepositoryImpl : FriendsRepository {
         }
     }
 
+    override suspend fun sendPartyInvite(
+        recipientUserId: String,
+        roomCode: String,
+        mediaTypeIndex: Int,
+        genreIds: List<Int>
+    ): Result<Unit> {
+        return try {
+            val currentUser = auth.currentUser ?: throw Exception("User is not authenticated")
+            val currentUid = currentUser.uid
+            val cleanCode = roomCode.uppercase().filter { it.isLetterOrDigit() }.take(6)
+            if (recipientUserId.isBlank() || cleanCode.isBlank() || recipientUserId == currentUid) {
+                return Result.success(Unit)
+            }
+
+            val now = Clock.System.now().toEpochMilliseconds()
+            val (senderName, senderAvatar) = getBasicUserInfo(currentUid, currentUser.displayName, currentUser.photoURL)
+            val notifId = "party_inv_${cleanCode}_${currentUid}"
+
+            val dto = MailNotificationDto(
+                id = notifId,
+                type = "PARTY_INVITE",
+                senderId = currentUid,
+                senderUsername = senderName,
+                senderAvatarUrl = senderAvatar,
+                partyRoomCode = cleanCode,
+                partyMediaTypeIndex = mediaTypeIndex,
+                partyGenreIds = genreIds.distinct().take(5),
+                status = "PENDING",
+                isRead = false,
+                createdAt = now
+            )
+
+            firestore.collection("users")
+                .document(recipientUserId)
+                .collection("notifications")
+                .document(notifId)
+                .set(dto)
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override fun observeMailNotifications(): Flow<List<MailNotification>> {
         val currentUid = auth.currentUser?.uid ?: return flowOf(emptyList())
 
@@ -756,6 +803,7 @@ class FriendsRepositoryImpl : FriendsRepository {
                             "REVIEW_LIKE" -> MailNotificationType.REVIEW_LIKE
                             "MEDIA_RECOMMENDATION" -> MailNotificationType.MEDIA_RECOMMENDATION
                             "PROFILE_SHARE" -> MailNotificationType.PROFILE_SHARE
+                            "PARTY_INVITE" -> MailNotificationType.PARTY_INVITE
                             else -> continue
                         }
                         val parsedStatus = when (dto.status) {
@@ -789,6 +837,9 @@ class FriendsRepositoryImpl : FriendsRepository {
                                 sharedProfileUserId = dto.sharedProfileUserId,
                                 sharedProfileUsername = dto.sharedProfileUsername,
                                 sharedProfileAvatarUrl = dto.sharedProfileAvatarUrl,
+                                partyRoomCode = dto.partyRoomCode,
+                                partyMediaTypeIndex = dto.partyMediaTypeIndex,
+                                partyGenreIds = dto.partyGenreIds,
                                 reviewSnippet = dto.reviewSnippet,
                                 status = parsedStatus,
                                 isRead = dto.isRead,
@@ -900,6 +951,11 @@ class FriendsRepositoryImpl : FriendsRepository {
         val sharedProfileUserId = runCatching { doc.get<String>("sharedProfileUserId") }.getOrNull()
         val sharedProfileUsername = runCatching { doc.get<String>("sharedProfileUsername") }.getOrNull()
         val sharedProfileAvatarUrl = runCatching { doc.get<String>("sharedProfileAvatarUrl") }.getOrNull()
+        val partyRoomCode = runCatching { doc.get<String>("partyRoomCode") }.getOrNull()
+        val partyMediaTypeIndex = readOptionalInt(doc, "partyMediaTypeIndex")
+        val partyGenreIds = runCatching { doc.get<List<Int>>("partyGenreIds") }.getOrNull()
+            ?: runCatching { doc.get<List<Long>>("partyGenreIds").map { it.toInt() } }.getOrNull()
+            ?: emptyList()
         val reviewSnippet = runCatching { doc.get<String>("reviewSnippet") }.getOrNull()
         val status = runCatching { doc.get<String>("status") }.getOrNull() ?: "PENDING"
         val isRead = runCatching { doc.get<Boolean>("isRead") }.getOrNull() ?: false
@@ -919,6 +975,9 @@ class FriendsRepositoryImpl : FriendsRepository {
             sharedProfileUserId = sharedProfileUserId,
             sharedProfileUsername = sharedProfileUsername,
             sharedProfileAvatarUrl = sharedProfileAvatarUrl,
+            partyRoomCode = partyRoomCode,
+            partyMediaTypeIndex = partyMediaTypeIndex,
+            partyGenreIds = partyGenreIds,
             reviewSnippet = reviewSnippet,
             status = status,
             isRead = isRead,

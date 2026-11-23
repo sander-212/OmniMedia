@@ -27,7 +27,8 @@ enum class MailNotificationType {
     FRIEND_ACCEPTED,
     REVIEW_LIKE,
     MEDIA_RECOMMENDATION,
-    PROFILE_SHARE
+    PROFILE_SHARE,
+    PARTY_INVITE
 }
 
 enum class FriendRequestStatus {
@@ -52,6 +53,9 @@ data class MailNotification(
     val sharedProfileUserId: String? = null,
     val sharedProfileUsername: String? = null,
     val sharedProfileAvatarUrl: String? = null,
+    val partyRoomCode: String? = null,
+    val partyMediaTypeIndex: Int? = null,
+    val partyGenreIds: List<Int> = emptyList(),
     val reviewSnippet: String? = null,
     val status: FriendRequestStatus = FriendRequestStatus.NONE,
     val isRead: Boolean = false,

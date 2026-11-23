@@ -53,6 +53,7 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.media.presentation.list.MediaListScreen
+import dev.sander212.omnimedia.features.party.presentation.PartyModeScreen
 import dev.sander212.omnimedia.features.profile.presentation.ProfileScreen
 import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import dev.sander212.omnimedia.features.search.presentation.SearchScreen
@@ -119,6 +120,9 @@ class HomeScreen : Screen {
                         )
                     }
                 }
+                is DeepLinkDestination.PartyRoom -> {
+                    navigator.push(PartyModeScreen(initialRoomCode = dest.roomCode))
+                }
             }
         }
 
@@ -133,14 +137,14 @@ class HomeScreen : Screen {
                     }
                 )
             },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             containerColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         ) { paddingValues ->
             HorizontalPager(
                 state = pagerState,
-                userScrollEnabled = pagerState.currentPage != 2,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
+                    .padding(bottom = paddingValues.calculateBottomPadding())
             ) { page ->
                 Box(modifier = Modifier.fillMaxSize()) {
                     when (page) {
@@ -149,6 +153,7 @@ class HomeScreen : Screen {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .statusBarsPadding()
                                         .verticalScroll(rememberScrollState())
                                 ) {
                                     HomeTopBar(
@@ -173,6 +178,7 @@ class HomeScreen : Screen {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .statusBarsPadding()
                                         .verticalScroll(rememberScrollState())
                                 ) {
                                     HomeTopBar(

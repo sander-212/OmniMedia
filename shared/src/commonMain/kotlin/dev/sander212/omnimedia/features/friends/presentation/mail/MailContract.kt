@@ -20,5 +20,7 @@ sealed interface MailEvent {
     data class OnTabSelected(val tab: MailFilterTab) : MailEvent
     data class OnAcceptFriendRequest(val notification: MailNotification) : MailEvent
     data class OnIgnoreFriendRequest(val notification: MailNotification) : MailEvent
+    data class OnAcceptPartyInvite(val notification: MailNotification) : MailEvent
+    data class OnDeclinePartyInvite(val notification: MailNotification) : MailEvent
     data class OnDeleteNotification(val notification: MailNotification) : MailEvent
 }

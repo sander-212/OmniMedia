@@ -110,12 +110,13 @@ class SearchScreen : Screen {
                 .fillMaxSize()
                 .background(bgColor)
         ) {
+            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val searchColumnCount = max(2, ((maxWidth - 32.dp) / 126.dp).toInt())
             val activeColumns = if (isSearchOrFilterMode) searchColumnCount else 2
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(activeColumns),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(top = statusBarTop + 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize()
             ) {

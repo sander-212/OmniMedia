@@ -22,6 +22,12 @@ interface FriendsRepository {
         profileUsername: String,
         profileAvatarUrl: String
     ): Result<Unit>
+    suspend fun sendPartyInvite(
+        recipientUserId: String,
+        roomCode: String,
+        mediaTypeIndex: Int,
+        genreIds: List<Int>
+    ): Result<Unit>
     fun observeMailNotifications(): Flow<List<MailNotification>>
     suspend fun markAllNotificationsRead(): Result<Unit>
     suspend fun deleteNotification(notificationId: String): Result<Unit>

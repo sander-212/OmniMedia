@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +38,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
@@ -114,6 +119,7 @@ import dev.sander212.omnimedia.features.discover.domain.model.DiscoverCardItem
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverRatingSource
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
+import dev.sander212.omnimedia.features.party.presentation.PartyModeScreen
 import kotlinx.coroutines.launch
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
@@ -171,7 +177,10 @@ class DiscoverScreen : Screen {
                     DiscoverStage.SETUP -> {
                         DiscoverSetupContent(
                             state = state,
-                            onEvent = screenModel::onEvent
+                            onEvent = screenModel::onEvent,
+                            onPartyModeClick = {
+                                navigator.push(PartyModeScreen())
+                            }
                         )
                     }
 
@@ -272,7 +281,8 @@ private fun DiscoverAmbientBackdrop(
 @Composable
 private fun DiscoverSetupContent(
     state: DiscoverState,
-    onEvent: (DiscoverEvent) -> Unit
+    onEvent: (DiscoverEvent) -> Unit,
+    onPartyModeClick: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val cardBg = if (isDark) Color(0xFF151720).copy(alpha = 0.92f) else Color(0xFFFFFFFF).copy(alpha = 0.96f)
@@ -285,6 +295,7 @@ private fun DiscoverSetupContent(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     LaunchedEffect(scrollState.isScrollInProgress) {
         if (scrollState.isScrollInProgress) {
@@ -309,10 +320,30 @@ private fun DiscoverSetupContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 98.dp),
+                .padding(start = 18.dp, end = 18.dp, top = statusBarTop + 14.dp, bottom = 98.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Hero Header Card
+            // Top Header Row: Discovery + Prominent Party Mode Pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(Res.string.discover_title),
+                    color = onBgColor,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.6).sp
+                )
+
+                PartyModeEntryPill(
+                    isDark = isDark,
+                    onClick = onPartyModeClick
+                )
+            }
+
+            // Hero Summary Card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -346,7 +377,7 @@ private fun DiscoverSetupContent(
                         ),
                         shape = RoundedCornerShape(22.dp)
                     )
-                    .padding(18.dp)
+                    .padding(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -359,8 +390,8 @@ private fun DiscoverSetupContent(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(primaryGradient),
                             contentAlignment = Alignment.Center
                         ) {
@@ -368,25 +399,16 @@ private fun DiscoverSetupContent(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = stringResource(Res.string.discover_title),
-                                color = onBgColor,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.5).sp
-                            )
-                            Text(
-                                text = stringResource(Res.string.discover_subtitle),
-                                color = secondaryText,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
+                        Text(
+                            text = stringResource(Res.string.discover_subtitle),
+                            color = secondaryText,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
                     }
 
                     if (state.hasActiveFilters) {
@@ -821,6 +843,67 @@ private fun DiscoverSetupContent(
 }
 
 @Composable
+private fun PartyModeEntryPill(
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
+    val pillShape = RoundedCornerShape(50)
+    val bgBrush = if (isDark) {
+        Brush.horizontalGradient(
+            listOf(
+                Color(0xFF1A2036),
+                Color(0xFF15192A)
+            )
+        )
+    } else {
+        Brush.horizontalGradient(
+            listOf(
+                Color(0xFFEDF1FB),
+                Color(0xFFE3EAF9)
+            )
+        )
+    }
+    val borderBrush = Brush.horizontalGradient(
+        listOf(
+            Color(0xFF7591D1).copy(alpha = if (isDark) 0.85f else 0.70f),
+            AccentIndigo.copy(alpha = if (isDark) 0.65f else 0.55f)
+        )
+    )
+    val iconColor = if (isDark) Color(0xFF8AA8E6) else AccentIndigo
+    val textColor = if (isDark) Color.White else Color(0xFF1A2236)
+
+    Row(
+        modifier = Modifier
+            .shadow(
+                elevation = if (isDark) 8.dp else 6.dp,
+                shape = pillShape,
+                spotColor = AccentIndigo.copy(alpha = if (isDark) 0.45f else 0.25f)
+            )
+            .clip(pillShape)
+            .background(bgBrush)
+            .border(1.3.dp, borderBrush, pillShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.Groups,
+            contentDescription = null,
+            tint = iconColor,
+            modifier = Modifier.size(17.dp)
+        )
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+            text = stringResource(Res.string.party_mode_title),
+            color = textColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.2.sp
+        )
+    }
+}
+
+@Composable
 private fun HeroSummaryPill(
     text: String,
     accent: Color,
@@ -1086,6 +1169,7 @@ private fun DiscoverSwipingContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(horizontal = 18.dp)
     ) {
         // Header Bar
@@ -1629,8 +1713,8 @@ private fun SwipeablePosterCard(
                         }
                     },
                     onDrag = { change, dragAmount ->
-                        if (isAnimatingOut) return@detectDragGestures
                         change.consume()
+                        if (isAnimatingOut) return@detectDragGestures
                         coroutineScope.launch {
                             offsetX.snapTo(offsetX.value + dragAmount.x)
                             offsetY.snapTo((offsetY.value + dragAmount.y * 0.35f).coerceIn(-90f, 90f))
@@ -2115,12 +2199,14 @@ private fun DiscoverMatchedContent(
     val primaryGradient = Brush.horizontalGradient(listOf(AccentIndigo, AccentDeepBlue))
     val winnerGradient = Brush.linearGradient(listOf(AccentEmerald, AccentIndigo, AccentDeepBlue))
 
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 92.dp)
+                .padding(start = 18.dp, end = 18.dp, top = statusBarTop + 18.dp, bottom = 92.dp)
         ) {
             // Matched Pill Badge
             Row(
