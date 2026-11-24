@@ -32,7 +32,8 @@ data class LibraryItemDto(
     val rating: String,
     val mediaType: String,
     val listType: String,
-    val addedAt: Long
+    val addedAt: Long,
+    val isMovie: Boolean? = null
 )
 
 class LibraryRepositoryImpl : LibraryRepository {
@@ -56,7 +57,8 @@ class LibraryRepositoryImpl : LibraryRepository {
                 rating = item.rating,
                 mediaType = item.mediaType.name,
                 listType = listType.name,
-                addedAt = now
+                addedAt = now,
+                isMovie = item.isMovie
             )
 
             firestore.collection("users").document(userId)
@@ -71,7 +73,8 @@ class LibraryRepositoryImpl : LibraryRepository {
                     rating = item.rating,
                     mediaType = item.mediaType.name,
                     listType = listType,
-                    addedAt = now
+                    addedAt = now,
+                    isMovie = item.isMovie
                 )
                 val next = cached.filterNot { it.mediaId == item.id } + updatedDomain
                 activeLibraryCache[userId] = next
@@ -82,6 +85,76 @@ class LibraryRepositoryImpl : LibraryRepository {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    override suspend fun addMediaBatchToList(items: List<Pair<MediaPreview, LibraryListType>>): Result<Int> {
+        if (items.isEmpty()) return Result.success(0)
+        return try {
+            val userId = auth.currentUser?.uid ?: throw Exception("User is not authenticated")
+            val baseNow = Clock.System.now().toEpochMilliseconds()
+            val deduplicated = linkedMapOf<Int, Pair<MediaPreview, LibraryListType>>()
+            items.forEach { pair -> deduplicated[pair.first.id] = pair }
+            val uniqueList = deduplicated.values.toList()
+
+            val libraryCollection = firestore.collection("users").document(userId).collection("library")
+            val addedDomainItems = mutableListOf<LibraryItem>()
+
+            // Firestore WriteBatch supports up to 500 writes; use 400 per chunk for safety.
+            uniqueList.chunked(400).forEachIndexed { chunkIndex, chunk ->
+                val batch = firestore.batch()
+                chunk.forEachIndexed { itemIdx, (item, listType) ->
+                    val timestamp = baseNow + (chunkIndex * 400L) + itemIdx
+                    val dto = LibraryItemDto(
+                        mediaId = item.id,
+                        title = item.title,
+                        posterUrl = item.posterUrl,
+                        rating = item.rating,
+                        mediaType = item.mediaType.name,
+                        listType = listType.name,
+                        addedAt = timestamp,
+                        isMovie = item.isMovie
+                    )
+                    batch.set(libraryCollection.document(item.id.toString()), dto)
+                    addedDomainItems.add(
+                        LibraryItem(
+                            mediaId = item.id,
+                            title = item.title,
+                            posterUrl = item.posterUrl,
+                            rating = item.rating,
+                            mediaType = item.mediaType.name,
+                            listType = listType,
+                            addedAt = timestamp,
+                            isMovie = item.isMovie
+                        )
+                    )
+                }
+                batch.commit()
+            }
+
+            val currentCached = activeLibraryCache[userId] ?: getLibraryItemsSnapshot()
+            val addedIds = addedDomainItems.map { it.mediaId }.toSet()
+            val merged = currentCached.filterNot { it.mediaId in addedIds } + addedDomainItems
+            activeLibraryCache[userId] = merged
+            syncDenormalizedCountsIfNeeded(userId, merged)
+
+            Result.success(uniqueList.size)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getLibraryItemsSnapshot(): List<LibraryItem> {
+        val userId = auth.currentUser?.uid ?: return emptyList()
+        activeLibraryCache[userId]?.let { return it }
+        return runCatching {
+            val snapshot = firestore.collection("users")
+                .document(userId)
+                .collection("library")
+                .get()
+            val parsed = snapshot.documents.mapNotNull { parseLibraryDoc(it) }
+            activeLibraryCache[userId] = parsed
+            parsed
+        }.getOrElse { emptyList() }
     }
 
     override fun getLibraryItemsFlow(): Flow<List<LibraryItem>> {
@@ -147,9 +220,12 @@ class LibraryRepositoryImpl : LibraryRepository {
     }
 
     private fun syncDenormalizedCountsIfNeeded(userId: String, items: List<LibraryItem>) {
-        val movies = items.count { it.mediaType == MediaType.MOVIE.name }
-        val series = items.count { it.mediaType == MediaType.SERIAL.name }
-        val anime = items.count { it.mediaType == MediaType.ANIME.name }
+        val countedItems = items.filter {
+            it.listType == LibraryListType.WATCHED || it.listType == LibraryListType.FAVORITES
+        }
+        val movies = countedItems.count { it.mediaType == MediaType.MOVIE.name }
+        val series = countedItems.count { it.mediaType == MediaType.SERIAL.name }
+        val anime = countedItems.count { it.mediaType == MediaType.ANIME.name }
         val counts = Triple(movies, series, anime)
         if (lastSyncedCountsByUser[userId] == counts) return
         lastSyncedCountsByUser[userId] = counts
@@ -182,7 +258,8 @@ class LibraryRepositoryImpl : LibraryRepository {
                 rating = dto.rating,
                 mediaType = dto.mediaType,
                 listType = parsedListType,
-                addedAt = dto.addedAt
+                addedAt = dto.addedAt,
+                isMovie = dto.isMovie
             )
         }
 
@@ -196,6 +273,7 @@ class LibraryRepositoryImpl : LibraryRepository {
         val listTypeStr = runCatching { doc.get<String>("listType") }.getOrNull() ?: LibraryListType.WATCHED.name
         val listType = runCatching { LibraryListType.valueOf(listTypeStr) }.getOrNull() ?: LibraryListType.WATCHED
         val addedAt = runCatching { doc.get<Long>("addedAt") }.getOrNull() ?: 0L
+        val isMovie = runCatching { doc.get<Boolean>("isMovie") }.getOrNull()
 
         return LibraryItem(
             mediaId = mediaId,
@@ -204,7 +282,8 @@ class LibraryRepositoryImpl : LibraryRepository {
             rating = rating,
             mediaType = mediaType,
             listType = listType,
-            addedAt = addedAt
+            addedAt = addedAt,
+            isMovie = isMovie
         )
     }
 

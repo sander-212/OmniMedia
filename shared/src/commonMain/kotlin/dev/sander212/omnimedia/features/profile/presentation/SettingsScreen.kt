@@ -43,6 +43,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
+import dev.sander212.omnimedia.features.importer.presentation.ImportScreen
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -225,7 +226,7 @@ class SettingsScreen : Screen {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { /* Placeholder for Simkl / AniList Sync */ }
+                        .clickable { navigator.push(ImportScreen()) }
                         .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically

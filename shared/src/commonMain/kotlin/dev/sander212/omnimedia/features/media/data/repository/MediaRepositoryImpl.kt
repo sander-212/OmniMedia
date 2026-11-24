@@ -406,6 +406,18 @@ class MediaRepositoryImpl(
         }
     }
 
+    private suspend fun fetchSingleMediaDetailDto(
+        path: String,
+        videoLangs: String
+    ): MediaDetailDto? {
+        val httpResponse = httpClient.get(path) {
+            parameter("append_to_response", "credits,videos,translations")
+            parameter("include_video_language", videoLangs)
+        }
+        if (httpResponse.status.value !in 200..299) return null
+        return runCatching { httpResponse.body<MediaDetailDto>() }.getOrNull()
+    }
+
     override suspend fun getMediaDetails(id: Int, isMovie: Boolean): Result<MediaDetail> {
         val cacheKey = "${getPrimaryTmdbLanguage()}_${isMovie}_$id"
         val now = Clock.System.now().toEpochMilliseconds()
@@ -416,12 +428,13 @@ class MediaRepositoryImpl(
         }
 
         return try {
-            val path = if (isMovie) "movie/$id" else "tv/$id"
+            val primaryPath = if (isMovie) "movie/$id" else "tv/$id"
+            val fallbackPath = if (isMovie) "tv/$id" else "movie/$id"
             val videoLangs = if (isUkrainianOrRussianLocale()) "uk,ru,en,ja,null" else "en,ja,null"
-            val response = httpClient.get(path) {
-                parameter("append_to_response", "credits,videos,translations")
-                parameter("include_video_language", videoLangs)
-            }.body<MediaDetailDto>()
+
+            val response = fetchSingleMediaDetailDto(primaryPath, videoLangs)
+                ?: fetchSingleMediaDetailDto(fallbackPath, videoLangs)
+                ?: throw Exception("Media not found on TMDb (id=$id)")
 
             val domain = response.toDomain()
             if (detailCache.size >= MAX_DETAIL_CACHE_SIZE) {

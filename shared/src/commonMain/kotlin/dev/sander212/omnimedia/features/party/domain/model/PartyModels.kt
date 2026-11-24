@@ -11,7 +11,7 @@ object PartyConstants {
     const val MAX_GENRES = 5
     const val DEFAULT_DECK_SIZE = 20
     val DECK_SIZE_OPTIONS = listOf(15, 20, 25)
-    const val ROOM_TTL_MS = 24L * 60L * 60L * 1000L
+    const val ROOM_TTL_MS = 4L * 60L * 60L * 1000L
 }
 
 object PartyRoomCodeFormatter {

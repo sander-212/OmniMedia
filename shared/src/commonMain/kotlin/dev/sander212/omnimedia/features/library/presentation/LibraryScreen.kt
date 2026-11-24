@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.TurnedInNot
 import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +33,7 @@ import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.components.OmniLibraryListsSkeleton
+import dev.sander212.omnimedia.features.importer.presentation.ImportScreen
 import dev.sander212.omnimedia.features.library.presentation.list.LibraryListDetailsScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import org.jetbrains.compose.resources.stringResource
@@ -74,12 +76,50 @@ class LibraryScreen : Screen {
         ) {
             Spacer(modifier = Modifier.height(24.dp))
 
-            Text(
-                text = stringResource(Res.string.library_title),
-                color = onBgColor,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(Res.string.library_title),
+                    color = onBgColor,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                val importAccent = Color(0xFF5A75B3)
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isDark) importAccent.copy(alpha = 0.18f) else importAccent.copy(alpha = 0.12f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = importAccent.copy(alpha = if (isDark) 0.45f else 0.35f)
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { navigator.push(ImportScreen()) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = if (isDark) Color(0xFF9FB4E8) else importAccent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = stringResource(Res.string.import_button_short),
+                            color = if (isDark) Color.White else Color(0xFF1F2A44),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 

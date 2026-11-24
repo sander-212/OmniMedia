@@ -245,10 +245,13 @@ class UserProfileScreenModel(
             getLibraryItemsUseCase(userId)
                 .catch { /* Ignore permission errors */ }
                 .collectLatest { items ->
-                    val moviesCount = items.count { it.mediaType == MediaType.MOVIE.name }
-                    val seriesCount = items.count { it.mediaType == MediaType.SERIAL.name }
-                    val animeCount = items.count { it.mediaType == MediaType.ANIME.name }
-                    val totalWatchedCount = items.size
+                    val countedItems = items.filter {
+                        it.listType == LibraryListType.WATCHED || it.listType == LibraryListType.FAVORITES
+                    }
+                    val moviesCount = countedItems.count { it.mediaType == MediaType.MOVIE.name }
+                    val seriesCount = countedItems.count { it.mediaType == MediaType.SERIAL.name }
+                    val animeCount = countedItems.count { it.mediaType == MediaType.ANIME.name }
+                    val totalWatchedCount = countedItems.size
 
                     mutableState.update { state ->
                         state.copy(

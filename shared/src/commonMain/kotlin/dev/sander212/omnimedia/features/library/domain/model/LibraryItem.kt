@@ -9,5 +9,6 @@ data class LibraryItem(
     val rating: String,
     val mediaType: String, // "MOVIE", "SERIAL" або "ANIME"
     val listType: LibraryListType,
-    val addedAt: Long
+    val addedAt: Long,
+    val isMovie: Boolean? = null
 )

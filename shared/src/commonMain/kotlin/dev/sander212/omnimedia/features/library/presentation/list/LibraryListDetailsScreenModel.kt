@@ -35,7 +35,7 @@ class LibraryListDetailsScreenModel(
                             title = libraryItem.title,
                             posterUrl = libraryItem.posterUrl,
                             rating = libraryItem.rating,
-                            isMovie = libraryItem.mediaType == MediaType.MOVIE.name,
+                            isMovie = libraryItem.isMovie ?: (libraryItem.mediaType == MediaType.MOVIE.name),
                             mediaType = MediaType.valueOf(libraryItem.mediaType)
                         )
                     }

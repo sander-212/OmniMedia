@@ -79,6 +79,7 @@ class PartyRepositoryImpl(
     private val firestore = Firebase.firestore
     private val auth = Firebase.auth
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var lastStaleCleanupAtMs: Long = 0L
 
     private val compactJson = Json {
         ignoreUnknownKeys = true
@@ -90,6 +91,8 @@ class PartyRepositoryImpl(
         private const val COLLECTION_PARTY_ROOMS = "party_rooms"
         private const val SUBCOLLECTION_MEMBERS = "members"
         private const val MAX_CODE_GEN_ATTEMPTS = 6
+        private const val STALE_CLEANUP_COOLDOWN_MS = 15L * 60L * 1000L
+        private const val STALE_CLEANUP_BATCH_LIMIT = 15
     }
 
     private fun roomDocRef(code: String) =
@@ -122,6 +125,7 @@ class PartyRepositoryImpl(
         return try {
             val (uid, username, avatarUrl) = resolveCurrentUserIdentity()
             val now = Clock.System.now().toEpochMilliseconds()
+            scheduleStaleRoomsCleanupIfNeeded(now)
 
             var selectedCode: String? = null
             repeat(MAX_CODE_GEN_ATTEMPTS) {
@@ -132,9 +136,11 @@ class PartyRepositoryImpl(
                     selectedCode = candidate
                 } else {
                     val parsed = parseRoomDoc(existing)
-                    val isExpired = parsed != null &&
-                        (parsed.status == PartyRoomStatus.CLOSED || (now - parsed.updatedAt) > PartyConstants.ROOM_TTL_MS)
+                    val isExpired = parsed == null ||
+                        parsed.status == PartyRoomStatus.CLOSED ||
+                        (now - parsed.updatedAt) > PartyConstants.ROOM_TTL_MS
                     if (isExpired) {
+                        deleteRoomCompletely(candidate)
                         selectedCode = candidate
                     }
                 }
@@ -206,6 +212,7 @@ class PartyRepositoryImpl(
 
             val (uid, username, avatarUrl) = resolveCurrentUserIdentity()
             val now = Clock.System.now().toEpochMilliseconds()
+            scheduleStaleRoomsCleanupIfNeeded(now)
 
             val docSnap = roomDocRef(normalizedCode).get()
             if (!docSnap.exists) {
@@ -213,15 +220,23 @@ class PartyRepositoryImpl(
             }
 
             val room = parseRoomDoc(docSnap)
-                ?: return Result.failure(PartyDomainException(PartyErrorCode.ROOM_NOT_FOUND))
+            if (room == null) {
+                cleanupScope.launch { deleteRoomCompletely(normalizedCode) }
+                return Result.failure(PartyDomainException(PartyErrorCode.ROOM_NOT_FOUND))
+            }
 
             if (room.status == PartyRoomStatus.CLOSED ||
                 (room.updatedAt > 0L && (now - room.updatedAt) > PartyConstants.ROOM_TTL_MS)
             ) {
+                cleanupScope.launch { deleteRoomCompletely(normalizedCode) }
                 return Result.failure(PartyDomainException(PartyErrorCode.ROOM_CLOSED))
             }
 
             val membersSnap = membersColRef(normalizedCode).get()
+            if (membersSnap.documents.isEmpty() && room.updatedAt > 0L && (now - room.updatedAt) > 60_000L) {
+                cleanupScope.launch { deleteRoomCompletely(normalizedCode) }
+                return Result.failure(PartyDomainException(PartyErrorCode.ROOM_CLOSED))
+            }
             val existingMemberDoc = membersSnap.documents.firstOrNull { it.id == uid }
             if (existingMemberDoc == null && membersSnap.documents.size >= PartyConstants.MAX_PARTICIPANTS) {
                 return Result.failure(PartyDomainException(PartyErrorCode.ROOM_FULL))
@@ -292,14 +307,11 @@ class PartyRepositoryImpl(
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
-            roomDocRef(code).set(
-                mapOf(
-                    "mediaTypeIndex" to mediaTypeIndex.coerceIn(0, 3),
-                    "genreIds" to genreIds.distinct().take(PartyConstants.MAX_GENRES),
-                    "deckSize" to deckSize.coerceIn(10, 30),
-                    "updatedAt" to now
-                ),
-                merge = true
+            roomDocRef(code).update(
+                "mediaTypeIndex" to mediaTypeIndex.coerceIn(0, 3),
+                "genreIds" to genreIds.distinct().take(PartyConstants.MAX_GENRES),
+                "deckSize" to deckSize.coerceIn(10, 30),
+                "updatedAt" to now
             )
             Result.success(Unit)
         } catch (e: Exception) {
@@ -333,16 +345,13 @@ class PartyRepositoryImpl(
             }
             val encodedDeck = compactJson.encodeToString(deckDtos)
 
-            roomDocRef(code).set(
-                mapOf(
-                    "status" to PartyRoomStatus.SWIPING.name,
-                    "roundNumber" to roundNumber,
-                    "deckJson" to encodedDeck,
-                    "winnerMediaKey" to "",
-                    "winnerMatchedAt" to 0L,
-                    "updatedAt" to now
-                ),
-                merge = true
+            roomDocRef(code).update(
+                "status" to PartyRoomStatus.SWIPING.name,
+                "roundNumber" to roundNumber,
+                "deckJson" to encodedDeck,
+                "winnerMediaKey" to "",
+                "winnerMatchedAt" to 0L,
+                "updatedAt" to now
             )
             Result.success(Unit)
         } catch (e: Exception) {
@@ -363,15 +372,12 @@ class PartyRepositoryImpl(
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
 
-            membersColRef(code).document(uid).set(
-                mapOf(
-                    "voteRound" to roundNumber,
-                    "likedMediaKeys" to likedMediaKeys.distinct(),
-                    "swipedCount" to swipedCount,
-                    "isFinished" to isFinished,
-                    "updatedAt" to now
-                ),
-                merge = true
+            membersColRef(code).document(uid).update(
+                "voteRound" to roundNumber,
+                "likedMediaKeys" to likedMediaKeys.distinct(),
+                "swipedCount" to swipedCount,
+                "isFinished" to isFinished,
+                "updatedAt" to now
             )
             Result.success(Unit)
         } catch (e: Exception) {
@@ -386,14 +392,11 @@ class PartyRepositoryImpl(
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
-            roomDocRef(code).set(
-                mapOf(
-                    "status" to PartyRoomStatus.MATCHED_UNANIMOUS.name,
-                    "winnerMediaKey" to winnerMediaKey,
-                    "winnerMatchedAt" to now,
-                    "updatedAt" to now
-                ),
-                merge = true
+            roomDocRef(code).update(
+                "status" to PartyRoomStatus.MATCHED_UNANIMOUS.name,
+                "winnerMediaKey" to winnerMediaKey,
+                "winnerMatchedAt" to now,
+                "updatedAt" to now
             )
             Result.success(Unit)
         } catch (e: Exception) {
@@ -405,12 +408,9 @@ class PartyRepositoryImpl(
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
-            roomDocRef(code).set(
-                mapOf(
-                    "status" to PartyRoomStatus.RESULTS.name,
-                    "updatedAt" to now
-                ),
-                merge = true
+            roomDocRef(code).update(
+                "status" to PartyRoomStatus.RESULTS.name,
+                "updatedAt" to now
             )
             Result.success(Unit)
         } catch (e: Exception) {
@@ -422,14 +422,11 @@ class PartyRepositoryImpl(
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
-            roomDocRef(code).set(
-                mapOf(
-                    "status" to PartyRoomStatus.LOBBY.name,
-                    "winnerMediaKey" to "",
-                    "winnerMatchedAt" to 0L,
-                    "updatedAt" to now
-                ),
-                merge = true
+            roomDocRef(code).update(
+                "status" to PartyRoomStatus.LOBBY.name,
+                "winnerMediaKey" to "",
+                "winnerMatchedAt" to 0L,
+                "updatedAt" to now
             )
             Result.success(Unit)
         } catch (e: Exception) {
@@ -442,14 +439,10 @@ class PartyRepositoryImpl(
         val code = PartyRoomCodeFormatter.normalize(roomCode)
         if (code.isBlank()) return Result.success(Unit)
 
-        // Fire-and-forget on an app-level scope so leaving completes cleanly even if ScreenModel disposes immediately.
+        // Fire-and-forget on an app-level scope so leaving & deleting completes cleanly even if ScreenModel disposes immediately.
         cleanupScope.launch {
             runCatching {
                 membersColRef(code).document(uid).delete()
-
-                val roomSnap = roomDocRef(code).get()
-                if (!roomSnap.exists) return@runCatching
-                val room = parseRoomDoc(roomSnap) ?: return@runCatching
 
                 val remainingSnap = membersColRef(code).get()
                 val remaining = remainingSnap.documents
@@ -459,26 +452,89 @@ class PartyRepositoryImpl(
 
                 val now = Clock.System.now().toEpochMilliseconds()
                 if (remaining.isEmpty()) {
-                    roomDocRef(code).set(
-                        mapOf(
-                            "status" to PartyRoomStatus.CLOSED.name,
-                            "updatedAt" to now
-                        ),
-                        merge = true
-                    )
-                } else if (room.hostId == uid) {
-                    val nextHost = remaining.first()
-                    roomDocRef(code).set(
-                        mapOf(
-                            "hostId" to nextHost.uid,
-                            "updatedAt" to now
-                        ),
-                        merge = true
-                    )
+                    // Last participant left -> delete room doc and subcollection completely so Firestore stays clean.
+                    deleteRoomCompletely(code)
+                } else {
+                    val roomSnap = roomDocRef(code).get()
+                    if (!roomSnap.exists) {
+                        deleteRoomCompletely(code)
+                        return@runCatching
+                    }
+                    val room = parseRoomDoc(roomSnap)
+                    if (room == null) {
+                        deleteRoomCompletely(code)
+                        return@runCatching
+                    }
+                    if (room.hostId == uid) {
+                        val nextHost = remaining.first()
+                        // Use update() rather than set(merge=true) so a concurrent delete can never be resurrected.
+                        runCatching {
+                            roomDocRef(code).update(
+                                "hostId" to nextHost.uid,
+                                "updatedAt" to now
+                            )
+                        }
+                    }
+                }
+            }
+            scheduleStaleRoomsCleanupIfNeeded(Clock.System.now().toEpochMilliseconds())
+        }
+        return Result.success(Unit)
+    }
+
+    private suspend fun deleteRoomCompletely(code: String) {
+        runCatching {
+            val membersSnap = membersColRef(code).get()
+            val batch = firestore.batch()
+            membersSnap.documents.forEach { memberDoc ->
+                batch.delete(memberDoc.reference)
+            }
+            batch.delete(roomDocRef(code))
+            batch.commit()
+        }.onFailure {
+            // Fallback in case batch fails partially.
+            runCatching {
+                val membersSnap = membersColRef(code).get()
+                membersSnap.documents.forEach { memberDoc ->
+                    runCatching { memberDoc.reference.delete() }
+                }
+                roomDocRef(code).delete()
+            }
+        }
+    }
+
+    private fun scheduleStaleRoomsCleanupIfNeeded(now: Long) {
+        if ((now - lastStaleCleanupAtMs) < STALE_CLEANUP_COOLDOWN_MS) return
+        lastStaleCleanupAtMs = now
+
+        cleanupScope.launch {
+            runCatching {
+                val staleRoomCodes = linkedSetOf<String>()
+
+                // 1. Purge any legacy CLOSED rooms left in Firestore.
+                runCatching {
+                    val closedSnap = firestore.collection(COLLECTION_PARTY_ROOMS)
+                        .where { "status" equalTo PartyRoomStatus.CLOSED.name }
+                        .limit(STALE_CLEANUP_BATCH_LIMIT)
+                        .get()
+                    closedSnap.documents.forEach { staleRoomCodes.add(it.id) }
+                }
+
+                // 2. Purge abandoned rooms older than ROOM_TTL_MS (e.g. app force-closed without leaving).
+                runCatching {
+                    val cutoffMs = now - PartyConstants.ROOM_TTL_MS
+                    val expiredSnap = firestore.collection(COLLECTION_PARTY_ROOMS)
+                        .where { "updatedAt" lessThan cutoffMs }
+                        .limit(STALE_CLEANUP_BATCH_LIMIT)
+                        .get()
+                    expiredSnap.documents.forEach { staleRoomCodes.add(it.id) }
+                }
+
+                staleRoomCodes.forEach { staleCode ->
+                    deleteRoomCompletely(staleCode)
                 }
             }
         }
-        return Result.success(Unit)
     }
 
     private fun parseRoomDoc(doc: DocumentSnapshot): PartyRoom? {

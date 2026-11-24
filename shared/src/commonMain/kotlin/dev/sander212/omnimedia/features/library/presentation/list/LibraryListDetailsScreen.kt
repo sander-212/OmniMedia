@@ -2,6 +2,7 @@ package dev.sander212.omnimedia.features.library.presentation.list
 
 import dev.sander212.omnimedia.core.ui.components.OmniBackButton
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +36,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.core.ui.components.OmniPosterGridSkeleton
+import dev.sander212.omnimedia.features.importer.presentation.ImportScreen
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
@@ -54,7 +57,8 @@ data class LibraryListDetailsScreen(
         val screenModel = koinScreenModel<LibraryListDetailsScreenModel>()
         val state by screenModel.state.collectAsState()
 
-        val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
+        val isDark = isSystemInDarkTheme()
+        val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
         val onBgColor = MaterialTheme.colorScheme.onBackground
 
         LaunchedEffect(listType, mediaType, userId) {
@@ -86,8 +90,44 @@ data class LibraryListDetailsScreen(
                     text = stringResource(titleRes),
                     color = onBgColor,
                     fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                if (userId == null) {
+                    val importAccent = Color(0xFF5A75B3)
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isDark) importAccent.copy(alpha = 0.18f) else importAccent.copy(alpha = 0.12f),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = importAccent.copy(alpha = if (isDark) 0.45f else 0.35f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { navigator.push(ImportScreen(initialDefaultListType = listType)) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = if (isDark) Color(0xFF9FB4E8) else importAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(Res.string.import_button_short),
+                                color = if (isDark) Color.White else Color(0xFF1F2A44),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             if (state.isLoading) {

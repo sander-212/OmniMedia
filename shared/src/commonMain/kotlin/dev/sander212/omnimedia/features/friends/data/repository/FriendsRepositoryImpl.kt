@@ -1071,8 +1071,15 @@ class FriendsRepositoryImpl : FriendsRepository {
             var anime = 0
 
             for (doc in snap.documents) {
-                val mediaType = runCatching { doc.get<String>("mediaType") }.getOrNull()
-                    ?: runCatching { doc.data<LibraryItemDto>().mediaType }.getOrNull()
+                val dto = runCatching { doc.data<LibraryItemDto>() }.getOrNull()
+                val listType = dto?.listType
+                    ?: runCatching { doc.get<String>("listType") }.getOrNull()
+                    ?: LibraryListType.WATCHED.name
+                if (listType != LibraryListType.WATCHED.name && listType != LibraryListType.FAVORITES.name) {
+                    continue
+                }
+                val mediaType = dto?.mediaType
+                    ?: runCatching { doc.get<String>("mediaType") }.getOrNull()
                     ?: continue
                 when (mediaType) {
                     MediaType.MOVIE.name -> movies++
