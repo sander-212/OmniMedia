@@ -306,4 +306,11 @@ class LibraryRepositoryImpl : LibraryRepository {
             Result.failure(e)
         }
     }
+
+    override fun clearLocalCacheForUser(userId: String) {
+        if (userId.isBlank()) return
+        activeLibraryCache.remove(userId)
+        lastSyncedCountsByUser.remove(userId)
+        sharedLibraryFlows.remove(userId)
+    }
 }

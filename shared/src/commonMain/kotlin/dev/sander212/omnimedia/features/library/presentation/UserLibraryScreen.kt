@@ -32,13 +32,17 @@ import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.components.OmniLibraryListsSkeleton
+import dev.sander212.omnimedia.features.library.presentation.components.LibraryGlobalSearchResultsList
+import dev.sander212.omnimedia.features.library.presentation.components.LibrarySearchBar
 import dev.sander212.omnimedia.features.library.presentation.list.LibraryListDetailsScreen
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.library_list_dropped
 import omnimedia.shared.generated.resources.library_list_favorites
 import omnimedia.shared.generated.resources.library_list_plan_to_watch
 import omnimedia.shared.generated.resources.library_list_watched
+import omnimedia.shared.generated.resources.library_search_hint
 import omnimedia.shared.generated.resources.user_profile_library
 import org.jetbrains.compose.resources.stringResource
 
@@ -148,10 +152,26 @@ data class UserLibraryScreen(
                 isDark = isDark
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            LibrarySearchBar(
+                query = state.searchQuery,
+                placeholder = stringResource(Res.string.library_search_hint),
+                onQueryChange = { screenModel.onEvent(LibraryEvent.OnSearchQueryChanged(it)) }
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
 
             if (state.isLoading) {
                 OmniLibraryListsSkeleton()
+            } else if (state.searchQuery.isNotBlank()) {
+                LibraryGlobalSearchResultsList(
+                    results = state.searchResults,
+                    query = state.searchQuery,
+                    isDark = isDark,
+                    onClearQuery = { screenModel.onEvent(LibraryEvent.OnSearchQueryChanged("")) },
+                    onItemClick = { preview -> navigator.push(MediaDetailScreen(preview)) }
+                )
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(20.dp),

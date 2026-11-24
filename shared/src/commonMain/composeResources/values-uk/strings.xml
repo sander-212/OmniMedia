@@ -484,4 +484,14 @@
     <string name="import_error_no_matches">Не вдалося знайти ці тайтли в каталозі. Перевірте назви або спробуйте інший файл.</string>
     <string name="import_error_commit_failed">Не вдалося зберегти тайтли. Перевірте інтернет-з’єднання і спробуйте ще раз.</string>
     <string name="import_error_network">Помилка з’єднання під час завантаження списку. Спробуйте ще раз.</string>
+    <string name="library_search_hint">Пошук у бібліотеці…</string>
+    <string name="library_list_search_hint">Пошук у списку…</string>
+    <string name="library_search_no_results">За запитом «%1$s» нічого не знайдено</string>
+    <string name="library_search_clear">Очистити пошук</string>
+    <string name="settings_delete_account">Видалити акаунт</string>
+    <string name="settings_delete_account_title">Видалити акаунт?</string>
+    <string name="settings_delete_account_warning">Цю дію неможливо скасувати. Ваш профіль, списки бібліотеки, відгуки, оцінки, друзі та аватар будуть видалені назавжди.</string>
+    <string name="settings_delete_account_password_label">Введіть поточний пароль для підтвердження</string>
+    <string name="settings_delete_account_google_note">Для безпеки перед остаточним видаленням потрібно підтвердити вхід через Google.</string>
+    <string name="settings_delete_account_confirm">Видалити назавжди</string>
 </resources>

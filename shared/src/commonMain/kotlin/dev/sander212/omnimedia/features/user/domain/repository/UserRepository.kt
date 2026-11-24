@@ -12,6 +12,7 @@ interface UserRepository {
         favoriteGenres: List<Int> = emptyList()
     ): Result<Unit>
     suspend fun uploadAvatar(uid: String, imageBytes: ByteArray): Result<String>
+    suspend fun deleteUserAccountData(uid: String): Result<Unit>
 
     suspend fun getUserProfile(uid: String): Result<UserProfile>
     fun prefetchUserProfile(uid: String)

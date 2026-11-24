@@ -332,6 +332,47 @@ class ReviewRepositoryImpl : ReviewRepository {
         }
     }
 
+    override suspend fun deleteAllUserReviewsAndRatings(uid: String): Result<Unit> {
+        if (uid.isBlank()) return Result.success(Unit)
+        return try {
+            val userReviewsSnap = firestore.collection("users")
+                .document(uid)
+                .collection("reviews")
+                .get()
+
+            val targets = userReviewsSnap.documents.mapNotNull { doc ->
+                val dto = runCatching { doc.data<ReviewDto>() }.getOrNull()
+                val mediaId = dto?.mediaId?.takeIf { it > 0 }
+                    ?: runCatching { doc.get<Int>("mediaId") }.getOrNull()
+                    ?: doc.id.substringAfterLast("_").toIntOrNull()
+                    ?: return@mapNotNull null
+                val mediaTypeStr = dto?.mediaType?.takeIf { it.isNotBlank() }
+                    ?: runCatching { doc.get<String>("mediaType") }.getOrNull()
+                    ?: doc.id.substringBefore("_")
+                val mediaType = runCatching { MediaType.valueOf(mediaTypeStr) }.getOrDefault(MediaType.MOVIE)
+                mediaId to mediaType
+            }.distinct()
+
+            targets.chunked(4).forEach { chunk ->
+                coroutineScope {
+                    chunk.map { (mediaId, mediaType) ->
+                        async {
+                            runCatching { removeUserRatingAndReview(mediaId, mediaType) }
+                        }
+                    }.awaitAll()
+                }
+            }
+
+            userReviewsCache.remove(uid)
+            userSnippetCache.remove(uid)
+            inFlightUserReviews.remove(uid)
+            _reviewsVersion.update { it + 1L }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun toggleReviewLike(
         mediaId: Int,
         mediaType: MediaType,

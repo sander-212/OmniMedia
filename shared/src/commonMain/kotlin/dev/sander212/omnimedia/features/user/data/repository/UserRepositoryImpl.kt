@@ -151,16 +151,184 @@ class UserRepositoryImpl : UserRepository {
 
     override suspend fun uploadAvatar(uid: String, imageBytes: ByteArray): Result<String> {
         return try {
-            val storageRef = Firebase.storage.reference.child("avatars/$uid.jpg")
+            val userDocRef = Firebase.firestore.collection("users").document(uid)
+            val existingSnap = runCatching { userDocRef.get() }.getOrNull()
+            val previousAvatarPath = existingSnap?.let { doc ->
+                runCatching { doc.get<String>("avatarStoragePath") }.getOrNull()?.takeIf { it.isNotBlank() }
+            }
+            val previousAvatarUrl = existingSnap?.let { doc ->
+                runCatching { doc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
+            } ?: profileCache[uid]?.profile?.avatarUrl
 
-            storageRef.putData(imageBytes.toFirebaseData())
+            val now = Clock.System.now().toEpochMilliseconds()
+            val newStoragePath = "avatars/${uid}_$now.jpg"
+            val newStorageRef = Firebase.storage.reference.child(newStoragePath)
 
-            val downloadUrl = storageRef.getDownloadUrl()
+            newStorageRef.putData(imageBytes.toFirebaseData())
+            val downloadUrl = newStorageRef.getDownloadUrl()
+
+            // Persist the new storage path right away so subsequent uploads or account deletion know exact path.
+            runCatching {
+                userDocRef.set(mapOf("avatarStoragePath" to newStoragePath), merge = true)
+            }
+
+            // Delete old avatar files from Firebase Storage so storage never accumulates orphaned avatars.
+            val pathsToDelete = buildSet {
+                previousAvatarPath?.let { add(it) }
+                extractOwnAvatarStoragePath(uid, previousAvatarUrl)?.let { add(it) }
+                add("avatars/$uid.jpg") // Legacy fixed-name avatar path
+            }.filter { it != newStoragePath }
+
+            for (oldPath in pathsToDelete) {
+                runCatching {
+                    Firebase.storage.reference.child(oldPath).delete()
+                }
+            }
 
             Result.success(downloadUrl)
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    override suspend fun deleteUserAccountData(uid: String): Result<Unit> {
+        if (uid.isBlank()) return Result.failure(Exception("User ID is empty"))
+        return try {
+            val firestore = Firebase.firestore
+            val userDocRef = firestore.collection("users").document(uid)
+            val userSnap = runCatching { userDocRef.get() }.getOrNull()
+
+            // 1. Delete avatar(s) from Firebase Storage.
+            val storedAvatarPath = userSnap?.let {
+                runCatching { it.get<String>("avatarStoragePath") }.getOrNull()?.takeIf { p -> p.isNotBlank() }
+            }
+            val storedAvatarUrl = userSnap?.let {
+                runCatching { it.get<String>("avatarUrl") }.getOrNull()?.takeIf { u -> u.isNotBlank() }
+            } ?: profileCache[uid]?.profile?.avatarUrl
+
+            val avatarPathsToDelete = buildSet {
+                storedAvatarPath?.let { add(it) }
+                extractOwnAvatarStoragePath(uid, storedAvatarUrl)?.let { add(it) }
+                add("avatars/$uid.jpg")
+            }
+            for (path in avatarPathsToDelete) {
+                runCatching { Firebase.storage.reference.child(path).delete() }
+            }
+
+            // 2. Delete user's library items in Firestore batches (400 per batch).
+            runCatching {
+                val librarySnap = userDocRef.collection("library").get()
+                librarySnap.documents.chunked(400).forEach { chunk ->
+                    val batch = firestore.batch()
+                    chunk.forEach { doc -> batch.delete(doc.reference) }
+                    batch.commit()
+                }
+            }
+
+            // 3. Remove friendship links from friends AND delete user's friends subcollection.
+            runCatching {
+                val friendsSnap = userDocRef.collection("friends").get()
+                for (friendDoc in friendsSnap.documents) {
+                    val friendUid = friendDoc.id
+                    if (friendUid.isNotBlank()) {
+                        runCatching {
+                            firestore.collection("users")
+                                .document(friendUid)
+                                .collection("friends")
+                                .document(uid)
+                                .delete()
+                        }
+                    }
+                }
+                friendsSnap.documents.chunked(400).forEach { chunk ->
+                    val batch = firestore.batch()
+                    chunk.forEach { doc -> batch.delete(doc.reference) }
+                    batch.commit()
+                }
+            }
+
+            // 4. Clean up outgoing friend requests on recipient users AND delete sent_requests subcollection.
+            runCatching {
+                val sentSnap = userDocRef.collection("sent_requests").get()
+                for (sentDoc in sentSnap.documents) {
+                    val targetUid = sentDoc.id
+                    if (targetUid.isNotBlank()) {
+                        runCatching {
+                            firestore.collection("users")
+                                .document(targetUid)
+                                .collection("notifications")
+                                .document("friend_req_$uid")
+                                .delete()
+                        }
+                    }
+                }
+                sentSnap.documents.chunked(400).forEach { chunk ->
+                    val batch = firestore.batch()
+                    chunk.forEach { doc -> batch.delete(doc.reference) }
+                    batch.commit()
+                }
+            }
+
+            // 5. Delete user's incoming notifications subcollection.
+            runCatching {
+                val notifSnap = userDocRef.collection("notifications").get()
+                notifSnap.documents.chunked(400).forEach { chunk ->
+                    val batch = firestore.batch()
+                    chunk.forEach { doc -> batch.delete(doc.reference) }
+                    batch.commit()
+                }
+            }
+
+            // 6. Clean up any remaining docs in users/{uid}/reviews (in case any were missed).
+            runCatching {
+                val leftoverReviewsSnap = userDocRef.collection("reviews").get()
+                leftoverReviewsSnap.documents.chunked(400).forEach { chunk ->
+                    val batch = firestore.batch()
+                    chunk.forEach { doc -> batch.delete(doc.reference) }
+                    batch.commit()
+                }
+            }
+
+            // 7. Delete the root user profile document.
+            userDocRef.delete()
+            profileCache.remove(uid)
+            inFlightProfiles.remove(uid)
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun extractOwnAvatarStoragePath(uid: String, avatarUrl: String?): String? {
+        if (avatarUrl.isNullOrBlank()) return null
+        if (!avatarUrl.contains("firebasestorage.googleapis.com") && !avatarUrl.contains("storage.googleapis.com")) {
+            return null
+        }
+        val marker = "/o/"
+        val idx = avatarUrl.indexOf(marker)
+        if (idx < 0) return null
+        val encoded = avatarUrl.substring(idx + marker.length).substringBefore("?")
+        val decoded = decodePercentPath(encoded)
+        return decoded.takeIf { it.startsWith("avatars/$uid") }
+    }
+
+    private fun decodePercentPath(encoded: String): String {
+        val sb = StringBuilder(encoded.length)
+        var i = 0
+        while (i < encoded.length) {
+            if (encoded[i] == '%' && i + 2 < encoded.length) {
+                val hex = encoded.substring(i + 1, i + 3).toIntOrNull(16)
+                if (hex != null) {
+                    sb.append(hex.toChar())
+                    i += 3
+                    continue
+                }
+            }
+            sb.append(encoded[i])
+            i++
+        }
+        return sb.toString()
     }
 
     override suspend fun getUserProfile(uid: String): Result<UserProfile> {

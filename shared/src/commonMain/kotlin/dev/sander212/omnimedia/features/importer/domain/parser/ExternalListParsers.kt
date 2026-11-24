@@ -31,7 +31,8 @@ object ExternalListParsers {
     private val trailingRating5Regex = Regex("""\s*(?:[★⭐]\s*)?(\d(?:[.,]\d)?)\s*/\s*5\s*$""")
     private val trailingStarOnlyRegex = Regex("""\s*[★⭐]\s*(\d{1,2}(?:[.,]\d)?)\s*$""")
     private val animeSeasonSuffixRegex = Regex(
-        """(?i)(?:[\s.:!\-–—]*(?:season\s*\d+|(?:\d+(?:st|nd|rd|th))\s*season|part\s*\d+|cour\s*\d+|final\s*season(?:\s*part\s*\d+)?|the\s*final\s*chapters|ova|specials?|\b(?:ii|iii|iv|v)\b|\s+[2-9]))+$"""
+        """(?:[\s.:!\-–—]*(?:season\s*\d+|(?:\d+(?:st|nd|rd|th))\s*season|part\s*\d+|cour\s*\d+|final\s*season(?:\s*part\s*\d+)?|the\s*final\s*chapters|ova|specials?|\b(?:ii|iii|iv|v)\b|\s+[2-9]))+$""",
+        RegexOption.IGNORE_CASE
     )
 
     fun parseImportedFile(
@@ -628,11 +629,19 @@ object ExternalListParsers {
     }
 
     fun normalizeTitleForMatching(raw: String): String {
-        return raw.lowercase()
-            .replace("&", " and ")
-            .replace(Regex("""[^\p{L}\p{N}\s]"""), " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
+        val replaced = raw.lowercase().replace("&", " and ")
+        val sb = StringBuilder(replaced.length)
+        var lastWasSpace = true
+        for (ch in replaced) {
+            if (ch.isLetterOrDigit()) {
+                sb.append(ch)
+                lastWasSpace = false
+            } else if (!lastWasSpace) {
+                sb.append(' ')
+                lastWasSpace = true
+            }
+        }
+        return sb.toString().trim()
     }
 
     fun stripAnimeSeasonSuffix(title: String): String {

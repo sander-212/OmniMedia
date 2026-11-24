@@ -6,6 +6,7 @@ import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
 import dev.sander212.omnimedia.features.auth.domain.usecase.ChangePasswordUseCase
+import dev.sander212.omnimedia.features.auth.domain.usecase.DeleteAccountUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignOutUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.ObserveFriendsUseCase
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
@@ -35,6 +36,7 @@ class ProfileScreenModel(
     private val authRepository: AuthRepository,
     private val signOutUseCase: SignOutUseCase,
     private val changePasswordUseCase: ChangePasswordUseCase,
+    private val deleteAccountUseCase: DeleteAccountUseCase,
     private val getUserReviewsUseCase: GetUserReviewsUseCase,
     private val removeUserReviewUseCase: RemoveUserReviewUseCase,
     private val observeFriendsUseCase: ObserveFriendsUseCase,
@@ -317,16 +319,98 @@ class ProfileScreenModel(
 
             is ProfileEvent.OnSignOutClicked -> {
                 screenModelScope.launch {
-                    libraryStatsJob?.cancel()
-                    friendsJob?.cancel()
-                    observingLibraryUid = null
-                    observingFriendsUid = null
-                    lastLoadedUid = null
-                    lastLoadedAtMs = 0L
-                    lastLoadedReviewsVersion = -1L
+                    stopObservationAndResetSession()
                     signOutUseCase()
                     mutableState.update { it.copy(isLoggedOut = true) }
                 }
+            }
+
+            is ProfileEvent.OnDeleteAccountClicked -> {
+                mutableState.update {
+                    it.copy(
+                        isDeleteAccountDialogVisible = true,
+                        deleteAccountPassword = "",
+                        deleteAccountError = null,
+                        isDeletingAccount = false
+                    )
+                }
+            }
+
+            is ProfileEvent.OnDismissDeleteAccountDialog -> {
+                if (mutableState.value.isDeletingAccount) return
+                mutableState.update {
+                    it.copy(
+                        isDeleteAccountDialogVisible = false,
+                        deleteAccountPassword = "",
+                        deleteAccountError = null
+                    )
+                }
+            }
+
+            is ProfileEvent.OnDeleteAccountPasswordChanged -> {
+                mutableState.update {
+                    it.copy(deleteAccountPassword = event.password, deleteAccountError = null)
+                }
+            }
+
+            is ProfileEvent.OnConfirmDeleteAccountWithPassword -> {
+                val current = mutableState.value
+                if (current.isDeletingAccount) return
+                mutableState.update { it.copy(isDeletingAccount = true, deleteAccountError = null) }
+                screenModelScope.launch {
+                    val result = deleteAccountUseCase.deleteWithPassword(current.deleteAccountPassword)
+                    handleDeleteAccountResult(result)
+                }
+            }
+
+            is ProfileEvent.OnConfirmDeleteAccountWithGoogle -> {
+                if (mutableState.value.isDeletingAccount) return
+                mutableState.update { it.copy(isDeletingAccount = true, deleteAccountError = null) }
+                screenModelScope.launch {
+                    val result = deleteAccountUseCase.deleteWithGoogle(event.idToken, event.accessToken)
+                    handleDeleteAccountResult(result)
+                }
+            }
+
+            is ProfileEvent.OnDeleteAccountReauthError -> {
+                mutableState.update {
+                    it.copy(
+                        isDeletingAccount = false,
+                        deleteAccountError = event.message
+                    )
+                }
+            }
+        }
+    }
+
+    private fun stopObservationAndResetSession() {
+        libraryStatsJob?.cancel()
+        friendsJob?.cancel()
+        observingLibraryUid = null
+        observingFriendsUid = null
+        lastLoadedUid = null
+        lastLoadedAtMs = 0L
+        lastLoadedReviewsVersion = -1L
+    }
+
+    private fun handleDeleteAccountResult(result: Result<Unit>) {
+        result.onSuccess {
+            stopObservationAndResetSession()
+            mutableState.update {
+                it.copy(
+                    isDeletingAccount = false,
+                    isDeleteAccountDialogVisible = false,
+                    deleteAccountPassword = "",
+                    deleteAccountError = null,
+                    isLoggedOut = true
+                )
+            }
+        }.onFailure { error ->
+            mutableState.update {
+                it.copy(
+                    isDeletingAccount = false,
+                    deleteAccountError = error.message ?: "Unknown error"
+                )
             }
         }
     }

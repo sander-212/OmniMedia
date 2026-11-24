@@ -59,6 +59,11 @@ data class ProfileState(
     val passwordError: String? = null,
     val isPasswordChangedSuccess: Boolean = false,
 
+    val isDeleteAccountDialogVisible: Boolean = false,
+    val deleteAccountPassword: String = "",
+    val isDeletingAccount: Boolean = false,
+    val deleteAccountError: String? = null,
+
     val friends: List<FriendUser> = emptyList(),
     val friendsAvatars: List<String> = emptyList(),
     val reviews: List<ReviewPreview> = emptyList(),
@@ -89,4 +94,11 @@ sealed interface ProfileEvent {
     data object OnDismissDeleteReviewDialog : ProfileEvent
 
     data object OnSignOutClicked : ProfileEvent
+
+    data object OnDeleteAccountClicked : ProfileEvent
+    data object OnDismissDeleteAccountDialog : ProfileEvent
+    data class OnDeleteAccountPasswordChanged(val password: String) : ProfileEvent
+    data object OnConfirmDeleteAccountWithPassword : ProfileEvent
+    data class OnConfirmDeleteAccountWithGoogle(val idToken: String, val accessToken: String?) : ProfileEvent
+    data class OnDeleteAccountReauthError(val message: String) : ProfileEvent
 }

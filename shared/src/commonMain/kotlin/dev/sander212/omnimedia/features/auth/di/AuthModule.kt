@@ -4,6 +4,7 @@ import dev.sander212.omnimedia.features.auth.data.repository.AuthRepositoryImpl
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
 import dev.sander212.omnimedia.features.auth.domain.usecase.ChangePasswordUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.CheckEmailVerificationUseCase
+import dev.sander212.omnimedia.features.auth.domain.usecase.DeleteAccountUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.GoogleSignInUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SendPasswordResetEmailUseCase
 import dev.sander212.omnimedia.features.auth.domain.usecase.SignInUseCase
@@ -27,6 +28,7 @@ val authModule = module {
     factory { SignInUseCase(get()) }
     factory { SignOutUseCase(get()) }
     factory { ChangePasswordUseCase(get()) }
+    factory { DeleteAccountUseCase(get(), get(), get(), get()) }
 
     factory { EmailSignInScreenModel(get()) }
     factory { SignUpScreenModel(get()) }

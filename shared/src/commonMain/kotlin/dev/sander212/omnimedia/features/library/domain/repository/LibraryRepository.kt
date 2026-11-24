@@ -13,4 +13,5 @@ interface LibraryRepository {
     fun getLibraryItemsFlow(): Flow<List<LibraryItem>>
     fun getUserLibraryItemsFlow(userId: String): Flow<List<LibraryItem>>
     suspend fun removeMediaFromList(mediaId: Int): Result<Unit>
+    fun clearLocalCacheForUser(userId: String)
 }

@@ -484,4 +484,14 @@
     <string name="import_error_no_matches">Could not match any of these titles in the catalog. Check spelling or try another file.</string>
     <string name="import_error_commit_failed">Failed to save imported titles. Please check your connection and try again.</string>
     <string name="import_error_network">Connection error while fetching the list. Please try again.</string>
+    <string name="library_search_hint">Search in library…</string>
+    <string name="library_list_search_hint">Search in list…</string>
+    <string name="library_search_no_results">Nothing found for “%1$s”</string>
+    <string name="library_search_clear">Clear search</string>
+    <string name="settings_delete_account">Delete Account</string>
+    <string name="settings_delete_account_title">Delete Account?</string>
+    <string name="settings_delete_account_warning">This action cannot be undone. Your profile, library lists, reviews, ratings, friends, and avatar will be permanently deleted.</string>
+    <string name="settings_delete_account_password_label">Enter your current password to confirm</string>
+    <string name="settings_delete_account_google_note">For your security, you will be asked to confirm your Google account before permanent deletion.</string>
+    <string name="settings_delete_account_confirm">Delete Forever</string>
 </resources>

@@ -9,5 +9,8 @@ interface AuthRepository {
     suspend fun signOut()
     suspend fun sendPasswordResetEmail(email: String): Result<Unit>
     suspend fun changePassword(currentPassword: String, newPassword: String): Result<Unit>
+    suspend fun reauthenticateWithPassword(password: String): Result<Unit>
+    suspend fun reauthenticateWithGoogle(idToken: String, accessToken: String? = null): Result<Unit>
+    suspend fun deleteCurrentUser(): Result<Unit>
     fun isEmailPasswordUser(): Boolean
 }

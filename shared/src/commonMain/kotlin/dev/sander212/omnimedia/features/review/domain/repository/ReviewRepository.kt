@@ -30,6 +30,8 @@ interface ReviewRepository {
         mediaType: MediaType
     ): Result<Unit>
 
+    suspend fun deleteAllUserReviewsAndRatings(uid: String): Result<Unit>
+
     suspend fun toggleReviewLike(
         mediaId: Int,
         mediaType: MediaType,

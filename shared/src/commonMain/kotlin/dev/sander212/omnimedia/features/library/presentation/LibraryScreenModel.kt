@@ -6,6 +6,8 @@ import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.library.domain.model.LibraryItem
 import dev.sander212.omnimedia.features.library.domain.usecase.GetLibraryItemsUseCase
+import dev.sander212.omnimedia.features.library.presentation.components.matchesLibraryQuery
+import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -62,6 +64,10 @@ class LibraryScreenModel(
                 mutableState.update { it.copy(selectedCategoryIndex = event.index) }
                 updateCountsForCurrentTab()
             }
+            is LibraryEvent.OnSearchQueryChanged -> {
+                mutableState.update { it.copy(searchQuery = event.query) }
+                updateCountsForCurrentTab()
+            }
         }
     }
 
@@ -74,6 +80,29 @@ class LibraryScreenModel(
         }
 
         val filteredItems = allLibraryItems.filter { it.mediaType == currentMediaType }
+        val query = state.value.searchQuery
+        val matchedResults = if (query.isBlank()) {
+            emptyList()
+        } else {
+            filteredItems
+                .filter { matchesLibraryQuery(it.title, query) }
+                .sortedByDescending { it.addedAt }
+                .map { item ->
+                    val parsedMediaType = runCatching { MediaType.valueOf(item.mediaType) }
+                        .getOrDefault(MediaType.MOVIE)
+                    LibrarySearchResultItem(
+                        preview = MediaPreview(
+                            id = item.mediaId,
+                            title = item.title,
+                            posterUrl = item.posterUrl,
+                            rating = item.rating,
+                            isMovie = item.isMovie ?: (parsedMediaType == MediaType.MOVIE),
+                            mediaType = parsedMediaType
+                        ),
+                        listType = item.listType
+                    )
+                }
+        }
 
         mutableState.update { currentState ->
             currentState.copy(
@@ -81,7 +110,8 @@ class LibraryScreenModel(
                 favoritesCount = filteredItems.count { it.listType == LibraryListType.FAVORITES },
                 planToWatchCount = filteredItems.count { it.listType == LibraryListType.PLAN_TO_WATCH },
                 watchedCount = filteredItems.count { it.listType == LibraryListType.WATCHED },
-                droppedCount = filteredItems.count { it.listType == LibraryListType.DROPPED }
+                droppedCount = filteredItems.count { it.listType == LibraryListType.DROPPED },
+                searchResults = matchedResults
             )
         }
     }

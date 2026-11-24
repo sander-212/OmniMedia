@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +45,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
+import dev.sander212.omnimedia.features.auth.presentation.welcome.rememberPlatformGoogleSignInLauncher
 import dev.sander212.omnimedia.features.importer.presentation.ImportScreen
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -75,6 +78,10 @@ class SettingsScreen : Screen {
 
         if (state.isChangingPassword) {
             ChangePasswordDialog(state = state, onEvent = screenModel::onEvent)
+        }
+
+        if (state.isDeleteAccountDialogVisible) {
+            DeleteAccountDialog(state = state, onEvent = screenModel::onEvent)
         }
 
         if (state.isPasswordChangedSuccess) {
@@ -280,6 +287,33 @@ class SettingsScreen : Screen {
                         contentDescription = null,
                         tint = dangerColor,
                         modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                HorizontalDivider(
+                    color = dividerColor,
+                    thickness = 1.dp
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { screenModel.onEvent(ProfileEvent.OnDeleteAccountClicked) }
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(Res.string.settings_delete_account),
+                        color = dangerColor,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteForever,
+                        contentDescription = null,
+                        tint = dangerColor,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -539,4 +573,207 @@ private fun PasswordField(
             cursorColor = primaryBlue
         )
     )
+}
+
+@Composable
+private fun DeleteAccountDialog(
+    state: ProfileState,
+    onEvent: (ProfileEvent) -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val dialogBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
+    val textColor = if (isDark) Color.White else Color.Black
+    val fieldBgColor = if (isDark) Color(0xFF2A2A2A) else Color(0xFFF5F5F5)
+    val secondaryText = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)
+    val dangerColor = Color(0xFFE53935)
+
+    var showPassword by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val googleReauthLauncher = rememberPlatformGoogleSignInLauncher(
+        serverClientId = "739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com",
+        onSuccess = { account ->
+            onEvent(ProfileEvent.OnConfirmDeleteAccountWithGoogle(account.idToken, account.accessToken))
+        },
+        onError = { errorMsg ->
+            onEvent(ProfileEvent.OnDeleteAccountReauthError(errorMsg))
+        },
+        onCancel = {
+            // User cancelled Google confirmation — keep dialog open safely without deleting anything.
+        }
+    )
+
+    Dialog(
+        onDismissRequest = {
+            if (!state.isDeletingAccount) {
+                onEvent(ProfileEvent.OnDismissDeleteAccountDialog)
+            }
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !state.isDeletingAccount,
+            dismissOnClickOutside = !state.isDeletingAccount
+        )
+    ) {
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
+        val hideKeyboard: () -> Unit = {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null
+                ) { hideKeyboard() },
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = dialogBg)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(dangerColor.copy(alpha = if (isDark) 0.2f else 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = dangerColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(Res.string.settings_delete_account_title),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        color = textColor
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = stringResource(Res.string.settings_delete_account_warning),
+                    color = secondaryText,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (state.isEmailPasswordUser) {
+                    Text(
+                        text = stringResource(Res.string.settings_delete_account_password_label),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = textColor,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+                    )
+                    PasswordField(
+                        value = state.deleteAccountPassword,
+                        onValueChange = { onEvent(ProfileEvent.OnDeleteAccountPasswordChanged(it)) },
+                        isVisible = showPassword,
+                        onToggleVisibility = { showPassword = !showPassword },
+                        fieldBgColor = fieldBgColor,
+                        textColor = textColor,
+                        secondaryText = secondaryText,
+                        primaryBlue = dangerColor,
+                        imeAction = ImeAction.Done,
+                        onDone = { hideKeyboard() }
+                    )
+                } else {
+                    Text(
+                        text = stringResource(Res.string.settings_delete_account_google_note),
+                        color = secondaryText,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+
+                if (state.deleteAccountError != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = mapErrorMessage(state.deleteAccountError),
+                        color = dangerColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            hideKeyboard()
+                            onEvent(ProfileEvent.OnDismissDeleteAccountDialog)
+                        },
+                        enabled = !state.isDeletingAccount,
+                        colors = ButtonDefaults.textButtonColors(contentColor = secondaryText),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.profile_cancel_button),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Button(
+                        onClick = {
+                            hideKeyboard()
+                            if (state.isEmailPasswordUser) {
+                                onEvent(ProfileEvent.OnConfirmDeleteAccountWithPassword)
+                            } else {
+                                googleReauthLauncher.launch()
+                            }
+                        },
+                        enabled = !state.isDeletingAccount && (!state.isEmailPasswordUser || state.deleteAccountPassword.isNotBlank()),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = dangerColor,
+                            disabledContainerColor = dangerColor.copy(alpha = 0.4f)
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                    ) {
+                        if (state.isDeletingAccount) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(Res.string.settings_delete_account_confirm),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

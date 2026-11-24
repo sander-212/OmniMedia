@@ -38,6 +38,8 @@ import dev.sander212.omnimedia.core.ui.components.MediaPosterRatingBadges
 import dev.sander212.omnimedia.core.ui.components.OmniPosterGridSkeleton
 import dev.sander212.omnimedia.features.importer.presentation.ImportScreen
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
+import dev.sander212.omnimedia.features.library.presentation.components.LibrarySearchBar
+import dev.sander212.omnimedia.features.library.presentation.components.LibrarySearchEmptyState
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
@@ -132,7 +134,7 @@ data class LibraryListDetailsScreen(
 
             if (state.isLoading) {
                 OmniPosterGridSkeleton()
-            } else if (state.items.isEmpty()) {
+            } else if (state.allItems.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(Res.string.library_list_empty),
@@ -141,16 +143,31 @@ data class LibraryListDetailsScreen(
                     )
                 }
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(110.dp),
-                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(24.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(state.items) { item ->
-                        LibraryGridItem(item) {
-                            navigator.push(MediaDetailScreen(item))
+                LibrarySearchBar(
+                    query = state.searchQuery,
+                    placeholder = stringResource(Res.string.library_list_search_hint),
+                    onQueryChange = screenModel::onSearchQueryChanged,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+                )
+
+                if (state.items.isEmpty()) {
+                    LibrarySearchEmptyState(
+                        query = state.searchQuery,
+                        onClearClick = { screenModel.onSearchQueryChanged("") },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(110.dp),
+                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(state.items, key = { "${it.mediaType.name}_${it.id}" }) { item ->
+                            LibraryGridItem(item) {
+                                navigator.push(MediaDetailScreen(item))
+                            }
                         }
                     }
                 }

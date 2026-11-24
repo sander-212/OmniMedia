@@ -91,6 +91,45 @@ class AuthRepositoryImpl : AuthRepository {
         }
     }
 
+    override suspend fun reauthenticateWithPassword(password: String): Result<Unit> {
+        return try {
+            val user = Firebase.auth.currentUser ?: throw Exception("User not logged in")
+            val email = user.email ?: throw Exception("Email not found")
+            val credential = EmailAuthProvider.credential(email, password)
+            user.reauthenticate(credential)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            val msg = e.message?.lowercase() ?: ""
+            if (msg.contains("invalid") || msg.contains("wrong") || msg.contains("credential")) {
+                Result.failure(IllegalArgumentException("Current password is incorrect"))
+            } else {
+                Result.failure(e)
+            }
+        }
+    }
+
+    override suspend fun reauthenticateWithGoogle(idToken: String, accessToken: String?): Result<Unit> {
+        return try {
+            val user = Firebase.auth.currentUser ?: throw Exception("User not logged in")
+            val credential = GoogleAuthProvider.credential(idToken, accessToken = accessToken)
+            user.reauthenticate(credential)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun deleteCurrentUser(): Result<Unit> {
+        return try {
+            val user = Firebase.auth.currentUser ?: throw Exception("User not logged in")
+            user.delete()
+            runCatching { Firebase.auth.signOut() }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override fun isEmailPasswordUser(): Boolean {
         val user = Firebase.auth.currentUser ?: return false
         val providerIds = user.providerData.map { it.providerId.lowercase() }
