@@ -36,6 +36,7 @@ data class CreditsDto(
 
 @Serializable
 data class CastDto(
+    val id: Int = 0,
     val name: String,
     val character: String? = null,
     @SerialName("profile_path") val profilePath: String? = null

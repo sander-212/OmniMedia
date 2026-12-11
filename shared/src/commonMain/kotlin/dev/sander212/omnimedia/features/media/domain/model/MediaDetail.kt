@@ -16,6 +16,7 @@ data class MediaDetail(
 )
 
 data class CastMember(
+    val id: Int = 0,
     val name: String,
     val role: String,
     val imageUrl: String?

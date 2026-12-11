@@ -505,4 +505,17 @@
     <string name="error_avatar_upload">Не вдалося завантажити аватар. Перевірте з’єднання і спробуйте ще раз.</string>
     <string name="error_avatar_permission">Немає дозволу на завантаження фото. Спробуйте увійти повторно або перевірте правила Storage.</string>
     <string name="error_profile_update">Не вдалося зберегти зміни профілю. Спробуйте ще раз.</string>
+    <!-- Actor Filmography -->
+    <string name="actor_screen_title">Актор</string>
+    <string name="actor_biography_title">Біографія</string>
+    <string name="actor_show_less">Згорнути</string>
+    <string name="actor_filmography_title">Фільмографія</string>
+    <string name="actor_filmography_empty">У цій категорії тайтлів не знайдено.</string>
+    <string name="actor_works_count">%1$d робіт</string>
+    <string name="actor_dept_acting">Акторство</string>
+    <string name="actor_dept_directing">Режисура</string>
+    <string name="actor_dept_writing">Сценарій</string>
+    <string name="actor_dept_production">Продюсування</string>
+    <string name="actor_dept_sound">Звук</string>
+    <string name="actor_dept_art">Художня частина</string>
 </resources>

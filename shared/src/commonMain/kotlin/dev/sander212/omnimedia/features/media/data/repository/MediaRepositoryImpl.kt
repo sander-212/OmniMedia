@@ -6,9 +6,13 @@ import dev.sander212.omnimedia.features.discover.domain.model.DiscoverCardItem
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverFilters
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverRatingSource
 import dev.sander212.omnimedia.features.media.data.mapper.toDomain
+import dev.sander212.omnimedia.features.media.data.remote.dto.ActorCreditDto
+import dev.sander212.omnimedia.features.media.data.remote.dto.ActorDetailDto
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaDetailDto
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponse
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponseDto
+import dev.sander212.omnimedia.features.media.domain.model.ActorCredit
+import dev.sander212.omnimedia.features.media.domain.model.ActorDetail
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
@@ -43,10 +47,12 @@ class MediaRepositoryImpl(
         private const val DETAIL_CACHE_TTL_MS = 15 * 60 * 1000L
         private const val LIST_CACHE_TTL_MS = 5 * 60 * 1000L
         private const val MAX_DETAIL_CACHE_SIZE = 120
+        private const val MAX_ACTOR_CACHE_SIZE = 60
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val detailCache = linkedMapOf<String, CachedEntry<MediaDetail>>()
+    private val actorCache = linkedMapOf<String, CachedEntry<ActorDetail>>()
     private val listCache = linkedMapOf<String, CachedEntry<List<MediaPreview>>>()
     private val inFlightLists = mutableMapOf<String, Deferred<Result<List<MediaPreview>>>>()
 
@@ -442,6 +448,217 @@ class MediaRepositoryImpl(
                 if (oldestKey != null) detailCache.remove(oldestKey)
             }
             detailCache[cacheKey] = CachedEntry(domain, Clock.System.now().toEpochMilliseconds())
+            Result.success(domain)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun fetchActorDetailDto(actorId: Int, languageOverride: String? = null): ActorDetailDto? {
+        val httpResponse = httpClient.get("person/$actorId") {
+            parameter("append_to_response", "combined_credits")
+            if (languageOverride != null) {
+                url.parameters["language"] = languageOverride
+            }
+        }
+        if (httpResponse.status.value !in 200..299) return null
+        return runCatching { httpResponse.body<ActorDetailDto>() }.getOrNull()
+    }
+
+    override suspend fun getActorDetail(actorId: Int): Result<ActorDetail> {
+        if (actorId <= 0) return Result.failure(IllegalArgumentException("Invalid actor id"))
+        val cacheKey = "${getPrimaryTmdbLanguage()}_$actorId"
+        val now = Clock.System.now().toEpochMilliseconds()
+        actorCache[cacheKey]?.let { entry ->
+            if ((now - entry.cachedAtMs) < DETAIL_CACHE_TTL_MS) {
+                return Result.success(entry.value)
+            }
+        }
+
+        return try {
+            val primaryDto = fetchActorDetailDto(actorId)
+                ?: throw Exception("Actor not found on TMDb (id=$actorId)")
+
+            val isUkOrRu = isUkrainianOrRussianLocale()
+            val primaryCast = primaryDto.combinedCredits?.cast.orEmpty()
+
+            val (ruDto, enDto) = if (isUkOrRu) {
+                val needsFallback = primaryDto.biography.isNullOrBlank() ||
+                    primaryCast.take(25).any { credit ->
+                        val t = credit.title ?: credit.name ?: ""
+                        t.isBlank() || t.containsUnreadableScript() || !t.containsCyrillic() || credit.posterPath.isNullOrBlank()
+                    }
+                if (needsFallback) {
+                    coroutineScope {
+                        val ruDeferred = async { runCatching { fetchActorDetailDto(actorId, "ru-RU") }.getOrNull() }
+                        val enDeferred = async { runCatching { fetchActorDetailDto(actorId, "en-US") }.getOrNull() }
+                        ruDeferred.await() to enDeferred.await()
+                    }
+                } else {
+                    null to null
+                }
+            } else {
+                null to null
+            }
+
+            val mergedBiography = listOf(
+                primaryDto.biography,
+                ruDto?.biography,
+                enDto?.biography
+            ).firstOrNull { !it.isNullOrBlank() }?.trim()
+
+            val mergedName = primaryDto.name.takeIf { it.isNotBlank() }
+                ?: ruDto?.name?.takeIf { it.isNotBlank() }
+                ?: enDto?.name?.takeIf { it.isNotBlank() }
+                ?: ""
+
+            val mergedProfilePath = primaryDto.profilePath?.takeIf { it.isNotBlank() }
+                ?: ruDto?.profilePath?.takeIf { it.isNotBlank() }
+                ?: enDto?.profilePath?.takeIf { it.isNotBlank() }
+
+            val mergedPlaceOfBirth = primaryDto.placeOfBirth?.takeIf { it.isNotBlank() }
+                ?: enDto?.placeOfBirth?.takeIf { it.isNotBlank() }
+
+            val mergedDepartment = primaryDto.knownForDepartment?.takeIf { it.isNotBlank() }
+                ?: enDto?.knownForDepartment?.takeIf { it.isNotBlank() }
+
+            val ruCastMap = ruDto?.combinedCredits?.cast.orEmpty().associateBy { "${it.mediaType}_${it.id}" }
+            val enCastMap = enDto?.combinedCredits?.cast.orEmpty().associateBy { "${it.mediaType}_${it.id}" }
+
+            val posterBaseUrl = "https://image.tmdb.org/t/p/w500"
+            val profileBaseUrl = "https://image.tmdb.org/t/p/h632"
+
+            val rawCredits = primaryCast.mapNotNull { credit ->
+                val rawMediaType = credit.mediaType?.lowercase()
+                if (rawMediaType != "movie" && rawMediaType != "tv") return@mapNotNull null
+                if (credit.adult == true) return@mapNotNull null
+
+                val genres = credit.genreIds.orEmpty()
+                // Filter out talk shows and news broadcasts so actor filmography focuses on movies, series & anime.
+                if (10767 in genres || 10763 in genres) return@mapNotNull null
+
+                val key = "${credit.mediaType}_${credit.id}"
+                val ruCredit = ruCastMap[key]
+                val enCredit = enCastMap[key]
+
+                val primaryTitle = (credit.title ?: credit.name ?: "").trim()
+                val ruTitle = (ruCredit?.title ?: ruCredit?.name ?: "").trim()
+                val enTitle = (enCredit?.title ?: enCredit?.name ?: "").trim()
+
+                val resolvedTitle = if (isUkOrRu) {
+                    when {
+                        primaryTitle.isNotBlank() && primaryTitle.containsCyrillic() -> primaryTitle
+                        ruTitle.isNotBlank() && ruTitle.containsCyrillic() -> ruTitle
+                        primaryTitle.isNotBlank() && !primaryTitle.containsUnreadableScript() -> primaryTitle
+                        enTitle.isNotBlank() && !enTitle.containsUnreadableScript() -> enTitle
+                        ruTitle.isNotBlank() -> ruTitle
+                        else -> primaryTitle
+                    }
+                } else {
+                    primaryTitle.ifBlank { enTitle }
+                }
+
+                if (resolvedTitle.isBlank()) return@mapNotNull null
+                val titleLower = resolvedTitle.lowercase()
+                if (titleLower.contains("hentai") || titleLower.contains("porn")) return@mapNotNull null
+
+                val character = credit.character?.trim()?.takeIf { it.isNotBlank() }
+                    ?: enCredit?.character?.trim()?.takeIf { it.isNotBlank() }
+                    ?: ""
+
+                // Exclude self/guest reality appearances (award ceremonies, variety shows).
+                if (10764 in genres) {
+                    val charLower = character.lowercase()
+                    if (charLower.isBlank() ||
+                        charLower == "self" ||
+                        charLower == "himself" ||
+                        charLower == "herself" ||
+                        charLower.startsWith("self ") ||
+                        charLower.startsWith("self -")
+                    ) {
+                        return@mapNotNull null
+                    }
+                }
+
+                val resolvedPosterPath = credit.posterPath?.takeIf { it.isNotBlank() }
+                    ?: ruCredit?.posterPath?.takeIf { it.isNotBlank() }
+                    ?: enCredit?.posterPath?.takeIf { it.isNotBlank() }
+
+                val isMovie = rawMediaType == "movie"
+                val mediaType = when {
+                    credit.originalLanguage == "ja" && 16 in genres -> MediaType.ANIME
+                    isMovie -> MediaType.MOVIE
+                    else -> MediaType.SERIAL
+                }
+
+                val formattedRating = credit.voteAverage?.let {
+                    ((it * 10.0).roundToInt() / 10.0).toString()
+                } ?: "0.0"
+
+                val rawDate = credit.releaseDate ?: credit.firstAirDate ?: ""
+                val year = if (rawDate.length >= 4) rawDate.take(4) else ""
+
+                ActorCredit(
+                    media = MediaPreview(
+                        id = credit.id,
+                        title = resolvedTitle,
+                        posterUrl = resolvedPosterPath?.let { "$posterBaseUrl$it" } ?: "",
+                        rating = formattedRating,
+                        isMovie = isMovie,
+                        mediaType = mediaType
+                    ),
+                    character = character,
+                    releaseYear = year,
+                    popularity = credit.popularity ?: 0.0,
+                    voteCount = credit.voteCount ?: 0
+                )
+            }
+
+            // Deduplicate multi-role credits for the same movie/series, keeping the strongest entry.
+            val dedupedByMedia = linkedMapOf<String, ActorCredit>()
+            for (credit in rawCredits) {
+                val mediaKey = "${credit.media.mediaType.name}_${credit.media.id}"
+                val existing = dedupedByMedia[mediaKey]
+                if (existing == null) {
+                    dedupedByMedia[mediaKey] = credit
+                } else {
+                    val mergedChar = when {
+                        existing.character.isBlank() -> credit.character
+                        credit.character.isBlank() || existing.character.equals(credit.character, ignoreCase = true) -> existing.character
+                        else -> "${existing.character} / ${credit.character}"
+                    }
+                    val preferred = if (credit.popularity > existing.popularity || existing.media.posterUrl.isBlank()) credit else existing
+                    dedupedByMedia[mediaKey] = preferred.copy(character = mergedChar)
+                }
+            }
+
+            val allDeduped = dedupedByMedia.values.toList()
+            val withPosters = allDeduped.filter { it.media.posterUrl.isNotBlank() }
+            val finalCredits = (if (withPosters.isNotEmpty()) withPosters else allDeduped)
+                .sortedWith(
+                    compareByDescending<ActorCredit> { it.voteCount >= 20 }
+                        .thenByDescending { it.popularity }
+                        .thenByDescending { it.voteCount }
+                        .thenByDescending { it.releaseYear }
+                )
+
+            val domain = ActorDetail(
+                id = primaryDto.id,
+                name = mergedName,
+                profileUrl = mergedProfilePath?.let { "$profileBaseUrl$it" },
+                biography = mergedBiography,
+                birthday = primaryDto.birthday?.takeIf { it.isNotBlank() },
+                deathday = primaryDto.deathday?.takeIf { it.isNotBlank() },
+                placeOfBirth = mergedPlaceOfBirth,
+                knownForDepartment = mergedDepartment,
+                credits = finalCredits
+            )
+
+            if (actorCache.size >= MAX_ACTOR_CACHE_SIZE) {
+                val oldestKey = actorCache.keys.firstOrNull()
+                if (oldestKey != null) actorCache.remove(oldestKey)
+            }
+            actorCache[cacheKey] = CachedEntry(domain, Clock.System.now().toEpochMilliseconds())
             Result.success(domain)
         } catch (e: Exception) {
             Result.failure(e)

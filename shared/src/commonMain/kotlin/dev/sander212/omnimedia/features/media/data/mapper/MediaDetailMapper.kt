@@ -99,8 +99,9 @@ fun MediaDetailDto.toDomain(): MediaDetail {
         genres = localizedGenres,
         cast = credits?.cast?.take(15)?.map { castDto ->
             CastMember(
+                id = castDto.id,
                 name = castDto.name,
-                role = castDto.character ?: "Unknown Role",
+                role = castDto.character?.trim().orEmpty(),
                 imageUrl = castDto.profilePath?.let { "$baseImageUrl$it" }
             )
         } ?: emptyList(),

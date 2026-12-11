@@ -112,10 +112,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import cafe.adriel.voyager.navigator.internal.BackHandler
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.core.ui.components.OmniBasicTextField
 import dev.sander212.omnimedia.core.ui.components.rememberOmniShimmerBrush
@@ -143,11 +145,16 @@ private val AccentRose = Color(0xFFF87171)
 private val AccentGold = Color(0xFFFBBF24)
 
 class DiscoverScreen : Screen {
+    @OptIn(InternalVoyagerApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = koinScreenModel<DiscoverScreenModel>()
         val state by screenModel.state.collectAsState()
+
+        BackHandler(enabled = !navigator.canPop && state.stage != DiscoverStage.SETUP) {
+            screenModel.onEvent(DiscoverEvent.OnBackToSetup)
+        }
 
         val isDark = isSystemInDarkTheme()
         val bgColor = if (isDark) Color(0xFF0D0E13) else Color(0xFFF5F6FA)

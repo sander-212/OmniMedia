@@ -64,6 +64,7 @@ import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.CastMember
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
+import dev.sander212.omnimedia.features.media.presentation.actor.ActorDetailScreen
 import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.model.OmniRatingSummary
@@ -209,7 +210,20 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    CastSection(cast = state.detail?.cast ?: emptyList())
+                    CastSection(
+                        cast = state.detail?.cast ?: emptyList(),
+                        onActorClick = { member ->
+                            if (member.id > 0) {
+                                navigator.push(
+                                    ActorDetailScreen(
+                                        actorId = member.id,
+                                        initialName = member.name,
+                                        initialImageUrl = member.imageUrl
+                                    )
+                                )
+                            }
+                        }
+                    )
 
                     Spacer(modifier = Modifier.height(28.dp))
 
@@ -1176,7 +1190,10 @@ fun SynopsisSection(overview: String?) {
 }
 
 @Composable
-fun CastSection(cast: List<CastMember>) {
+fun CastSection(
+    cast: List<CastMember>,
+    onActorClick: (CastMember) -> Unit
+) {
     if (cast.isEmpty()) return
 
     val placeholderBg = if (isSystemInDarkTheme()) Color(0xFF2A2A35) else Color(0xFFE5E5EA)
@@ -1192,12 +1209,16 @@ fun CastSection(cast: List<CastMember>) {
         Spacer(modifier = Modifier.height(16.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             items(cast) { member ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(80.dp)
+                    modifier = Modifier
+                        .width(84.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = member.id > 0) { onActorClick(member) }
+                        .padding(vertical = 4.dp, horizontal = 2.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -1227,14 +1248,16 @@ fun CastSection(cast: List<CastMember>) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = member.role,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (member.role.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = member.role,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

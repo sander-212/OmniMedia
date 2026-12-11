@@ -32,10 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.koin.getScreenModel
+import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import cafe.adriel.voyager.navigator.internal.BackHandler
 import coil3.compose.AsyncImage
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
@@ -69,10 +71,11 @@ import org.koin.compose.koinInject
 import kotlinx.coroutines.launch
 
 class HomeScreen : Screen {
+    @OptIn(InternalVoyagerApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val screenModel = getScreenModel<HomeScreenModel>()
+        val screenModel = koinScreenModel<HomeScreenModel>()
         val state by screenModel.state.collectAsState()
         val observeMailUseCase = koinInject<ObserveMailNotificationsUseCase>()
         val currentUid = Firebase.auth.currentUser?.uid
@@ -94,6 +97,17 @@ class HomeScreen : Screen {
             val targetTab = pendingHomeTab ?: return@LaunchedEffect
             DeepLinkHandler.consumeHomeTab()
             pagerState.animateScrollToPage(targetTab.coerceIn(0, 4))
+        }
+
+        // Intercept system back / edge-back swipe on all main tabs:
+        // - On Search / Discover / Library / Profile -> navigate to Home tab (page 0)
+        // - On Home tab -> consume gesture so edge swipe doesn't close the app
+        BackHandler(enabled = !navigator.canPop) {
+            if (pagerState.currentPage != 0) {
+                coroutineScope.launch {
+                    pagerState.animateScrollToPage(0)
+                }
+            }
         }
 
         Scaffold(

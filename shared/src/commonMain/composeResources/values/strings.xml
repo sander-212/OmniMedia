@@ -505,4 +505,17 @@
     <string name="error_avatar_upload">Failed to upload avatar. Please check your connection and try again.</string>
     <string name="error_avatar_permission">Upload permission denied. Please sign in again or check storage rules.</string>
     <string name="error_profile_update">Failed to save profile changes. Please try again.</string>
+    <!-- Actor Filmography -->
+    <string name="actor_screen_title">Actor</string>
+    <string name="actor_biography_title">Biography</string>
+    <string name="actor_show_less">Show less</string>
+    <string name="actor_filmography_title">Filmography</string>
+    <string name="actor_filmography_empty">No titles found for this category.</string>
+    <string name="actor_works_count">%1$d titles</string>
+    <string name="actor_dept_acting">Acting</string>
+    <string name="actor_dept_directing">Directing</string>
+    <string name="actor_dept_writing">Writing</string>
+    <string name="actor_dept_production">Production</string>
+    <string name="actor_dept_sound">Sound</string>
+    <string name="actor_dept_art">Art</string>
 </resources>
