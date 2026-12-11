@@ -16,6 +16,7 @@ captures/
 local.properties
 
 # Firebase & Security Secrets
+.firebase/
 google-services.json
 GoogleService-Info.plist
 *.jks

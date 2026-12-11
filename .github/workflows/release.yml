@@ -57,7 +57,7 @@ jobs:
           fi
 
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > androidApp/release-keystore.jks
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > androidApp/release-keystore.jks
             echo "RELEASE_STORE_FILE=androidApp/release-keystore.jks" >> local.properties
             echo "RELEASE_STORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}" >> local.properties
             echo "RELEASE_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> local.properties
