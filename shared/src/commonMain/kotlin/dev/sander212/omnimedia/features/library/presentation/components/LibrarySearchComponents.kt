@@ -258,7 +258,7 @@ fun LibraryGlobalSearchResultsList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(bottom = 32.dp)
     ) {
-        items(results, key = { "${it.preview.mediaType.name}_${it.preview.id}_${it.listType.name}" }) { entry ->
+        items(results, key = { "${it.preview.canonicalKey}_${it.listType.name}" }) { entry ->
             val listColor = when (entry.listType) {
                 LibraryListType.FAVORITES -> Color(0xFF5C6BC0)
                 LibraryListType.WATCHED -> Color(0xFF43A047)

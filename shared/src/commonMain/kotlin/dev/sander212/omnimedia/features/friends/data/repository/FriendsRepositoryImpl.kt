@@ -69,6 +69,7 @@ data class MailNotificationDto(
     val senderAvatarUrl: String = "",
     val targetMediaId: Int? = null,
     val targetMediaType: String? = null,
+    val targetMediaIsMovie: Boolean? = null,
     val targetMediaTitle: String? = null,
     val targetMediaPosterUrl: String? = null,
     val targetMediaRating: String? = null,
@@ -759,6 +760,7 @@ class FriendsRepositoryImpl(
                 senderAvatarUrl = senderAvatar,
                 targetMediaId = media.id,
                 targetMediaType = media.mediaType.name,
+                targetMediaIsMovie = media.isMovie,
                 targetMediaTitle = media.title,
                 targetMediaPosterUrl = media.posterUrl,
                 targetMediaRating = media.rating,
@@ -934,6 +936,7 @@ class FriendsRepositoryImpl(
                                 senderAvatarUrl = resolvedAvatar,
                                 targetMediaId = dto.targetMediaId,
                                 targetMediaType = parsedMediaType,
+                                targetMediaIsMovie = dto.targetMediaIsMovie,
                                 targetMediaTitle = dto.targetMediaTitle,
                                 targetMediaPosterUrl = dto.targetMediaPosterUrl,
                                 targetMediaRating = dto.targetMediaRating,
@@ -1060,6 +1063,7 @@ class FriendsRepositoryImpl(
         val senderAvatarUrl = runCatching { doc.get<String>("senderAvatarUrl") }.getOrNull() ?: ""
         val targetMediaId = runCatching { doc.get<Int>("targetMediaId") }.getOrNull()
         val targetMediaType = runCatching { doc.get<String>("targetMediaType") }.getOrNull()
+        val targetMediaIsMovie = runCatching { doc.get<Boolean>("targetMediaIsMovie") }.getOrNull()
         val targetMediaTitle = runCatching { doc.get<String>("targetMediaTitle") }.getOrNull()
         val targetMediaPosterUrl = runCatching { doc.get<String>("targetMediaPosterUrl") }.getOrNull()
         val targetMediaRating = runCatching { doc.get<String>("targetMediaRating") }.getOrNull()
@@ -1084,6 +1088,7 @@ class FriendsRepositoryImpl(
             senderAvatarUrl = senderAvatarUrl,
             targetMediaId = targetMediaId,
             targetMediaType = targetMediaType,
+            targetMediaIsMovie = targetMediaIsMovie,
             targetMediaTitle = targetMediaTitle,
             targetMediaPosterUrl = targetMediaPosterUrl,
             targetMediaRating = targetMediaRating,

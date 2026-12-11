@@ -3,6 +3,7 @@ package dev.sander212.omnimedia.features.party.data.repository
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.Source
 import dev.gitlive.firebase.firestore.firestore
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.party.domain.model.PartyConstants
@@ -22,9 +23,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -76,6 +78,11 @@ private data class PartyMemberDto(
     val isFinished: Boolean = false,
     val updatedAt: Long = 0L
 )
+
+private sealed interface JoinTransactionOutcome {
+    data class Joined(val room: PartyRoom) : JoinTransactionOutcome
+    data class Failed(val errorCode: PartyErrorCode) : JoinTransactionOutcome
+}
 
 class PartyRepositoryImpl(
     private val userRepository: UserRepository
@@ -143,7 +150,7 @@ class PartyRepositoryImpl(
             for (attempt in 0 until MAX_CODE_GEN_ATTEMPTS) {
                 val candidate = PartyRoomCodeFormatter.generateCode()
                 val candidateRoomRef = roomDocRef(candidate)
-                val existing = candidateRoomRef.get()
+                val existing = candidateRoomRef.get(Source.SERVER)
                 if (existing.exists) {
                     val parsed = parseRoomDoc(existing)
                     val isExpired = parsed == null ||
@@ -241,35 +248,37 @@ class PartyRepositoryImpl(
 
             val roomRef = roomDocRef(normalizedCode)
             val memberRef = membersColRef(normalizedCode).document(uid)
-            val fallbackMemberCount = runCatching { membersColRef(normalizedCode).get().documents.size }
-                .getOrDefault(0)
+            val fallbackMemberCount = runCatching {
+                membersColRef(normalizedCode).get(Source.SERVER).documents.size
+            }.getOrDefault(0)
 
-            val joinedRoom = firestore.runTransaction {
+            // Never throw Kotlin exceptions inside runTransaction (crashes iOS ObjC bridge).
+            val outcome = firestore.runTransaction {
                 val docSnap = get(roomRef)
                 val existingMemberSnap = get(memberRef)
 
                 if (!docSnap.exists) {
-                    throw PartyDomainException(PartyErrorCode.ROOM_NOT_FOUND)
+                    return@runTransaction JoinTransactionOutcome.Failed(PartyErrorCode.ROOM_NOT_FOUND)
                 }
                 val room = parseRoomDoc(docSnap)
-                    ?: throw PartyDomainException(PartyErrorCode.ROOM_NOT_FOUND)
+                    ?: return@runTransaction JoinTransactionOutcome.Failed(PartyErrorCode.ROOM_NOT_FOUND)
 
                 if (room.status == PartyRoomStatus.CLOSED ||
                     (room.updatedAt > 0L && (now - room.updatedAt) > PartyConstants.ROOM_TTL_MS)
                 ) {
-                    throw PartyDomainException(PartyErrorCode.ROOM_CLOSED)
+                    return@runTransaction JoinTransactionOutcome.Failed(PartyErrorCode.ROOM_CLOSED)
                 }
 
                 val trackedCount = readOptionalInt(docSnap, "participantCount") ?: fallbackMemberCount
                 if (!existingMemberSnap.exists) {
                     if (trackedCount <= 0 && room.updatedAt > 0L && (now - room.updatedAt) > 60_000L) {
-                        throw PartyDomainException(PartyErrorCode.ROOM_CLOSED)
+                        return@runTransaction JoinTransactionOutcome.Failed(PartyErrorCode.ROOM_CLOSED)
                     }
                     if (room.status != PartyRoomStatus.LOBBY) {
-                        throw PartyDomainException(PartyErrorCode.ROOM_CLOSED)
+                        return@runTransaction JoinTransactionOutcome.Failed(PartyErrorCode.ROOM_CLOSED)
                     }
                     if (trackedCount >= PartyConstants.MAX_PARTICIPANTS) {
-                        throw PartyDomainException(PartyErrorCode.ROOM_FULL)
+                        return@runTransaction JoinTransactionOutcome.Failed(PartyErrorCode.ROOM_FULL)
                     }
 
                     val memberDto = PartyMemberDto(
@@ -290,22 +299,21 @@ class PartyRepositoryImpl(
                     }
                 } else {
                     // Rejoining same room: refresh username/avatar cleanly without wiping votes
-                    set(
-                        memberRef,
-                        mapOf(
-                            "uid" to uid,
-                            "username" to username,
-                            "avatarUrl" to avatarUrl,
-                            "updatedAt" to now
-                        ),
-                        merge = true
-                    )
+                    updateFields(memberRef) {
+                        "uid" to uid
+                        "username" to username
+                        "avatarUrl" to avatarUrl
+                        "updatedAt" to now
+                    }
                 }
 
-                room
+                JoinTransactionOutcome.Joined(room)
             }
 
-            Result.success(joinedRoom)
+            when (outcome) {
+                is JoinTransactionOutcome.Joined -> Result.success(outcome.room)
+                is JoinTransactionOutcome.Failed -> Result.failure(PartyDomainException(outcome.errorCode))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: PartyDomainException) {
@@ -318,10 +326,20 @@ class PartyRepositoryImpl(
     override fun observeRoom(roomCode: String): Flow<PartyRoom?> {
         val code = PartyRoomCodeFormatter.normalize(roomCode)
         return roomDocRef(code)
-            .snapshots()
-            .map { snapshot ->
-                if (!snapshot.exists) null else parseRoomDoc(snapshot)
+            .snapshots(includeMetadataChanges = true)
+            .transform { snapshot ->
+                if (!snapshot.exists) {
+                    // Firestore transactions bypass local cache, so the first snapshot right after
+                    // createRoom/joinRoom can be a stale cached miss. Wait for server confirmation
+                    // before declaring the room closed/deleted.
+                    if (!snapshot.metadata.isFromCache) {
+                        emit(null)
+                    }
+                } else {
+                    emit(parseRoomDoc(snapshot))
+                }
             }
+            .distinctUntilChanged()
             .retryWhen { cause, attempt ->
                 if (cause is CancellationException || attempt >= MAX_STREAM_RETRIES) {
                     false
@@ -336,12 +354,17 @@ class PartyRepositoryImpl(
         val code = PartyRoomCodeFormatter.normalize(roomCode)
         var lastKnown: List<PartyParticipant> = emptyList()
         return membersColRef(code)
-            .snapshots()
-            .map { querySnapshot ->
-                querySnapshot.documents
+            .snapshots(includeMetadataChanges = true)
+            .transform { querySnapshot ->
+                if (querySnapshot.documents.isEmpty() && querySnapshot.metadata.isFromCache) {
+                    return@transform
+                }
+                val parsed = querySnapshot.documents
                     .mapNotNull { parseMemberDoc(it) }
                     .sortedBy { it.joinedAt }
+                emit(parsed)
             }
+            .distinctUntilChanged()
             .onEach { list -> lastKnown = list }
             .retryWhen { cause, attempt ->
                 if (cause is CancellationException || attempt >= MAX_STREAM_RETRIES) {

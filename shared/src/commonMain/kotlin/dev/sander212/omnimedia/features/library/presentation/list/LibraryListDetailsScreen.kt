@@ -170,7 +170,7 @@ data class LibraryListDetailsScreen(
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(state.items, key = { "${it.mediaType.name}_${it.id}" }) { item ->
+                        items(state.items, key = { it.canonicalKey }) { item ->
                             LibraryGridItem(item) {
                                 navigator.push(MediaDetailScreen(item))
                             }

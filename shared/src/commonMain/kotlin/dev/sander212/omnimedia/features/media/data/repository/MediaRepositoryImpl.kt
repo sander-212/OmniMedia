@@ -382,6 +382,7 @@ class MediaRepositoryImpl(
                 .filter { !isAnimeDto(it) && isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
+                .distinctBy { it.canonicalKey }
         }
     }
 
@@ -397,6 +398,7 @@ class MediaRepositoryImpl(
                 .filter { !isAnimeDto(it) && isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
+                .distinctBy { it.canonicalKey }
         }
     }
 
@@ -845,6 +847,7 @@ class MediaRepositoryImpl(
                 .filter { isSafeTitle(it) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
+                .distinctBy { it.canonicalKey }
         }
     }
 

@@ -218,7 +218,7 @@ class MailScreen : Screen {
                                                         title = notification.targetMediaTitle ?: "",
                                                         posterUrl = notification.targetMediaPosterUrl ?: "",
                                                         rating = notification.targetMediaRating ?: "0.0",
-                                                        isMovie = resolvedType == MediaType.MOVIE,
+                                                        isMovie = notification.targetMediaIsMovie ?: (resolvedType == MediaType.MOVIE),
                                                         mediaType = resolvedType
                                                     )
                                                 )

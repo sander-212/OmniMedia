@@ -75,6 +75,11 @@ private data class CachedUserReviews(
     val cachedAtMs: Long
 )
 
+private sealed interface ReviewLikeTxResult {
+    data class Updated(val dto: ReviewDto, val isLikedNow: Boolean) : ReviewLikeTxResult
+    data object NotFound : ReviewLikeTxResult
+}
+
 class ReviewRepositoryImpl(
     private val userRepository: UserRepository
 ) : ReviewRepository {
@@ -235,12 +240,17 @@ class ReviewRepositoryImpl(
                 } else {
                     oldCount.coerceAtLeast(1)
                 }
-                val newSum = if (previousRating == null) {
+                val rawSum = if (previousRating == null) {
                     oldSum + clampedRating
                 } else {
                     (oldSum - previousRating + clampedRating).coerceAtLeast(clampedRating.toLong())
                 }
-                val newAvg = if (newCount > 0) newSum.toDouble() / newCount.toDouble() else 0.0
+                val newSum = rawSum.coerceIn(0L, newCount.toLong() * 10L)
+                val newAvg = if (newCount > 0) {
+                    (newSum.toDouble() / newCount.toDouble()).coerceIn(0.0, 10.0)
+                } else {
+                    0.0
+                }
 
                 val updatedStats = MediaStatsDto(
                     mediaKey = mediaKey,
@@ -322,12 +332,12 @@ class ReviewRepositoryImpl(
 
                 if (oldRating != null && existingStats != null) {
                     val newCount = (existingStats.voteCount - 1).coerceAtLeast(0)
-                    val newSum = (existingStats.ratingSum - oldRating).coerceAtLeast(0L)
+                    val newSum = (existingStats.ratingSum - oldRating).coerceIn(0L, newCount.toLong() * 10L)
                     if (newCount == 0) {
                         delete(statsRef)
                         null
                     } else {
-                        val newAvg = newSum.toDouble() / newCount.toDouble()
+                        val newAvg = (newSum.toDouble() / newCount.toDouble()).coerceIn(0.0, 10.0)
                         val nextStats = MediaStatsDto(
                             mediaKey = mediaKey,
                             mediaId = mediaId,
@@ -491,13 +501,17 @@ class ReviewRepositoryImpl(
                 .collection("reviews")
                 .document(mediaKey)
 
-            val (updatedDto, isLikedNow) = firestore.runTransaction {
+            // Never throw Kotlin exceptions inside runTransaction (crashes iOS ObjC bridge),
+            // and mutate ONLY `likedBy` + `likesCount` so Firestore `isOnlyLikeMutation()` allows
+            // liking legacy review documents cleanly without overwriting author fields.
+            val txResult = firestore.runTransaction {
                 val snap = get(reviewDocRef)
                 val userSnap = get(userReviewDocRef)
                 if (!snap.exists) {
-                    throw Exception("Review not found")
+                    return@runTransaction ReviewLikeTxResult.NotFound
                 }
-                val currentDto = snap.data<ReviewDto>()
+                val currentDto = runCatching { snap.data<ReviewDto>() }.getOrNull()
+                    ?: return@runTransaction ReviewLikeTxResult.NotFound
                 val currentLikedBy = currentDto.likedBy.toMutableSet()
                 val likedAfterToggle = if (currentLikedBy.contains(currentUid)) {
                     currentLikedBy.remove(currentUid)
@@ -512,11 +526,22 @@ class ReviewRepositoryImpl(
                     likesCount = updatedList.size
                 )
 
-                set(reviewDocRef, nextDto)
-                if (userSnap.exists) {
-                    set(userReviewDocRef, nextDto)
+                updateFields(reviewDocRef) {
+                    "likedBy" to updatedList
+                    "likesCount" to updatedList.size
                 }
-                nextDto to likedAfterToggle
+                if (userSnap.exists) {
+                    updateFields(userReviewDocRef) {
+                        "likedBy" to updatedList
+                        "likesCount" to updatedList.size
+                    }
+                }
+                ReviewLikeTxResult.Updated(nextDto, likedAfterToggle)
+            }
+
+            val (updatedDto, isLikedNow) = when (txResult) {
+                is ReviewLikeTxResult.Updated -> txResult.dto to txResult.isLikedNow
+                ReviewLikeTxResult.NotFound -> return Result.failure(Exception("Review not found"))
             }
 
             // Notification update runs best-effort outside the core like transaction.
@@ -545,6 +570,7 @@ class ReviewRepositoryImpl(
                         "senderAvatarUrl" to (senderAvatar ?: ""),
                         "targetMediaId" to mediaId,
                         "targetMediaType" to mediaType.name,
+                        "targetMediaIsMovie" to isMovie,
                         "targetMediaTitle" to updatedDto.mediaTitle,
                         "reviewSnippet" to snippet,
                         "status" to "NONE",

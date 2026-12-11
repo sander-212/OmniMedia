@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -784,8 +785,8 @@ class UserRepositoryImpl : UserRepository {
         return Firebase.firestore
             .collection("users")
             .document(uid)
-            .snapshots
-            .map { snapshot ->
+            .snapshots(includeMetadataChanges = true)
+            .transform { snapshot ->
                 if (snapshot.exists) {
                     val parsed = parseUserProfile(uid, snapshot)
                     val now = Clock.System.now().toEpochMilliseconds()
@@ -794,17 +795,18 @@ class UserRepositoryImpl : UserRepository {
                         if (_sessionEpoch.value == flowEpoch) {
                             putInCache(parsed, now)
                         }
-                        parsed
+                        emit(parsed)
                     } else {
-                        existing
+                        emit(existing)
                     }
-                } else {
+                } else if (!snapshot.metadata.isFromCache) {
                     if (_sessionEpoch.value == flowEpoch) {
                         markProfileMissing(uid)
                     }
-                    null
+                    emit(null)
                 }
             }
+            .distinctUntilChanged()
             .onStart {
                 if (_sessionEpoch.value == flowEpoch) {
                     _activeListenerUids.update { it + uid }

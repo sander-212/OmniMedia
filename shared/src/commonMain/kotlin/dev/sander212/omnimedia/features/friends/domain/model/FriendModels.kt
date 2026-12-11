@@ -47,6 +47,7 @@ data class MailNotification(
     val senderAvatarUrl: String,
     val targetMediaId: Int? = null,
     val targetMediaType: MediaType? = null,
+    val targetMediaIsMovie: Boolean? = null,
     val targetMediaTitle: String? = null,
     val targetMediaPosterUrl: String? = null,
     val targetMediaRating: String? = null,

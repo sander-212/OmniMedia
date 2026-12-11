@@ -11,6 +11,7 @@ sealed interface DeepLinkDestination {
     data class Media(
         val mediaId: Int,
         val mediaType: MediaType,
+        val isMovie: Boolean = mediaType == MediaType.MOVIE,
         val title: String = "",
         val posterUrl: String = "",
         val rating: String = "0.0"
@@ -47,6 +48,7 @@ object DeepLinkHandler {
     fun buildMediaShareUrl(
         mediaId: Int,
         mediaType: MediaType,
+        isMovie: Boolean = mediaType == MediaType.MOVIE,
         title: String = "",
         posterUrl: String = "",
         rating: String = "",
@@ -54,6 +56,9 @@ object DeepLinkHandler {
     ): String {
         val base = "$WEB_BASE_URL/media/${mediaType.name}/$mediaId"
         val params = buildList {
+            if (mediaType == MediaType.ANIME && isMovie) {
+                add("isMovie=1")
+            }
             if (title.isNotBlank()) {
                 add("title=${title.trim().encodeURLQueryComponent()}")
             }
@@ -97,6 +102,14 @@ object DeepLinkHandler {
         }
     }
 
+    private fun parseIsMovieParam(raw: String?, mediaType: MediaType): Boolean {
+        return when (raw?.trim()?.lowercase()) {
+            "1", "true" -> true
+            "0", "false" -> false
+            else -> mediaType == MediaType.MOVIE
+        }
+    }
+
     fun handleUrl(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank()) return false
         val parsed = runCatching { Url(rawUrl.trim()) }.getOrNull() ?: return false
@@ -113,12 +126,14 @@ object DeepLinkHandler {
                     val idStr = segments.getOrNull(1)?.substringBefore("-") ?: return false
                     val mediaId = idStr.toIntOrNull() ?: return false
                     val mediaType = runCatching { MediaType.valueOf(typeStr) }.getOrDefault(MediaType.MOVIE)
+                    val isMovie = parseIsMovieParam(parsed.parameters["isMovie"], mediaType)
                     val title = parsed.parameters["title"].orEmpty()
                     val posterUrl = resolvePosterUrl(parsed.parameters["poster"])
                     val rating = parsed.parameters["rating"]?.ifBlank { "0.0" } ?: "0.0"
                     _pendingDestination.value = DeepLinkDestination.Media(
                         mediaId = mediaId,
                         mediaType = mediaType,
+                        isMovie = isMovie,
                         title = title,
                         posterUrl = posterUrl,
                         rating = rating
@@ -157,7 +172,8 @@ object DeepLinkHandler {
                 val resolvedType = explicitType ?: if (category == "movie") MediaType.MOVIE else MediaType.SERIAL
                 _pendingDestination.value = DeepLinkDestination.Media(
                     mediaId = mediaId,
-                    mediaType = resolvedType
+                    mediaType = resolvedType,
+                    isMovie = category == "movie"
                 )
                 return true
             }
@@ -170,12 +186,14 @@ object DeepLinkHandler {
             if (mediaId != null) {
                 val typeStr = parsed.parameters["mediaType"]?.uppercase() ?: "MOVIE"
                 val mediaType = runCatching { MediaType.valueOf(typeStr) }.getOrDefault(MediaType.MOVIE)
+                val isMovie = parseIsMovieParam(parsed.parameters["isMovie"], mediaType)
                 val title = parsed.parameters["title"].orEmpty()
                 val posterUrl = resolvePosterUrl(parsed.parameters["poster"])
                 val rating = parsed.parameters["rating"]?.ifBlank { "0.0" } ?: "0.0"
                 _pendingDestination.value = DeepLinkDestination.Media(
                     mediaId = mediaId,
                     mediaType = mediaType,
+                    isMovie = isMovie,
                     title = title,
                     posterUrl = posterUrl,
                     rating = rating
@@ -213,12 +231,14 @@ object DeepLinkHandler {
                 val idStr = normalizedSegments.getOrNull(2)?.substringBefore("-") ?: return false
                 val mediaId = idStr.toIntOrNull() ?: return false
                 val mediaType = runCatching { MediaType.valueOf(typeStr) }.getOrDefault(MediaType.MOVIE)
+                val isMovie = parseIsMovieParam(parsed.parameters["isMovie"], mediaType)
                 val title = parsed.parameters["title"].orEmpty()
                 val posterUrl = resolvePosterUrl(parsed.parameters["poster"])
                 val rating = parsed.parameters["rating"]?.ifBlank { "0.0" } ?: "0.0"
                 _pendingDestination.value = DeepLinkDestination.Media(
                     mediaId = mediaId,
                     mediaType = mediaType,
+                    isMovie = isMovie,
                     title = title,
                     posterUrl = posterUrl,
                     rating = rating

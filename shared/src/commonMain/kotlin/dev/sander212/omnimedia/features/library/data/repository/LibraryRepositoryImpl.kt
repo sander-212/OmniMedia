@@ -3,6 +3,7 @@ package dev.sander212.omnimedia.features.library.data.repository
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.DocumentSnapshot
+import dev.gitlive.firebase.firestore.FieldValue
 import dev.gitlive.firebase.firestore.firestore
 import dev.sander212.omnimedia.features.library.domain.model.LibraryItem
 import dev.sander212.omnimedia.features.library.domain.repository.LibraryRepository
@@ -297,7 +298,8 @@ class LibraryRepositoryImpl : LibraryRepository {
                         mapOf(
                             "moviesCount" to movies,
                             "seriesCount" to series,
-                            "animeCount" to anime
+                            "animeCount" to anime,
+                            "email" to FieldValue.delete
                         ),
                         merge = true
                     )

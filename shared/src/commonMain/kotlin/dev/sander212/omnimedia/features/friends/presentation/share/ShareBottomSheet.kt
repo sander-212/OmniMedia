@@ -143,6 +143,7 @@ fun ShareBottomSheet(
             val url = DeepLinkHandler.buildMediaShareUrl(
                 mediaId = target.media.id,
                 mediaType = target.media.mediaType,
+                isMovie = target.media.isMovie,
                 title = target.media.title,
                 posterUrl = target.media.posterUrl,
                 rating = target.media.rating,

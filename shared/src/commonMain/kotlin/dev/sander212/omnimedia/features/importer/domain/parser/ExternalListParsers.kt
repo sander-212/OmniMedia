@@ -409,7 +409,7 @@ object ExternalListParsers {
                 val shikiId = obj.intField("target_id")
                 entries.add(
                     ParsedImportEntry(
-                        sourceKey = "json_${idx}_${tmdbId ?: imdbId ?: shikiId ?: normalizeTitleForMatching(title)}",
+                        sourceKey = "json_${entries.size}_${tmdbId ?: imdbId ?: shikiId ?: normalizeTitleForMatching(title)}",
                         title = title.trim(),
                         alternativeTitles = altTitles,
                         year = year?.takeIf { it in 1880..2100 },

@@ -245,7 +245,7 @@ data class UserReviewsListScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(reviews, key = { "${it.mediaType.name}_${it.mediaId}" }) { review ->
+                            items(reviews, key = { it.reviewKey }) { review ->
                                 UserReviewFullItemCard(
                                     review = review,
                                     cardColor = cardColor,

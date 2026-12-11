@@ -215,10 +215,12 @@ class PartyScreenModel(
                     it.copy(
                         isCreatingRoom = false,
                         room = createdRoom,
+                        participants = emptyList(),
                         availableGenres = genresForCategory(createdRoom.mediaTypeIndex),
                         stage = PartyStage.LOBBY,
                         invitedUserIds = emptySet(),
-                        errorCode = null
+                        errorCode = null,
+                        roomClosedNotice = false
                     )
                 }
                 startObservingRoom(createdRoom.roomCode)
@@ -257,10 +259,12 @@ class PartyScreenModel(
                         it.copy(
                             isJoiningRoom = false,
                             room = joinedRoom,
+                            participants = emptyList(),
                             availableGenres = genresForCategory(joinedRoom.mediaTypeIndex),
                             stage = initialStage,
                             invitedUserIds = emptySet(),
-                            errorCode = null
+                            errorCode = null,
+                            roomClosedNotice = false
                         )
                     }
                     startObservingRoom(joinedRoom.roomCode)

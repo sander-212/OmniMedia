@@ -1562,7 +1562,7 @@
             window.location.replace(isAndroid ? intentUrl : customUrl);
           }
         } else if (typeParam === 'media' && mediaId) {
-          const tmdbPath = mediaType === 'MOVIE' ? 'movie' : 'tv';
+          const tmdbPath = (mediaType === 'MOVIE' || params.get('isMovie') === '1') ? 'movie' : 'tv';
           const tmdbUrl = 'https://www.themoviedb.org/' + tmdbPath + '/' + encodeURIComponent(mediaId);
           const mediaTitle = params.get('title') || dlText.mediaDefaultTitle;
           const posterParam = params.get('poster') || '';

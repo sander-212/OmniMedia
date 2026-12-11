@@ -243,7 +243,7 @@ data class ActorDetailScreen(
                             } else {
                                 items(
                                     items = filteredCredits,
-                                    key = { "${it.media.mediaType.name}_${it.media.id}" }
+                                    key = { it.media.canonicalKey }
                                 ) { credit ->
                                     ActorCreditCard(
                                         credit = credit,

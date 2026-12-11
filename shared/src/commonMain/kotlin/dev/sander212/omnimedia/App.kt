@@ -163,7 +163,7 @@ fun App() {
                                             title = dest.title,
                                             posterUrl = dest.posterUrl,
                                             rating = dest.rating,
-                                            isMovie = dest.mediaType == MediaType.MOVIE,
+                                            isMovie = dest.isMovie,
                                             mediaType = dest.mediaType
                                         )
                                     )
