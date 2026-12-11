@@ -7,7 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -94,6 +96,7 @@ fun AvatarCropDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
                 Text(
@@ -116,6 +119,8 @@ fun AvatarCropDialog(
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = 320.dp)
+                        .align(Alignment.CenterHorizontally)
                         .aspectRatio(1f)
                         .clip(RoundedCornerShape(20.dp))
                         .background(Color(0xFF101012))

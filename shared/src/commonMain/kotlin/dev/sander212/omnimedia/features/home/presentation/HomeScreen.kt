@@ -23,7 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -32,14 +34,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import cafe.adriel.voyager.navigator.internal.BackHandler
 import coil3.compose.AsyncImage
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
@@ -62,6 +62,7 @@ import dev.sander212.omnimedia.features.profile.presentation.ProfileScreen
 import dev.sander212.omnimedia.features.profile.presentation.navigateToUserProfile
 import dev.sander212.omnimedia.features.search.presentation.SearchScreen
 import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.common_inbox
 import omnimedia.shared.generated.resources.error_loading
 import omnimedia.shared.generated.resources.home_anime
 import omnimedia.shared.generated.resources.home_movie
@@ -75,7 +76,7 @@ import kotlinx.coroutines.launch
 class HomeScreen : Screen {
     override val key: ScreenKey = uniqueScreenKey
 
-    @OptIn(InternalVoyagerApi::class)
+    @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -233,7 +234,7 @@ class HomeScreen : Screen {
                             searchScreen.Content()
                         }
                         2 -> {
-                            discoverScreen.Content()
+                            discoverScreen.RenderContent(isActiveTab = pagerState.currentPage == 2)
                         }
                         3 -> {
                             libraryScreen.Content()
@@ -297,7 +298,7 @@ fun HomeTopBar(
         ) {
             Icon(
                 imageVector = Icons.Outlined.Email,
-                contentDescription = "Inbox",
+                contentDescription = stringResource(Res.string.common_inbox),
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(26.dp)
             )
@@ -348,7 +349,7 @@ fun MediaSection(title: String, items: List<MediaPreview>, onItemClick: (MediaPr
             contentPadding = PaddingValues(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            items(items) { item ->
+            items(items, key = { it.canonicalKey }) { item ->
                 MediaCardItem(item = item, onClick = { onItemClick(item) })
             }
         }

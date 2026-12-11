@@ -25,6 +25,7 @@ data class UserProfileReviewItem(
 @Immutable
 data class UserProfileState(
     val isLoading: Boolean = true,
+    val isNotFound: Boolean = false,
     val userId: String = "",
     val username: String = "",
     val avatarUrl: String = "",

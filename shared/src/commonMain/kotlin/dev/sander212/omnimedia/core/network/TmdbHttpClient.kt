@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.core.network
 
 import dev.sander212.omnimedia.core.utils.getPrimaryTmdbLanguage
+import dev.sander212.omnimedia.core.utils.isDebugBuild
 import dev.sander212.omnimedia.shared.config.BuildKonfig
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRequestRetry
@@ -72,9 +73,11 @@ fun createTmdbHttpClient(): HttpClient {
                 explicitNulls = false
             })
         }
-        install(Logging) {
-            logger = Logger.SIMPLE
-            level = LogLevel.INFO
+        if (isDebugBuild) {
+            install(Logging) {
+                logger = Logger.SIMPLE
+                level = LogLevel.INFO
+            }
         }
         defaultRequest {
             url {

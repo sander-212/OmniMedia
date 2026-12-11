@@ -23,11 +23,13 @@ data class SearchState(
     val error: String? = null,
     val searchResults: List<MediaPreview> = emptyList(),
     val isSearching: Boolean = false,
+    val searchError: String? = null,
     val isFilterSheetVisible: Boolean = false,
     val currentPage: Int = 1,
     val isPaginating: Boolean = false,
     val canLoadMore: Boolean = true,
-    val filters: SearchFilterState = SearchFilterState()
+    val filters: SearchFilterState = SearchFilterState(),
+    val appliedFilters: SearchFilterState = SearchFilterState()
 )
 
 data class GenreUiModel(

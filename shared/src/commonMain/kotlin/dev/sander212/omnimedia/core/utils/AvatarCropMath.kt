@@ -223,7 +223,7 @@ object AvatarUrlUtils {
         val hexDigits = "0123456789ABCDEF"
         for (byte in utf8) {
             val unsigned = byte.toInt() and 0xFF
-            val ch = unsigned.toChar()
+            val ch = Char(unsigned)
             val isUnreserved = (ch in 'A'..'Z') ||
                 (ch in 'a'..'z') ||
                 (ch in '0'..'9') ||

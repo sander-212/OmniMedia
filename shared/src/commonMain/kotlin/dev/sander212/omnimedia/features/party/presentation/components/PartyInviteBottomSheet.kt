@@ -95,10 +95,12 @@ internal fun PartyInviteBottomSheet(
     val onBgColor = if (isDark) Color.White else Color(0xFF14161F)
     val secondaryTextColor = if (isDark) Color(0xFF9399AD) else Color(0xFF666666)
     val displayCode = remember(roomCode) { PartyRoomCodeFormatter.formatDisplay(roomCode) }
-    val shareText = remember(roomCode) {
-        val url = DeepLinkHandler.buildPartyShareUrl(roomCode)
-        "🎬 Join my OmniMedia Party Mode! Room code: $displayCode\n$url"
-    }
+    val shareUrl = remember(roomCode) { DeepLinkHandler.buildPartyShareUrl(roomCode) }
+    val shareText = stringResource(
+        Res.string.party_share_invite_message,
+        displayCode,
+        shareUrl
+    )
 
     var friends by remember { mutableStateOf<List<FriendUser>>(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }

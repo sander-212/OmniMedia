@@ -103,7 +103,7 @@ class SettingsScreen : Screen {
                 confirmButton = {
                     TextButton(onClick = { screenModel.onEvent(SettingsEvent.OnDismissPasswordSuccess) }) {
                         Text(
-                            text = "OK",
+                            text = stringResource(Res.string.common_ok),
                             color = primaryBlue,
                             fontWeight = FontWeight.Bold
                         )

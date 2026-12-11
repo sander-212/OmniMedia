@@ -15,10 +15,14 @@ private val DarkColorScheme = darkColorScheme(
     primary = PrimaryAccent,
     background = BackgroundDark,
     surface = SurfaceDark,
+    surfaceVariant = Color(0xFF23252C),
     onPrimary = TextWhite,
     onBackground = TextWhite,
     onSurface = TextWhite,
-    secondary = SecondaryGrayDark
+    onSurfaceVariant = SecondaryGrayDark,
+    secondary = SecondaryGrayDark,
+    outline = Color(0xFF3A3D47),
+    outlineVariant = Color(0xFF2B2D35)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -47,11 +51,12 @@ fun OmniMediaTheme(
     }
 
     val currentDensity = LocalDensity.current
-    val fixedDensity = remember(currentDensity.density) {
-        Density(density = currentDensity.density, fontScale = 1f)
+    val clampedFontScale = currentDensity.fontScale.coerceIn(0.85f, 1.3f)
+    val boundedDensity = remember(currentDensity.density, clampedFontScale) {
+        Density(density = currentDensity.density, fontScale = clampedFontScale)
     }
 
-    CompositionLocalProvider(LocalDensity provides fixedDensity) {
+    CompositionLocalProvider(LocalDensity provides boundedDensity) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AppTypography,

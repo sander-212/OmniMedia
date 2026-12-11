@@ -45,6 +45,8 @@ private object Ipv4PreferredDns : Dns {
 private object DohResilientDns : Dns {
     private val ipv4Regex = Regex("""^(\d{1,3}\.){3}\d{1,3}$""")
     private const val FAILED_IP_COOLDOWN_MS = 120_000L
+    private const val DOH_STICKY_HOST_MS = 600_000L
+    private const val MAX_CACHE_ENTRIES = 128
 
     private data class CacheEntry(
         val addresses: List<InetAddress>,
@@ -54,6 +56,7 @@ private object DohResilientDns : Dns {
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val hostLocks = ConcurrentHashMap<String, Any>()
     private val failedIpUntilMs = ConcurrentHashMap<String, Long>()
+    private val hostNeedsDohUntilMs = ConcurrentHashMap<String, Long>()
 
     @Volatile
     private var dohCooldownUntilMs: Long = 0L
@@ -68,9 +71,16 @@ private object DohResilientDns : Dns {
             .build()
     }
 
-    fun recordConnectFailed(address: InetAddress?) {
-        val key = address?.hostAddress ?: return
-        failedIpUntilMs[key] = System.currentTimeMillis() + FAILED_IP_COOLDOWN_MS
+    fun recordConnectFailed(hostname: String?, address: InetAddress?) {
+        val now = System.currentTimeMillis()
+        address?.hostAddress?.let { key ->
+            pruneIfOversized(failedIpUntilMs, now)
+            failedIpUntilMs[key] = now + FAILED_IP_COOLDOWN_MS
+        }
+        hostname?.takeIf { !shouldUseSystemDnsOnly(it) }?.let { host ->
+            pruneIfOversized(hostNeedsDohUntilMs, now)
+            hostNeedsDohUntilMs[host] = now + DOH_STICKY_HOST_MS
+        }
     }
 
     fun recordConnectSucceeded(address: InetAddress?) {
@@ -83,34 +93,87 @@ private object DohResilientDns : Dns {
             return sortByHealth(Ipv4PreferredDns.lookup(hostname))
         }
 
+        val now = System.currentTimeMillis()
         val systemResult = runCatching { Ipv4PreferredDns.lookup(hostname) }
         val systemAddresses = systemResult.getOrNull().orEmpty()
+        val validSystemAddresses = systemAddresses.filterNot { isSinkholeOrInvalidPublicIp(it) }
 
-        // On IPv6-only (NAT64) networks, system DNS returns only IPv6 addresses.
-        if (systemAddresses.isNotEmpty() && systemAddresses.none { it is Inet4Address }) {
-            return sortByHealth(systemAddresses)
+        // On IPv6-only (NAT64) networks, system DNS returns only valid IPv6 addresses.
+        if (validSystemAddresses.isNotEmpty() && validSystemAddresses.none { it is Inet4Address }) {
+            return sortByHealth(validSystemAddresses)
+        }
+
+        // Fast path: prefer system DNS with zero DoH latency unless system DNS failed,
+        // returned sinkholed IPs, all IPs are currently unhealthy, or this host recently
+        // suffered a TCP/TLS connect failure (e.g. broken CloudFront POP on carrier/Xiaomi).
+        val hostRequiresDoh = (hostNeedsDohUntilMs[hostname] ?: 0L) > now
+        if (!hostRequiresDoh && validSystemAddresses.isNotEmpty()) {
+            val hasHealthySystemIp = validSystemAddresses.any { addr ->
+                val blockedUntil = addr.hostAddress?.let { failedIpUntilMs[it] } ?: 0L
+                blockedUntil <= now
+            }
+            if (hasHealthySystemIp) {
+                return sortByHealth(validSystemAddresses)
+            }
         }
 
         val dohAddresses = resolveViaDohCached(hostname)
         if (dohAddresses.isEmpty()) {
-            return sortByHealth(systemResult.getOrThrow())
+            return if (validSystemAddresses.isNotEmpty()) {
+                sortByHealth(validSystemAddresses)
+            } else {
+                sortByHealth(systemResult.getOrThrow())
+            }
         }
 
-        // Interleave DoH and system DNS addresses so if one CDN edge route is slow/blocked,
+        // Interleave DoH and valid system DNS addresses so if one CDN edge route is slow/blocked,
         // the alternate route is attempted immediately next.
         val merged = LinkedHashMap<String, InetAddress>()
-        val maxSize = maxOf(dohAddresses.size, systemAddresses.size)
+        val maxSize = maxOf(dohAddresses.size, validSystemAddresses.size)
         for (i in 0 until maxSize) {
             if (i < dohAddresses.size) {
                 val addr = dohAddresses[i]
                 addr.hostAddress?.let { merged.putIfAbsent(it, addr) }
             }
-            if (i < systemAddresses.size) {
-                val addr = systemAddresses[i]
+            if (i < validSystemAddresses.size) {
+                val addr = validSystemAddresses[i]
                 addr.hostAddress?.let { merged.putIfAbsent(it, addr) }
             }
         }
         return sortByHealth(merged.values.toList())
+    }
+
+    private fun isSinkholeOrInvalidPublicIp(address: InetAddress): Boolean {
+        return address.isAnyLocalAddress || address.isLoopbackAddress
+    }
+
+    private fun pruneIfOversized(map: ConcurrentHashMap<String, Long>, now: Long) {
+        if (map.size < MAX_CACHE_ENTRIES) return
+        val it = map.entries.iterator()
+        while (it.hasNext()) {
+            if (it.next().value <= now) it.remove()
+        }
+        if (map.size >= MAX_CACHE_ENTRIES) {
+            map.clear()
+        }
+    }
+
+    private fun pruneDnsCaches(now: Long) {
+        if (cache.size >= MAX_CACHE_ENTRIES) {
+            val it = cache.entries.iterator()
+            while (it.hasNext()) {
+                if (it.next().value.expiresAtMs <= now) it.remove()
+            }
+            if (cache.size >= MAX_CACHE_ENTRIES) {
+                cache.clear()
+            }
+        }
+        if (hostLocks.size >= MAX_CACHE_ENTRIES) {
+            hostLocks.keys.retainAll(cache.keys)
+            if (hostLocks.size >= MAX_CACHE_ENTRIES) {
+                hostLocks.clear()
+            }
+        }
     }
 
     private fun sortByHealth(addresses: List<InetAddress>): List<InetAddress> {
@@ -159,10 +222,12 @@ private object DohResilientDns : Dns {
 
             val resolved = queryDohProviders(hostname)
             if (resolved != null && resolved.first.isNotEmpty()) {
+                val nowAfter = System.currentTimeMillis()
+                pruneDnsCaches(nowAfter)
                 val ttlMs = resolved.second.coerceIn(60L, 300L) * 1_000L
                 cache[hostname] = CacheEntry(
                     addresses = resolved.first,
-                    expiresAtMs = System.currentTimeMillis() + ttlMs
+                    expiresAtMs = nowAfter + ttlMs
                 )
                 return resolved.first
             }
@@ -237,7 +302,7 @@ private val ipHealthEventListenerFactory = EventListener.Factory {
             protocol: Protocol?,
             ioe: IOException
         ) {
-            DohResilientDns.recordConnectFailed(inetSocketAddress.address)
+            DohResilientDns.recordConnectFailed(call.request().url.host, inetSocketAddress.address)
         }
 
         override fun connectEnd(

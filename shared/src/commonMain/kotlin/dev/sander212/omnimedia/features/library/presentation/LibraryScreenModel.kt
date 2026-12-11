@@ -21,14 +21,12 @@ class LibraryScreenModel(
     private var allLibraryItems: List<LibraryItem> = emptyList()
     private var loadJob: Job? = null
     private var currentUserId: String? = null
-
-    init {
-        refreshForCurrentUser()
-    }
+    private var hasInitializedUser: Boolean = false
 
     fun refreshForCurrentUser() {
         val resolvedUid = Firebase.auth.currentUser?.uid
-        if (currentUserId != resolvedUid || loadJob == null || loadJob?.isActive != true) {
+        if (!hasInitializedUser || currentUserId != resolvedUid || loadJob == null || loadJob?.isActive != true) {
+            hasInitializedUser = true
             currentUserId = resolvedUid
             observeLibrary(userId = resolvedUid)
         } else {
@@ -38,8 +36,12 @@ class LibraryScreenModel(
 
     fun loadForUser(userId: String?, initialCategoryIndex: Int = 0) {
         val resolvedUid = userId ?: Firebase.auth.currentUser?.uid
-        mutableState.update { it.copy(selectedCategoryIndex = initialCategoryIndex) }
-        if (currentUserId != resolvedUid || loadJob == null || loadJob?.isActive != true) {
+        val isSwitchingUser = !hasInitializedUser || currentUserId != resolvedUid
+        if (isSwitchingUser) {
+            mutableState.update { it.copy(selectedCategoryIndex = initialCategoryIndex, searchQuery = "") }
+        }
+        if (isSwitchingUser || loadJob == null || loadJob?.isActive != true) {
+            hasInitializedUser = true
             currentUserId = resolvedUid
             observeLibrary(userId = resolvedUid)
         } else {
@@ -49,7 +51,17 @@ class LibraryScreenModel(
 
     private fun observeLibrary(userId: String?) {
         loadJob?.cancel()
-        mutableState.update { it.copy(isLoading = true) }
+        allLibraryItems = emptyList()
+        mutableState.update {
+            it.copy(
+                isLoading = true,
+                favoritesCount = 0,
+                planToWatchCount = 0,
+                watchedCount = 0,
+                droppedCount = 0,
+                searchResults = emptyList()
+            )
+        }
         loadJob = screenModelScope.launch {
             getLibraryItemsUseCase(userId).collectLatest { items ->
                 allLibraryItems = items

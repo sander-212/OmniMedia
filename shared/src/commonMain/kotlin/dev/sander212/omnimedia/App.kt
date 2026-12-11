@@ -9,15 +9,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.navigator.Navigator
-import cafe.adriel.voyager.navigator.internal.BackHandler
 import cafe.adriel.voyager.transitions.SlideTransition
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
@@ -45,6 +45,7 @@ import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import dev.sander212.omnimedia.core.ui.theme.OmniMediaTheme
 import dev.sander212.omnimedia.core.ui.utils.NavigationBackGuard
+import dev.sander212.omnimedia.core.utils.platformImageUserAgent
 import dev.sander212.omnimedia.features.auth.di.authModule
 import dev.sander212.omnimedia.features.discover.di.discoverModule
 import dev.sander212.omnimedia.features.friends.di.friendsModule
@@ -90,7 +91,7 @@ private class SwipePopClockHolder {
     var lastMark: TimeMark? = null
 }
 
-@OptIn(InternalVoyagerApi::class, ExperimentalCoilApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalCoilApi::class)
 @Composable
 fun App() {
 
@@ -107,10 +108,7 @@ fun App() {
                 exponentialDelay(base = 1.5, baseDelayMs = 350)
             }
             defaultRequest {
-                header(
-                    HttpHeaders.UserAgent,
-                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36 OmniMedia/1.0"
-                )
+                header(HttpHeaders.UserAgent, platformImageUserAgent)
                 header(HttpHeaders.Accept, "image/webp,image/avif,image/*,*/*;q=0.8")
             }
         }

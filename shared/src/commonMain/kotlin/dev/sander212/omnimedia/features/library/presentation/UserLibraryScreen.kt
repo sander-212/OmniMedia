@@ -113,6 +113,8 @@ data class UserLibraryScreen(
                 .fillMaxSize()
                 .background(bgColor)
                 .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 24.dp)
         ) {
             Spacer(modifier = Modifier.height(16.dp))

@@ -71,13 +71,27 @@ import omnimedia.shared.generated.resources.import_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-internal val ImportBrandBlue = Color(0xFF5A75B3)
-internal val AniListAccent = Color(0xFF02A9FF)
-internal val LetterboxdAccent = Color(0xFF00C853)
-internal val ShikimoriAccent = Color(0xFFE94560)
+internal val ImportBrandBlue = Color(0xFF4C68A6)
+// High-contrast (>= 4.65:1 WCAG AA) brand accents for light backgrounds & white-text buttons
+internal val AniListAccent = Color(0xFF0277BD)
+internal val LetterboxdAccent = Color(0xFF00843D)
+internal val ShikimoriAccent = Color(0xFFD63250)
 internal val MalAccent = Color(0xFF2E51A2)
-internal val ImdbAccent = Color(0xFFD9A300)
-internal val PasteAccent = Color(0xFF7E57C2)
+internal val ImdbAccent = Color(0xFF9F6B00)
+internal val PasteAccent = Color(0xFF6D47B5)
+
+private fun ImportSource.cardAccentColor(isDark: Boolean): Color = if (isDark) {
+    when (this) {
+        ImportSource.ANILIST -> Color(0xFF38BDF8)
+        ImportSource.LETTERBOXD -> Color(0xFF34D399)
+        ImportSource.SHIKIMORI -> Color(0xFFF45B75)
+        ImportSource.MYANIMELIST -> Color(0xFF6B93F0)
+        ImportSource.IMDB_FILE -> Color(0xFFF5C518)
+        ImportSource.PASTE_LIST -> Color(0xFFA78BFA)
+    }
+} else {
+    accentColor()
+}
 
 internal fun ImportSource.accentColor(): Color = when (this) {
     ImportSource.ANILIST -> AniListAccent
@@ -126,7 +140,7 @@ fun ImportSourceSelectContent(
             descRes = Res.string.import_source_anilist_desc,
             badgeRes = Res.string.import_source_anilist_badge,
             icon = Icons.Rounded.AutoAwesome,
-            accent = AniListAccent
+            accent = ImportSource.ANILIST.cardAccentColor(isDark)
         ),
         ImportSourceCardSpec(
             source = ImportSource.LETTERBOXD,
@@ -134,7 +148,7 @@ fun ImportSourceSelectContent(
             descRes = Res.string.import_source_letterboxd_desc,
             badgeRes = Res.string.import_source_letterboxd_badge,
             icon = Icons.Rounded.Movie,
-            accent = LetterboxdAccent
+            accent = ImportSource.LETTERBOXD.cardAccentColor(isDark)
         ),
         ImportSourceCardSpec(
             source = ImportSource.SHIKIMORI,
@@ -142,7 +156,7 @@ fun ImportSourceSelectContent(
             descRes = Res.string.import_source_shikimori_desc,
             badgeRes = Res.string.import_source_shikimori_badge,
             icon = Icons.Rounded.LiveTv,
-            accent = ShikimoriAccent
+            accent = ImportSource.SHIKIMORI.cardAccentColor(isDark)
         ),
         ImportSourceCardSpec(
             source = ImportSource.MYANIMELIST,
@@ -150,7 +164,7 @@ fun ImportSourceSelectContent(
             descRes = Res.string.import_source_mal_desc,
             badgeRes = Res.string.import_source_mal_badge,
             icon = Icons.Rounded.Tv,
-            accent = MalAccent
+            accent = ImportSource.MYANIMELIST.cardAccentColor(isDark)
         ),
         ImportSourceCardSpec(
             source = ImportSource.IMDB_FILE,
@@ -158,7 +172,7 @@ fun ImportSourceSelectContent(
             descRes = Res.string.import_source_imdb_desc,
             badgeRes = Res.string.import_source_imdb_badge,
             icon = Icons.Rounded.TableChart,
-            accent = ImdbAccent
+            accent = ImportSource.IMDB_FILE.cardAccentColor(isDark)
         ),
         ImportSourceCardSpec(
             source = ImportSource.PASTE_LIST,
@@ -166,7 +180,7 @@ fun ImportSourceSelectContent(
             descRes = Res.string.import_source_paste_desc,
             badgeRes = Res.string.import_source_paste_badge,
             icon = Icons.Rounded.ContentPaste,
-            accent = PasteAccent
+            accent = ImportSource.PASTE_LIST.cardAccentColor(isDark)
         )
     )
 

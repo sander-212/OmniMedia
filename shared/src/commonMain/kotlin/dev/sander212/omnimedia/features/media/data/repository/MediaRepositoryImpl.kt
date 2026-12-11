@@ -1175,7 +1175,7 @@ class MediaRepositoryImpl(
                             val shouldAllowUntaggedFallback = tvKeywords == null || (page == 1 && results.isEmpty())
                             if (results.size < 6 && shouldAllowUntaggedFallback && (tvKeywords != null || selectedGenres.isNotEmpty())) {
                                 if (categoryIndex == 3) {
-                                    val fallbackGenresList = tvFallbackGenres.map { g -> queryTv("16,$g", keywordParam = null) }.flatten()
+                                    val fallbackGenresList = tvFallbackGenres.take(2).map { g -> queryTv("16,$g", keywordParam = null) }.flatten()
                                     results = (results + fallbackGenresList).distinctBy { it.id }
                                 } else {
                                     val fallbackParam = tvFallbackGenres.joinToString("|").takeIf { it.isNotEmpty() }

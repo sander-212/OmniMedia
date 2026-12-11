@@ -213,8 +213,10 @@ internal fun PartyMatchCelebrationContent(
         label = "matchSparklePhase"
     )
 
+    val emeraldAccent = PartyAccentEmerald
+    val goldAccent = PartyAccentGold
     val matchGradient = Brush.linearGradient(
-        listOf(PartyAccentEmerald, PartyAccentIndigo, PartyAccentGold)
+        listOf(emeraldAccent, PartyAccentIndigo, goldAccent)
     )
 
     val isAddedToPlan = winner.mediaKey in state.addedToPlanKeys
@@ -235,7 +237,7 @@ internal fun PartyMatchCelebrationContent(
             val ring1Alpha = (1f - burstProgress.value).coerceIn(0f, 1f) * 0.55f
             if (ring1Alpha > 0.01f) {
                 drawCircle(
-                    color = PartyAccentEmerald.copy(alpha = ring1Alpha),
+                    color = emeraldAccent.copy(alpha = ring1Alpha),
                     radius = ring1Radius,
                     center = center,
                     style = Stroke(width = 3.dp.toPx())
@@ -245,7 +247,7 @@ internal fun PartyMatchCelebrationContent(
             val ring2Alpha = (1f - ring2Progress) * 0.45f
             if (ring2Alpha > 0.01f) {
                 drawCircle(
-                    color = PartyAccentGold.copy(alpha = ring2Alpha),
+                    color = goldAccent.copy(alpha = ring2Alpha),
                     radius = maxRadius * 0.85f * ring2Progress,
                     center = center,
                     style = Stroke(width = 2.dp.toPx())
@@ -253,7 +255,7 @@ internal fun PartyMatchCelebrationContent(
             }
 
             // Radiating celebration sparkles
-            val particleColors = listOf(PartyAccentEmerald, PartyAccentGold, PartyAccentIndigo, Color(0xFF8AA8E6))
+            val particleColors = listOf(emeraldAccent, goldAccent, PartyAccentIndigo, Color(0xFF8AA8E6))
             for (i in 0 until 18) {
                 val angle = (i * (2.0 * PI / 18.0)) + (twinklePhase * 0.08)
                 val distFactor = 0.25f + (i % 4) * 0.18f
@@ -379,7 +381,7 @@ internal fun PartyMatchCelebrationContent(
                     Icon(
                         imageVector = Icons.Default.Star,
                         contentDescription = null,
-                        tint = PartyAccentGold,
+                        tint = Color(0xFFFBBF24),
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))

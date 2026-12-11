@@ -83,6 +83,8 @@ data class LibraryListDetailsScreen(
                 .fillMaxSize()
                 .background(bgColor)
                 .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
         ) {
             Row(
                 modifier = Modifier

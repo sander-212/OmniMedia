@@ -66,6 +66,7 @@
     <string name="error_network">Network error. Please check your internet connection.</string>
     <string name="error_google_play_services">Google Play Services is unavailable or needs an update on this device.</string>
     <string name="error_google_sign_in">Google sign-in failed. Please try again or sign in with email.</string>
+    <string name="error_permission_denied">Access denied. Please sign in again or check your permissions.</string>
     <string name="error_unknown">An unexpected error occurred. Please try again later.</string>
     <!-- BOTTOM NAVIGATION -->
     <string name="tab_home">Home</string>
@@ -91,6 +92,7 @@
     <string name="all_movies">All Movies</string>
     <string name="all_serials">All Serials</string>
     <string name="all_anime">All Anime</string>
+    <string name="media_list_empty">Nothing here yet</string>
     <!-- MEDIA DETAIL SCREEN -->
     <string name="add_to_list">Add to List</string>
     <string name="trailer">Trailer</string>
@@ -202,6 +204,8 @@
     <string name="profile_avatar_preview_cd">Avatar Preview</string>
     <string name="profile_change_photo_cd">Change photo</string>
     <string name="user_profile_library">Library</string>
+    <string name="user_profile_not_found_title">Account Unavailable</string>
+    <string name="user_profile_not_found_message">This user profile no longer exists or has been deleted.</string>
     <string name="user_profile_movies_lists">Movies Lists</string>
     <string name="user_profile_series_lists">Series Lists</string>
     <string name="user_profile_anime_lists">Anime Lists</string>
@@ -302,7 +306,11 @@
     <string name="discover_show_partial_matches">View Picked (%1$d)</string>
     <string name="discover_matched_badge">%1$d OF %2$d MATCHED</string>
     <string name="discover_matched_title">Your 3 Picks Are Ready!</string>
+    <string name="discover_matched_title_single">Your Pick Is Ready!</string>
+    <string name="discover_matched_title_count">Your %1$d Picks Are Ready!</string>
     <string name="discover_matched_subtitle">You swiped right on these 3 titles. Pick the winner for tonight!</string>
+    <string name="discover_matched_subtitle_single">You swiped right on this title. Ready to watch tonight?</string>
+    <string name="discover_matched_subtitle_count">You swiped right on these %1$d titles. Pick the winner for tonight!</string>
     <string name="discover_surprise_me">Pick One Randomly for Me</string>
     <string name="discover_winner_badge">Tonight’s Pick</string>
     <string name="discover_open_details">Open Details</string>
@@ -478,6 +486,7 @@
     <string name="import_done_stat_updated">Updated</string>
     <string name="import_done_stat_ratings">Ratings Synced</string>
     <string name="import_done_stat_skipped">Skipped Existing</string>
+    <string name="import_done_failed_warning">Could not save %1$d ratings. You can rate them anytime from the title page.</string>
     <string name="import_done_another_button">Import Another List</string>
     <string name="import_done_finish_button">Done</string>
     <string name="import_error_empty_input">Please enter a username or paste at least one title.</string>
@@ -524,4 +533,26 @@
     <string name="actor_dept_production">Production</string>
     <string name="actor_dept_sound">Sound</string>
     <string name="actor_dept_art">Art</string>
+    <!-- Common Labels & Localized Share / Filter Strings -->
+    <string name="media_type_movie">Movie</string>
+    <string name="media_type_series">Series</string>
+    <string name="media_type_anime">Anime</string>
+    <string name="common_ok">OK</string>
+    <string name="common_back">Back</string>
+    <string name="common_search">Search</string>
+    <string name="common_filter">Filter</string>
+    <string name="common_share">Share</string>
+    <string name="common_inbox">Inbox</string>
+    <string name="common_error">Error</string>
+    <string name="common_media">Media</string>
+    <string name="share_profile_message">👤 %1$s (%2$s) on OmniMedia\n%3$s</string>
+    <string name="party_share_invite_message">🎬 Join my OmniMedia Party Mode! Room code: %1$s\n%2$s</string>
+    <string name="filter_decade_50s">50s</string>
+    <string name="filter_decade_60s">60s</string>
+    <string name="filter_decade_70s">70s</string>
+    <string name="filter_decade_80s">80s</string>
+    <string name="filter_decade_90s">90s</string>
+    <string name="filter_decade_2000s">2000s</string>
+    <string name="filter_decade_2010s">2010s</string>
+    <string name="filter_decade_2020s">2020s</string>
 </resources>

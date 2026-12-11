@@ -315,11 +315,15 @@ private fun UserReviewFullItemCard(
     val canLike = !review.isOwnReview
 
     val typeLabel = when (review.mediaType) {
-        MediaType.MOVIE -> "Movie"
-        MediaType.SERIAL -> "Series"
-        MediaType.ANIME -> "Anime"
+        MediaType.MOVIE -> stringResource(Res.string.media_type_movie)
+        MediaType.SERIAL -> stringResource(Res.string.media_type_series)
+        MediaType.ANIME -> stringResource(Res.string.media_type_anime)
     }
-    val yearType = if (review.mediaYear.isNotBlank()) "${review.mediaYear} • $typeLabel" else typeLabel
+    val yearType = if (review.mediaYear.isNotBlank() && review.mediaYear != "N/A") {
+        "${review.mediaYear} • $typeLabel"
+    } else {
+        typeLabel
+    }
 
     Box(
         modifier = Modifier

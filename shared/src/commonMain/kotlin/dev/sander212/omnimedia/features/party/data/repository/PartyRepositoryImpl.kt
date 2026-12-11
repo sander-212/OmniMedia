@@ -363,12 +363,12 @@ class PartyRepositoryImpl(
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
-            roomDocRef(code).update(
-                "mediaTypeIndex" to mediaTypeIndex.coerceIn(0, 3),
-                "genreIds" to genreIds.distinct().take(PartyConstants.MAX_GENRES),
-                "deckSize" to deckSize.coerceIn(10, 30),
+            roomDocRef(code).updateFields {
+                "mediaTypeIndex" to mediaTypeIndex.coerceIn(0, 3)
+                "genreIds" to genreIds.distinct().take(PartyConstants.MAX_GENRES)
+                "deckSize" to deckSize.coerceIn(10, 30)
                 "updatedAt" to now
-            )
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(mapUnexpectedException(e))
@@ -404,25 +404,23 @@ class PartyRepositoryImpl(
             }
             val encodedDeck = compactJson.encodeToString(deckDtos)
 
-            val fields = mutableListOf<Pair<String, Any?>>(
-                "status" to PartyRoomStatus.SWIPING.name,
-                "roundNumber" to roundNumber,
-                "deckJson" to encodedDeck,
-                "winnerMediaKey" to "",
-                "winnerMatchedAt" to 0L,
+            roomDocRef(code).updateFields {
+                "status" to PartyRoomStatus.SWIPING.name
+                "roundNumber" to roundNumber
+                "deckJson" to encodedDeck
+                "winnerMediaKey" to ""
+                "winnerMatchedAt" to 0L
                 "updatedAt" to now
-            )
-            if (mediaTypeIndex != null) {
-                fields.add("mediaTypeIndex" to mediaTypeIndex.coerceIn(0, 3))
+                if (mediaTypeIndex != null) {
+                    "mediaTypeIndex" to mediaTypeIndex.coerceIn(0, 3)
+                }
+                if (genreIds != null) {
+                    "genreIds" to genreIds.distinct().take(PartyConstants.MAX_GENRES)
+                }
+                if (deckSize != null) {
+                    "deckSize" to deckSize.coerceIn(10, 30)
+                }
             }
-            if (genreIds != null) {
-                fields.add("genreIds" to genreIds.distinct().take(PartyConstants.MAX_GENRES))
-            }
-            if (deckSize != null) {
-                fields.add("deckSize" to deckSize.coerceIn(10, 30))
-            }
-
-            roomDocRef(code).update(*fields.toTypedArray())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -444,13 +442,13 @@ class PartyRepositoryImpl(
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
 
-            membersColRef(code).document(uid).update(
-                "voteRound" to roundNumber,
-                "likedMediaKeys" to likedMediaKeys.distinct(),
-                "swipedCount" to swipedCount,
-                "isFinished" to isFinished,
+            membersColRef(code).document(uid).updateFields {
+                "voteRound" to roundNumber
+                "likedMediaKeys" to likedMediaKeys.distinct()
+                "swipedCount" to swipedCount
+                "isFinished" to isFinished
                 "updatedAt" to now
-            )
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(mapUnexpectedException(e))
@@ -464,12 +462,12 @@ class PartyRepositoryImpl(
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
-            roomDocRef(code).update(
-                "status" to PartyRoomStatus.MATCHED_UNANIMOUS.name,
-                "winnerMediaKey" to winnerMediaKey,
-                "winnerMatchedAt" to now,
+            roomDocRef(code).updateFields {
+                "status" to PartyRoomStatus.MATCHED_UNANIMOUS.name
+                "winnerMediaKey" to winnerMediaKey
+                "winnerMatchedAt" to now
                 "updatedAt" to now
-            )
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(mapUnexpectedException(e))
@@ -480,10 +478,10 @@ class PartyRepositoryImpl(
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
-            roomDocRef(code).update(
-                "status" to PartyRoomStatus.RESULTS.name,
+            roomDocRef(code).updateFields {
+                "status" to PartyRoomStatus.RESULTS.name
                 "updatedAt" to now
-            )
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(mapUnexpectedException(e))
@@ -494,12 +492,12 @@ class PartyRepositoryImpl(
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
             val now = Clock.System.now().toEpochMilliseconds()
-            roomDocRef(code).update(
-                "status" to PartyRoomStatus.LOBBY.name,
-                "winnerMediaKey" to "",
-                "winnerMatchedAt" to 0L,
+            roomDocRef(code).updateFields {
+                "status" to PartyRoomStatus.LOBBY.name
+                "winnerMediaKey" to ""
+                "winnerMatchedAt" to 0L
                 "updatedAt" to now
-            )
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(mapUnexpectedException(e))
@@ -607,35 +605,27 @@ class PartyRepositoryImpl(
     }
 
     private fun scheduleStaleRoomsCleanupIfNeeded(now: Long) {
+        val currentUid = auth.currentUser?.uid ?: return
         if ((now - lastStaleCleanupAtMs) < STALE_CLEANUP_COOLDOWN_MS) return
         lastStaleCleanupAtMs = now
 
         cleanupScope.launch {
             runCatching {
-                val staleRoomCodes = linkedSetOf<String>()
+                val cutoffMs = now - PartyConstants.ROOM_TTL_MS
+                val hostedRoomsSnap = firestore.collection(COLLECTION_PARTY_ROOMS)
+                    .where { "hostId" equalTo currentUid }
+                    .limit(STALE_CLEANUP_BATCH_LIMIT)
+                    .get()
 
-                // 1. Purge any legacy CLOSED rooms left in Firestore.
-                runCatching {
-                    val closedSnap = firestore.collection(COLLECTION_PARTY_ROOMS)
-                        .where { "status" equalTo PartyRoomStatus.CLOSED.name }
-                        .limit(STALE_CLEANUP_BATCH_LIMIT)
-                        .get()
-                    closedSnap.documents.forEach { staleRoomCodes.add(it.id) }
-                }
-
-                // 2. Purge abandoned rooms older than ROOM_TTL_MS (e.g. app force-closed without leaving).
-                runCatching {
-                    val cutoffMs = now - PartyConstants.ROOM_TTL_MS
-                    val expiredSnap = firestore.collection(COLLECTION_PARTY_ROOMS)
-                        .where { "updatedAt" lessThan cutoffMs }
-                        .limit(STALE_CLEANUP_BATCH_LIMIT)
-                        .get()
-                    expiredSnap.documents.forEach { staleRoomCodes.add(it.id) }
-                }
-
-                staleRoomCodes.forEach { staleCode ->
-                    deleteRoomCompletely(staleCode)
-                }
+                hostedRoomsSnap.documents
+                    .filter { doc ->
+                        val status = runCatching { doc.get<String>("status") }.getOrNull()
+                        val updatedAt = readOptionalLong(doc, "updatedAt") ?: 0L
+                        status == PartyRoomStatus.CLOSED.name || (updatedAt in 1L until cutoffMs)
+                    }
+                    .forEach { staleDoc ->
+                        deleteRoomCompletely(staleDoc.id)
+                    }
             }
         }
     }
@@ -784,6 +774,11 @@ class PartyRepositoryImpl(
     private fun readOptionalInt(doc: DocumentSnapshot, field: String): Int? {
         return runCatching { doc.get<Int>(field) }.getOrNull()
             ?: runCatching { doc.get<Long>(field).toInt() }.getOrNull()
+    }
+
+    private fun readOptionalLong(doc: DocumentSnapshot, field: String): Long? {
+        return runCatching { doc.get<Long>(field) }.getOrNull()
+            ?: runCatching { doc.get<Int>(field).toLong() }.getOrNull()
     }
 
     private fun readOptionalIntList(doc: DocumentSnapshot, field: String): List<Int> {

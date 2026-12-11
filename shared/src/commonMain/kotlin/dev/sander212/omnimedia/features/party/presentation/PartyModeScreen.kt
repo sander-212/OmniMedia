@@ -23,21 +23,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import cafe.adriel.voyager.navigator.internal.BackHandler
 import dev.sander212.omnimedia.core.ui.utils.NavigationBackGuard
+import dev.sander212.omnimedia.features.friends.domain.usecase.DeleteMailNotificationUseCase
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.party.presentation.components.PartyAccentDeepBlue
 import dev.sander212.omnimedia.features.party.presentation.components.PartyAccentEmerald
@@ -52,19 +53,23 @@ import dev.sander212.omnimedia.features.party.presentation.components.PartyWaiti
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 
 data class PartyModeScreen(
-    val initialRoomCode: String? = null
+    val initialRoomCode: String? = null,
+    val inviteNotificationId: String? = null
 ) : Screen {
 
     override val key: ScreenKey = uniqueScreenKey
 
-    @OptIn(InternalVoyagerApi::class)
+    @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = koinScreenModel<PartyScreenModel>()
+        val deleteMailNotificationUseCase = koinInject<DeleteMailNotificationUseCase>()
         val state by screenModel.state.collectAsState()
+        var inviteCleared by remember(inviteNotificationId) { mutableStateOf(false) }
 
         val isDark = isSystemInDarkTheme()
         val bgColor = if (isDark) Color(0xFF0D0E13) else Color(0xFFF5F6FA)
@@ -81,6 +86,12 @@ data class PartyModeScreen(
         }
 
         val isInsideRoom = state.stage != PartyStage.ENTRY && state.room != null
+        LaunchedEffect(isInsideRoom, inviteNotificationId) {
+            if (isInsideRoom && !inviteCleared && !inviteNotificationId.isNullOrBlank()) {
+                inviteCleared = true
+                deleteMailNotificationUseCase(inviteNotificationId)
+            }
+        }
         DisposableEffect(isInsideRoom) {
             NavigationBackGuard.setBlocked("party_room", isInsideRoom)
             onDispose {
@@ -234,6 +245,8 @@ private fun PartyAmbientBackdrop(
 ) {
     val leftGlowAlpha = if (stage == PartyStage.SWIPING) (-dragProgress).coerceIn(0f, 1f) else 0f
     val rightGlowAlpha = if (stage == PartyStage.SWIPING) dragProgress.coerceIn(0f, 1f) else 0f
+    val emeraldGlow = PartyAccentEmerald
+    val roseGlow = PartyAccentRose
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val topLeftCenter = Offset(size.width * 0.16f, size.height * 0.08f)
@@ -274,9 +287,9 @@ private fun PartyAmbientBackdrop(
             else -> if (isDark) 0.12f else 0.06f
         }
         val reactiveColor = when {
-            rightGlowAlpha > 0.03f -> PartyAccentEmerald
-            leftGlowAlpha > 0.03f -> PartyAccentRose
-            stage == PartyStage.MATCHED_UNANIMOUS -> PartyAccentEmerald
+            rightGlowAlpha > 0.03f -> emeraldGlow
+            leftGlowAlpha > 0.03f -> roseGlow
+            stage == PartyStage.MATCHED_UNANIMOUS -> emeraldGlow
             else -> PartyAccentIndigo
         }
         drawCircle(

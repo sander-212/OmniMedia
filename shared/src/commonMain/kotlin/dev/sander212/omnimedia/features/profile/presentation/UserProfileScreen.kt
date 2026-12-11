@@ -53,6 +53,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.core.deeplink.DeepLinkHandler
 import dev.sander212.omnimedia.core.ui.components.OmniProfileSkeleton
 import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
 import dev.sander212.omnimedia.features.friends.presentation.find.FindFriendsScreen
@@ -75,6 +76,7 @@ fun Navigator.navigateToUserProfile(
     val currentUid = Firebase.auth.currentUser?.uid
 
     if (currentUid != null && userId == currentUid) {
+        DeepLinkHandler.requestHomeTab(4)
         if (items.any { it is HomeScreen }) {
             popUntil { it is HomeScreen }
         }
@@ -201,12 +203,66 @@ data class UserProfileScreen(
                 isOwnProfile = false,
                 onBackClick = { navigator.pop() }
             )
+        } else if (state.isNotFound) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(bgColor)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+            ) {
+                Spacer(modifier = Modifier.height(16.dp))
+                OmniBackButton(onClick = { navigator.pop() })
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 56.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .background(primaryBlue.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = null,
+                                tint = primaryBlue,
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            text = stringResource(Res.string.user_profile_not_found_title),
+                            color = onBgColor,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(Res.string.user_profile_not_found_message),
+                            color = secondaryTextColor,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(bgColor)
                     .statusBarsPadding()
+                    .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
             ) {
@@ -973,8 +1029,18 @@ private fun UserProfileReviewCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val localizedType = when (review.mediaType) {
+                        MediaType.MOVIE -> stringResource(Res.string.media_type_movie)
+                        MediaType.SERIAL -> stringResource(Res.string.media_type_series)
+                        MediaType.ANIME -> stringResource(Res.string.media_type_anime)
+                    }
+                    val localizedYearType = if (review.releaseYear.isNotBlank() && review.releaseYear != "N/A") {
+                        "${review.releaseYear} • $localizedType"
+                    } else {
+                        localizedType
+                    }
                     Text(
-                        text = review.yearType,
+                        text = localizedYearType,
                         color = secondaryTextColor,
                         fontSize = 12.sp
                     )

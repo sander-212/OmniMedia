@@ -21,4 +21,5 @@ sealed interface MediaListEvent {
     ) : MediaListEvent
 
     data object LoadMore : MediaListEvent
+    data object OnRetry : MediaListEvent
 }

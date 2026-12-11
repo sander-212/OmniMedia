@@ -165,7 +165,7 @@ class ImportRepositoryImpl(
         defaultMediaType: ImportMediaTypeHint
     ): ParsedSourceBatch = ExternalListParsers.finalizeBatch(
         source = ImportSource.PASTE_LIST,
-        sourceLabel = "Pasted List",
+        sourceLabel = "",
         rawEntries = ExternalListParsers.parsePlainTextList(
             rawText = rawText,
             defaultListType = defaultListType,
@@ -276,14 +276,15 @@ class ImportRepositoryImpl(
                 }
             }
 
+            val shouldEmitSnapshot = (chunkIdx % 4 == 0) || (chunkIdx == chunks.lastIndex)
             emit(
                 ImportResolveUpdate.Progress(
                     processed = processed,
                     total = total,
                     matchedSoFar = resolvedByKey.size,
                     currentTitle = chunk.last().title,
-                    partialResolved = resolvedByKey.values.toList(),
-                    partialUnmatched = unmatched.toList()
+                    partialResolved = if (shouldEmitSnapshot) resolvedByKey.values.toList() else emptyList(),
+                    partialUnmatched = if (shouldEmitSnapshot) unmatched.toList() else emptyList()
                 )
             )
 

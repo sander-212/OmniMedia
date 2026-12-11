@@ -28,18 +28,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 
-private class TextSyncTracker(
-    var lastExternalValue: String,
-    val pendingValues: ArrayDeque<String> = ArrayDeque()
-)
-
 @Composable
 private fun rememberTextFieldValueBridge(
     value: String,
     onValueChange: (String) -> Unit,
     valueFilter: (String) -> String
 ): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
-    var tfvState by remember {
+    var textFieldValueState by remember {
         mutableStateOf(
             TextFieldValue(
                 text = value,
@@ -47,29 +42,30 @@ private fun rememberTextFieldValueBridge(
             )
         )
     }
-    val tracker = remember { TextSyncTracker(lastExternalValue = value) }
 
-    val effectiveTfv = if (value != tracker.lastExternalValue) {
-        tracker.lastExternalValue = value
-        val matchIdx = tracker.pendingValues.indexOfFirst { it == value }
-        if (matchIdx >= 0) {
-            repeat(matchIdx + 1) { tracker.pendingValues.removeFirst() }
-            tfvState
-        } else {
-            tracker.pendingValues.clear()
-            TextFieldValue(
-                text = value,
-                selection = TextRange(value.length)
-            )
-        }
+    // Pure derived TextFieldValue with zero mutations during composition.
+    // Preserves local selection/composition when external `value` matches, and snaps
+    // cleanly back if `value` was reset externally or an edit was rejected by the caller.
+    val textFieldValue = if (textFieldValueState.text == value) {
+        textFieldValueState
     } else {
-        tfvState
+        textFieldValueState.copy(
+            text = value,
+            selection = TextRange(
+                start = textFieldValueState.selection.start.coerceIn(0, value.length),
+                end = textFieldValueState.selection.end.coerceIn(0, value.length)
+            ),
+            composition = null
+        )
     }
 
+    var lastReportedText by remember { mutableStateOf(value) }
+
     SideEffect {
-        if (effectiveTfv !== tfvState) {
-            tfvState = effectiveTfv
+        if (textFieldValueState.text != value) {
+            textFieldValueState = textFieldValue
         }
+        lastReportedText = value
     }
 
     val onTfvChange: (TextFieldValue) -> Unit = { incoming ->
@@ -85,18 +81,15 @@ private fun rememberTextFieldValueBridge(
                 composition = null
             )
         }
-        val previousText = tfvState.text
-        tfvState = nextTfv
-        if (filteredText != previousText) {
-            if (tracker.pendingValues.size >= 16) {
-                tracker.pendingValues.removeFirst()
-            }
-            tracker.pendingValues.addLast(filteredText)
+        val textChanged = lastReportedText != filteredText
+        textFieldValueState = nextTfv
+        lastReportedText = filteredText
+        if (textChanged) {
             onValueChange(filteredText)
         }
     }
 
-    return effectiveTfv to onTfvChange
+    return textFieldValue to onTfvChange
 }
 
 @Composable

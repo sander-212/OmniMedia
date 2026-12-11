@@ -191,7 +191,7 @@
         metaParts.push(i18n.mediaSubtitle);
         subtitleEl.textContent = metaParts.join(' • ');
 
-        if (posterParam) {
+        if (posterParam && !posterParam.includes('..')) {
           let fullPosterUrl = '';
           if (posterParam.startsWith('https://image.tmdb.org/')) {
             fullPosterUrl = posterParam;
@@ -221,9 +221,9 @@
       } else if (typeParam === 'party' && partyCode) {
         const cleanCode = partyCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
         const displayCode = cleanCode.length > 3 ? (cleanCode.slice(0, 3) + '-' + cleanCode.slice(3)) : cleanCode;
-        titleEl.textContent = 'Party Mode • ' + displayCode;
+        titleEl.textContent = (isUk ? 'Кіновечірка • ' : 'Party Mode • ') + displayCode;
         subtitleEl.textContent = isUk
-          ? 'Вас запрошено до Party Mode у OmniMedia. Приєднуйтесь та свайпайте разом!'
+          ? 'Вас запрошено до Кіновечірки у OmniMedia. Приєднуйтесь та свайпайте разом!'
           : 'You are invited to a Party Mode room on OmniMedia. Join and swipe together!';
 
         const customUrl = 'omnimedia://party/' + encodeURIComponent(cleanCode);

@@ -66,6 +66,7 @@
     <string name="error_network">Помилка мережі. Перевірте з’єднання з інтернетом.</string>
     <string name="error_google_play_services">Сервіси Google Play недоступні або потребують оновлення на цьому пристрої.</string>
     <string name="error_google_sign_in">Не вдалося увійти через Google. Спробуйте ще раз або увійдіть за допомогою Email.</string>
+    <string name="error_permission_denied">Доступ заборонено. Увійдіть повторно або перевірте права доступу.</string>
     <string name="error_unknown">Сталася невідома помилка. Спробуйте пізніше.</string>
     <!-- BOTTOM NAVIGATION -->
     <string name="tab_home">Головна</string>
@@ -91,6 +92,7 @@
     <string name="all_movies">Всі фільми</string>
     <string name="all_serials">Всі серіали</string>
     <string name="all_anime">Все аніме</string>
+    <string name="media_list_empty">Поки що порожньо</string>
     <!-- MEDIA DETAIL SCREEN -->
     <string name="add_to_list">Додати в список</string>
     <string name="trailer">Трейлер</string>
@@ -202,6 +204,8 @@
     <string name="profile_avatar_preview_cd">Попередній перегляд аватара</string>
     <string name="profile_change_photo_cd">Змінити фото</string>
     <string name="user_profile_library">Бібліотека</string>
+    <string name="user_profile_not_found_title">Акаунт недоступний</string>
+    <string name="user_profile_not_found_message">Цей профіль більше не існує або був видалений.</string>
     <string name="user_profile_movies_lists">Списки фільмів</string>
     <string name="user_profile_series_lists">Списки серіалів</string>
     <string name="user_profile_anime_lists">Списки аніме</string>
@@ -302,7 +306,11 @@
     <string name="discover_show_partial_matches">Переглянути обрані (%1$d)</string>
     <string name="discover_matched_badge">%1$d З %2$d ОБРАНО</string>
     <string name="discover_matched_title">Ваші 3 фаворити готові!</string>
+    <string name="discover_matched_title_single">Ваш фаворит готовий!</string>
+    <string name="discover_matched_title_count">Ваші %1$d фаворити готові!</string>
     <string name="discover_matched_subtitle">Ви свайпнули вправо ці 3 тайтли. Обирайте, що будете дивитися сьогодні!</string>
+    <string name="discover_matched_subtitle_single">Ви свайпнули вправо цей тайтл. Готові дивитися сьогодні?</string>
+    <string name="discover_matched_subtitle_count">Ви свайпнули вправо ці %1$d тайтли. Обирайте, що будете дивитися сьогодні!</string>
     <string name="discover_surprise_me">Обрати випадковий з трьох</string>
     <string name="discover_winner_badge">Вибір на вечір</string>
     <string name="discover_open_details">Детальніше</string>
@@ -372,7 +380,7 @@
     <string name="party_back_to_lobby">До лобі</string>
     <string name="party_quick_rematch">Новий раунд</string>
     <string name="party_leave_room">Вийти з кімнати</string>
-    <string name="party_leave_confirm_title">Вийти з Party кімнати?</string>
+    <string name="party_leave_confirm_title">Вийти з кімнати кіновечірки?</string>
     <string name="party_leave_confirm_message">Ви впевнені, що хочете покинути кімнату %1$s?</string>
     <string name="party_leave_confirm_button">Вийти</string>
     <string name="party_room_closed_message">Ця кімната вже завершена.</string>
@@ -381,7 +389,7 @@
     <string name="party_error_room_full">Кімната вже заповнена (8/8 учасників).</string>
     <string name="party_error_room_closed">Ця кімната вже завершена.</string>
     <string name="party_error_deck_empty">Не знайдено тайтлів за цими параметрами. Спробуйте змінити жанри або категорію.</string>
-    <string name="mail_party_invite_text"> запросив(-ла) вас у Party Mode</string>
+    <string name="mail_party_invite_text"> запросив(-ла) вас у Кіновечірку</string>
     <string name="mail_party_room_prefix">Кімната: %1$s</string>
     <string name="mail_party_join_room">Приєднатися</string>
     <string name="mail_party_decline">Відхилити</string>
@@ -478,6 +486,7 @@
     <string name="import_done_stat_updated">Оновлено</string>
     <string name="import_done_stat_ratings">Оцінок перенесено</string>
     <string name="import_done_stat_skipped">Пропущено дублі</string>
+    <string name="import_done_failed_warning">Не вдалося зберегти оцінок: %1$d. Ви можете оцінити їх будь-коли на сторінці тайтлу.</string>
     <string name="import_done_another_button">Імпортувати ще список</string>
     <string name="import_done_finish_button">Готово</string>
     <string name="import_error_empty_input">Введіть нікнейм або вставте хоча б одну назву.</string>
@@ -524,4 +533,26 @@
     <string name="actor_dept_production">Продюсування</string>
     <string name="actor_dept_sound">Звук</string>
     <string name="actor_dept_art">Художня частина</string>
+    <!-- Common Labels & Localized Share / Filter Strings -->
+    <string name="media_type_movie">Фільм</string>
+    <string name="media_type_series">Серіал</string>
+    <string name="media_type_anime">Аніме</string>
+    <string name="common_ok">ОК</string>
+    <string name="common_back">Назад</string>
+    <string name="common_search">Пошук</string>
+    <string name="common_filter">Фільтр</string>
+    <string name="common_share">Поділитися</string>
+    <string name="common_inbox">Вхідні</string>
+    <string name="common_error">Помилка</string>
+    <string name="common_media">Медіа</string>
+    <string name="share_profile_message">👤 %1$s (%2$s) в OmniMedia\n%3$s</string>
+    <string name="party_share_invite_message">🎬 Приєднуйся до Кіновечірки в OmniMedia! Код кімнати: %1$s\n%2$s</string>
+    <string name="filter_decade_50s">50-ті</string>
+    <string name="filter_decade_60s">60-ті</string>
+    <string name="filter_decade_70s">70-ті</string>
+    <string name="filter_decade_80s">80-ті</string>
+    <string name="filter_decade_90s">90-ті</string>
+    <string name="filter_decade_2000s">2000-ні</string>
+    <string name="filter_decade_2010s">2010-ті</string>
+    <string name="filter_decade_2020s">2020-ті</string>
 </resources>

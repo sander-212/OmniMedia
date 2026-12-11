@@ -1,5 +1,7 @@
 package dev.sander212.omnimedia.features.user.data.repository
 
+import dev.sander212.omnimedia.core.utils.debugLog
+
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.DocumentSnapshot
@@ -239,7 +241,9 @@ class UserRepositoryImpl : UserRepository {
                     if (isStorageAuthorizationError(primaryError)) {
                         // Graceful fallback if Firebase Storage rules restrict filenames to avatars/{uid}.jpg.
                         val legacyPath = "avatars/$uid.jpg"
-                        println("OMNIMEDIA_AVATAR_UPLOAD_FALLBACK: versioned path rejected (${primaryError.message}), trying $legacyPath")
+                        debugLog("OMNIMEDIA_AVATAR_UPLOAD_FALLBACK") {
+                            "versioned path rejected (${primaryError.message}), trying $legacyPath"
+                        }
                         uploadToPath(legacyPath, firebaseData, metadata)
                     } else {
                         throw primaryError
@@ -248,7 +252,7 @@ class UserRepositoryImpl : UserRepository {
 
                 Result.success(uploaded)
             } catch (e: Exception) {
-                println("OMNIMEDIA_AVATAR_UPLOAD_ERROR: ${e.message}")
+                debugLog("OMNIMEDIA_AVATAR_UPLOAD_ERROR") { "${e.message}" }
                 Result.failure(e)
             }
         }
@@ -627,7 +631,7 @@ class UserRepositoryImpl : UserRepository {
                             runCatching {
                                 Firebase.storage.reference.child(path).delete()
                             }.onFailure { retryError ->
-                                println("OMNIMEDIA_AVATAR_DELETE_WARN: failed to delete $path: ${retryError.message}")
+                                debugLog("OMNIMEDIA_AVATAR_DELETE_WARN") { "failed to delete $path: ${retryError.message}" }
                             }
                         }
                     }

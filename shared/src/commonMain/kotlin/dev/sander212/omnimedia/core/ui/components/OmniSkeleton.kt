@@ -93,9 +93,10 @@ fun OmniPosterGridSkeleton(
 @Composable
 fun OmniMediaRowSkeleton(
     itemCount: Int = 5,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    brush: Brush? = null
 ) {
-    val shimmerBrush = rememberOmniShimmerBrush()
+    val shimmerBrush = brush ?: rememberOmniShimmerBrush()
 
     LazyRow(
         contentPadding = PaddingValues(horizontal = 24.dp),
@@ -156,7 +157,7 @@ fun OmniHomeSectionsSkeleton(
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
-            OmniMediaRowSkeleton()
+            OmniMediaRowSkeleton(brush = shimmerBrush)
             Spacer(modifier = Modifier.height(28.dp))
         }
     }

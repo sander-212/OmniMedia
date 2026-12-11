@@ -117,9 +117,12 @@ fun ImportPreviewContent(
                     fontSize = 21.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                if (state.sourceLabel.isNotBlank()) {
+                val resolvedSourceLabel = state.sourceLabel.ifBlank {
+                    stringResource(state.selectedSource.titleRes())
+                }
+                if (resolvedSourceLabel.isNotBlank()) {
                     Text(
-                        text = state.sourceLabel,
+                        text = resolvedSourceLabel,
                         color = secondaryText,
                         fontSize = 12.5.sp,
                         maxLines = 1,

@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.review.domain.repository.ReviewRepository
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.koin.compose.koinInject
 
 @Composable
@@ -31,9 +34,14 @@ fun BoxScope.MediaPosterRatingBadges(
     compact: Boolean = false
 ) {
     val reviewRepository = koinInject<ReviewRepository>()
-    val ratingsMap by reviewRepository.mediaRatingsFlow.collectAsState()
     val mediaKey = item.reviewKey
-    val omniRating = ratingsMap[mediaKey] ?: "—"
+    val ratingFlow = remember(reviewRepository, mediaKey) {
+        reviewRepository.mediaRatingsFlow
+            .map { it[mediaKey] }
+            .distinctUntilChanged()
+    }
+    val ratingValue by ratingFlow.collectAsState(initial = reviewRepository.mediaRatingsFlow.value[mediaKey])
+    val omniRating = ratingValue ?: "—"
 
     val goldColor = Color(0xFFD99B00)
     val omniBlueColor = Color(0xFF5A75B3)
@@ -53,7 +61,7 @@ fun BoxScope.MediaPosterRatingBadges(
     ) {
         Icon(
             imageVector = Icons.Default.Star,
-            contentDescription = "TMDb",
+            contentDescription = null,
             tint = Color.White,
             modifier = Modifier.size(starSize)
         )
@@ -78,7 +86,7 @@ fun BoxScope.MediaPosterRatingBadges(
     ) {
         Icon(
             imageVector = Icons.Default.Star,
-            contentDescription = "Omni",
+            contentDescription = null,
             tint = Color.White,
             modifier = Modifier.size(starSize)
         )

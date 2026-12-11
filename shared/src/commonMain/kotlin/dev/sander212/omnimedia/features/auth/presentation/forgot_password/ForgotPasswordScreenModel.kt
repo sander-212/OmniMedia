@@ -15,10 +15,11 @@ class ForgotPasswordScreenModel(
             is ForgotPasswordEvent.OnEmailChanged -> mutableState.update { it.copy(email = event.email) }
             ForgotPasswordEvent.OnClearError -> mutableState.update { it.copy(error = null) }
             ForgotPasswordEvent.OnSubmitClicked -> {
+                if (state.value.isLoading) return
                 screenModelScope.launch {
                     mutableState.update { it.copy(isLoading = true, error = null) }
 
-                    sendPasswordResetEmailUseCase(state.value.email).fold(
+                    sendPasswordResetEmailUseCase(state.value.email.trim()).fold(
                         onSuccess = {
                             mutableState.update { it.copy(isLoading = false, isSuccess = true) }
                         },

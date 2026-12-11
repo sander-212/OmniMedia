@@ -244,8 +244,12 @@ class MailScreen : Screen {
                                     MailNotificationType.PARTY_INVITE -> {
                                         val code = notification.partyRoomCode
                                         if (!code.isNullOrBlank()) {
-                                            screenModel.onEvent(MailEvent.OnAcceptPartyInvite(notification))
-                                            navigator.push(PartyModeScreen(initialRoomCode = code))
+                                            navigator.push(
+                                                PartyModeScreen(
+                                                    initialRoomCode = code,
+                                                    inviteNotificationId = notification.id
+                                                )
+                                            )
                                         }
                                     }
                                     else -> {
@@ -262,9 +266,13 @@ class MailScreen : Screen {
                             onAcceptClick = {
                                 if (notification.type == MailNotificationType.PARTY_INVITE) {
                                     val code = notification.partyRoomCode
-                                    screenModel.onEvent(MailEvent.OnAcceptPartyInvite(notification))
                                     if (!code.isNullOrBlank()) {
-                                        navigator.push(PartyModeScreen(initialRoomCode = code))
+                                        navigator.push(
+                                            PartyModeScreen(
+                                                initialRoomCode = code,
+                                                inviteNotificationId = notification.id
+                                            )
+                                        )
                                     }
                                 } else {
                                     screenModel.onEvent(MailEvent.OnAcceptFriendRequest(notification))

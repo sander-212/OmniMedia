@@ -32,11 +32,14 @@ import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
-internal val PartyAccentIndigo = Color(0xFF5A75B3)
-internal val PartyAccentDeepBlue = Color(0xFF3E588A)
-internal val PartyAccentEmerald = Color(0xFF34D399)
-internal val PartyAccentRose = Color(0xFFF87171)
-internal val PartyAccentGold = Color(0xFFFBBF24)
+internal val PartyAccentIndigo = Color(0xFF4C68A6)
+internal val PartyAccentDeepBlue = Color(0xFF3A5387)
+internal val PartyAccentEmerald: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF34D399) else Color(0xFF047857)
+internal val PartyAccentRose: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFFF87171) else Color(0xFFD92D4B)
+internal val PartyAccentGold: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFFFBBF24) else Color(0xFFB45309)
 
 internal val PartyAvatarPalette = listOf(
     Color(0xFF475C8F),

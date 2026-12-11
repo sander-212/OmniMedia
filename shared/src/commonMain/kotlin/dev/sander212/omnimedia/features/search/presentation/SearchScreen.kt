@@ -103,10 +103,10 @@ class SearchScreen(
             }
         }
 
-        val hasActiveFilters = state.filters.selectedGenres.isNotEmpty() ||
-                state.filters.selectedDecades.isNotEmpty() ||
-                state.filters.exactYear.isNotEmpty() ||
-                state.filters.selectedCertification != null
+        val hasActiveFilters = state.appliedFilters.selectedGenres.isNotEmpty() ||
+                state.appliedFilters.selectedDecades.isNotEmpty() ||
+                state.appliedFilters.exactYear.length == 4 ||
+                state.appliedFilters.selectedCertification != null
         val isSearchOrFilterMode = state.query.isNotBlank() || hasActiveFilters || state.selectedCategoryIndex != 0
 
         BoxWithConstraints(
@@ -154,6 +154,31 @@ class SearchScreen(
                                     .height(540.dp)
                             )
                         }
+                    } else if (state.searchError != null && state.searchResults.isEmpty()) {
+                        item(key = "search_error", span = { GridItemSpan(maxLineSpan) }) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(260.dp)
+                                    .padding(horizontal = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.error_loading),
+                                    color = onBgColor,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = { screenModel.onEvent(SearchEvent.OnRetry) },
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Text(text = stringResource(Res.string.try_again))
+                                }
+                            }
+                        }
                     } else if (state.searchResults.isEmpty()) {
                         item(key = "search_empty", span = { GridItemSpan(maxLineSpan) }) {
                             Box(
@@ -186,7 +211,7 @@ class SearchScreen(
                                 )
                             }
 
-                            if (index == state.searchResults.lastIndex && !state.isPaginating && state.canLoadMore) {
+                            if (index == state.searchResults.lastIndex && !state.isPaginating && state.canLoadMore && state.searchError == null) {
                                 LaunchedEffect(key1 = index) {
                                     screenModel.onEvent(SearchEvent.LoadNextPage)
                                 }
@@ -205,6 +230,28 @@ class SearchScreen(
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(32.dp)
                                     )
+                                }
+                            }
+                        } else if (state.searchError != null) {
+                            item(key = "search_pagination_error", span = { GridItemSpan(maxLineSpan) }) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.error_loading),
+                                        color = onBgColor.copy(alpha = 0.75f),
+                                        fontSize = 13.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    OutlinedButton(
+                                        onClick = { screenModel.onEvent(SearchEvent.LoadNextPage) },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Text(text = stringResource(Res.string.try_again))
+                                    }
                                 }
                             }
                         }
@@ -240,7 +287,7 @@ class SearchScreen(
                                     contentPadding = PaddingValues(horizontal = 24.dp),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
-                                    items(state.trendingItems) { item ->
+                                    items(state.trendingItems, key = { it.canonicalKey }) { item ->
                                         TrendingItemUI(item) { navigator.push(MediaDetailScreen(item)) }
                                     }
                                 }
@@ -303,7 +350,12 @@ fun SearchBarUI(query: String, onQueryChange: (String) -> Unit, onFilterClick: (
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Search, contentDescription = "Search", tint = hintColor, modifier = Modifier.size(22.dp))
+        Icon(
+            Icons.Default.Search,
+            contentDescription = stringResource(Res.string.common_search),
+            tint = hintColor,
+            modifier = Modifier.size(22.dp)
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
@@ -329,7 +381,7 @@ fun SearchBarUI(query: String, onQueryChange: (String) -> Unit, onFilterClick: (
         }
         Icon(
             imageVector = Icons.Default.Tune,
-            contentDescription = "Filter",
+            contentDescription = stringResource(Res.string.common_filter),
             tint = hintColor,
             modifier = Modifier
                 .size(24.dp)
@@ -567,11 +619,20 @@ fun FilterBottomSheetContent(
 
         Text(stringResource(Res.string.filter_release_period), fontSize = 12.sp, color = onSurface.copy(alpha = 0.5f), fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(12.dp))
-        val decades = listOf(1950 to "50s", 1960 to "60s", 1970 to "70s", 1980 to "80s", 1990 to "90s", 2000 to "2000s", 2010 to "2010s", 2020 to "2020s")
+        val decades = listOf(
+            1950 to Res.string.filter_decade_50s,
+            1960 to Res.string.filter_decade_60s,
+            1970 to Res.string.filter_decade_70s,
+            1980 to Res.string.filter_decade_80s,
+            1990 to Res.string.filter_decade_90s,
+            2000 to Res.string.filter_decade_2000s,
+            2010 to Res.string.filter_decade_2010s,
+            2020 to Res.string.filter_decade_2020s
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            decades.forEach { (year, label) ->
+            decades.forEach { (year, labelRes) ->
                 FilterChipUI(
-                    text = label,
+                    text = stringResource(labelRes),
                     isSelected = filters.selectedDecades.contains(year),
                     onClick = { onEvent(SearchEvent.ToggleDecadeFilter(year)) },
                     selectedBgColor = primary,
@@ -679,7 +740,31 @@ fun FilterBottomSheetContent(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(42.dp))
+        Spacer(modifier = Modifier.height(28.dp))
+
+        Button(
+            onClick = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                onEvent(SearchEvent.ApplyFilters)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = primary,
+                contentColor = Color.White
+            )
+        ) {
+            Text(
+                text = stringResource(Res.string.filter_apply),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.navigationBarsPadding().height(20.dp))
     }
 }
 

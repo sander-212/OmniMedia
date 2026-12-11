@@ -20,9 +20,11 @@ import dev.sander212.omnimedia.features.importer.domain.usecase.ParsePastedListU
 import dev.sander212.omnimedia.features.importer.domain.usecase.ResolveImportEntriesUseCase
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ImportScreenModel(
     private val fetchAniListByUsernameUseCase: FetchAniListByUsernameUseCase,
@@ -237,29 +239,39 @@ class ImportScreenModel(
 
     private fun handlePickedFile(fileName: String, bytes: ByteArray) {
         val current = state.value
-        val text = runCatching { bytes.decodeToString() }.getOrElse { "" }
-        val batch = parseImportFileUseCase(
-            fileName = fileName,
-            rawContent = text,
-            sourceHint = current.selectedSource,
-            defaultListType = current.defaultListType,
-            defaultMediaType = current.defaultMediaType,
-            treatFiveStarsAsFavorite = current.treatFiveStarsAsFavorite
-        )
-
-        mutableState.update { it.copy(selectedFileName = fileName) }
-
-        if (batch.entries.isEmpty()) {
-            mutableState.update {
-                it.copy(
-                    error = ImportUiError.FILE_PARSE_EMPTY,
-                    errorDetail = fileName
+        mutableState.update {
+            it.copy(
+                selectedFileName = fileName,
+                isFetchingSource = true,
+                error = ImportUiError.NONE,
+                errorDetail = null
+            )
+        }
+        fetchJob?.cancel()
+        fetchJob = screenModelScope.launch {
+            val batch = withContext(Dispatchers.Default) {
+                val text = runCatching { bytes.decodeToString() }.getOrElse { "" }
+                parseImportFileUseCase(
+                    fileName = fileName,
+                    rawContent = text,
+                    sourceHint = current.selectedSource,
+                    defaultListType = current.defaultListType,
+                    defaultMediaType = current.defaultMediaType,
+                    treatFiveStarsAsFavorite = current.treatFiveStarsAsFavorite
                 )
             }
-            return
+            mutableState.update { it.copy(isFetchingSource = false) }
+            if (batch.entries.isEmpty()) {
+                mutableState.update {
+                    it.copy(
+                        error = ImportUiError.FILE_PARSE_EMPTY,
+                        errorDetail = fileName
+                    )
+                }
+                return@launch
+            }
+            startResolving(batch)
         }
-
-        startResolving(batch)
     }
 
     private fun handlePastedText() {
@@ -269,18 +281,29 @@ class ImportScreenModel(
             return
         }
 
-        val batch = parsePastedListUseCase(
-            rawText = current.pastedTextInput,
-            defaultListType = current.defaultListType,
-            defaultMediaType = current.defaultMediaType
-        )
-
-        if (batch.entries.isEmpty()) {
-            mutableState.update { it.copy(error = ImportUiError.FILE_PARSE_EMPTY) }
-            return
+        mutableState.update {
+            it.copy(
+                isFetchingSource = true,
+                error = ImportUiError.NONE,
+                errorDetail = null
+            )
         }
-
-        startResolving(batch)
+        fetchJob?.cancel()
+        fetchJob = screenModelScope.launch {
+            val batch = withContext(Dispatchers.Default) {
+                parsePastedListUseCase(
+                    rawText = current.pastedTextInput,
+                    defaultListType = current.defaultListType,
+                    defaultMediaType = current.defaultMediaType
+                )
+            }
+            mutableState.update { it.copy(isFetchingSource = false) }
+            if (batch.entries.isEmpty()) {
+                mutableState.update { it.copy(error = ImportUiError.FILE_PARSE_EMPTY) }
+                return@launch
+            }
+            startResolving(batch)
+        }
     }
 
     private fun startResolving(batch: ParsedSourceBatch) {
@@ -313,8 +336,10 @@ class ImportScreenModel(
                 resolveImportEntriesUseCase(batch.entries).collect { update ->
                     when (update) {
                         is ImportResolveUpdate.Progress -> {
-                            latestPartialResolved = update.partialResolved
-                            latestPartialUnmatched = update.partialUnmatched
+                            if (update.partialResolved.isNotEmpty() || update.partialUnmatched.isNotEmpty()) {
+                                latestPartialResolved = update.partialResolved
+                                latestPartialUnmatched = update.partialUnmatched
+                            }
                             mutableState.update {
                                 it.copy(
                                     resolveProcessed = update.processed,

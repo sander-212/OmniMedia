@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Sync
@@ -51,6 +53,7 @@ import omnimedia.shared.generated.resources.import_committing_library
 import omnimedia.shared.generated.resources.import_committing_ratings
 import omnimedia.shared.generated.resources.import_committing_subtitle
 import omnimedia.shared.generated.resources.import_done_another_button
+import omnimedia.shared.generated.resources.import_done_failed_warning
 import omnimedia.shared.generated.resources.import_done_finish_button
 import omnimedia.shared.generated.resources.import_done_stat_added
 import omnimedia.shared.generated.resources.import_done_stat_ratings
@@ -250,12 +253,14 @@ fun ImportDoneContent(
             .fillMaxSize()
             .background(bgColor)
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(24.dp),
+            .navigationBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -344,6 +349,26 @@ fun ImportDoneContent(
                         secondaryText = secondaryText,
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                if (summary.failedCount > 0) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val warnAccent = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = warnAccent.copy(alpha = if (isDark) 0.14f else 0.10f),
+                        border = BorderStroke(1.dp, warnAccent.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.import_done_failed_warning, summary.failedCount),
+                            color = onBgColor,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             }
 

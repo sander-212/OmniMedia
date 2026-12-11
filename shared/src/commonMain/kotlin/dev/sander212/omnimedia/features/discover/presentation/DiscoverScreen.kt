@@ -62,7 +62,10 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.material3.MaterialTheme
+import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -112,12 +115,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import cafe.adriel.voyager.navigator.internal.BackHandler
 import coil3.compose.AsyncImage
 import dev.sander212.omnimedia.core.ui.components.OmniBasicTextField
 import dev.sander212.omnimedia.core.ui.components.rememberOmniShimmerBrush
@@ -138,11 +139,14 @@ private enum class SwipeDirection {
     RIGHT
 }
 
-private val AccentIndigo = Color(0xFF5A75A6)
-private val AccentDeepBlue = Color(0xFF3E588A)
-private val AccentEmerald = Color(0xFF34D399)
-private val AccentRose = Color(0xFFF87171)
-private val AccentGold = Color(0xFFFBBF24)
+private val AccentIndigo = Color(0xFF4C68A6)
+private val AccentDeepBlue = Color(0xFF3A5387)
+private val AccentEmerald: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFF34D399) else Color(0xFF047857)
+private val AccentRose: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFFF87171) else Color(0xFFD92D4B)
+private val AccentGold: Color
+    @Composable get() = if (isSystemInDarkTheme()) Color(0xFFFBBF24) else Color(0xFFB45309)
 
 class DiscoverScreen(
     private val sessionKey: String = ""
@@ -150,14 +154,19 @@ class DiscoverScreen(
     override val key: cafe.adriel.voyager.core.screen.ScreenKey
         get() = "tab_discover_$sessionKey"
 
-    @OptIn(InternalVoyagerApi::class)
     @Composable
     override fun Content() {
+        RenderContent(isActiveTab = true)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Composable
+    fun RenderContent(isActiveTab: Boolean) {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = koinScreenModel<DiscoverScreenModel>()
         val state by screenModel.state.collectAsState()
 
-        BackHandler(enabled = !navigator.canPop && state.stage != DiscoverStage.SETUP) {
+        BackHandler(enabled = isActiveTab && !navigator.canPop && state.stage != DiscoverStage.SETUP) {
             screenModel.onEvent(DiscoverEvent.OnBackToSetup)
         }
 
@@ -235,6 +244,8 @@ private fun DiscoverAmbientBackdrop(
 ) {
     val leftGlowAlpha = if (stage == DiscoverStage.SWIPING) (-dragProgress).coerceIn(0f, 1f) else 0f
     val rightGlowAlpha = if (stage == DiscoverStage.SWIPING) dragProgress.coerceIn(0f, 1f) else 0f
+    val emeraldGlow = AccentEmerald
+    val roseGlow = AccentRose
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val topLeftCenter = Offset(size.width * 0.14f, size.height * 0.08f)
@@ -274,9 +285,9 @@ private fun DiscoverAmbientBackdrop(
             else -> if (isDark) 0.12f else 0.06f
         }
         val reactiveColor = when {
-            rightGlowAlpha > 0.03f -> AccentEmerald
-            leftGlowAlpha > 0.03f -> AccentRose
-            stage == DiscoverStage.MATCHED -> AccentEmerald
+            rightGlowAlpha > 0.03f -> emeraldGlow
+            leftGlowAlpha > 0.03f -> roseGlow
+            stage == DiscoverStage.MATCHED -> emeraldGlow
             else -> AccentIndigo
         }
         drawCircle(
@@ -1304,7 +1315,7 @@ private fun DiscoverSwipingContent(
                 state.error != null && currentCard == null -> {
                     DiscoverEmptyOrErrorState(
                         title = stringResource(Res.string.error_loading),
-                        subtitle = state.error,
+                        subtitle = mapErrorMessage(state.error),
                         primaryButtonText = stringResource(Res.string.try_again),
                         onPrimaryClick = { onEvent(DiscoverEvent.OnRetryLoading) },
                         secondaryButtonText = stringResource(Res.string.discover_change_filters),
@@ -2281,8 +2292,20 @@ private fun DiscoverMatchedContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val likedCount = state.likedItems.size
+            val matchedTitle = when (likedCount) {
+                1 -> stringResource(Res.string.discover_matched_title_single)
+                3 -> stringResource(Res.string.discover_matched_title)
+                else -> stringResource(Res.string.discover_matched_title_count, likedCount)
+            }
+            val matchedSubtitle = when (likedCount) {
+                1 -> stringResource(Res.string.discover_matched_subtitle_single)
+                3 -> stringResource(Res.string.discover_matched_subtitle)
+                else -> stringResource(Res.string.discover_matched_subtitle_count, likedCount)
+            }
+
             Text(
-                text = stringResource(Res.string.discover_matched_title),
+                text = matchedTitle,
                 color = onBgColor,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -2292,7 +2315,7 @@ private fun DiscoverMatchedContent(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = stringResource(Res.string.discover_matched_subtitle),
+                text = matchedSubtitle,
                 color = secondaryText,
                 fontSize = 14.sp,
                 lineHeight = 20.sp

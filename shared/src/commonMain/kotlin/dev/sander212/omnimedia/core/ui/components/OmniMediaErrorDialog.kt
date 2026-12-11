@@ -27,6 +27,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.common_error
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun OmniMediaErrorDialog(
@@ -58,7 +61,7 @@ fun OmniMediaErrorDialog(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Error",
+                    contentDescription = stringResource(Res.string.common_error),
                     tint = Color(0xFFD32F2F),
                     modifier = Modifier.size(24.dp)
                 )

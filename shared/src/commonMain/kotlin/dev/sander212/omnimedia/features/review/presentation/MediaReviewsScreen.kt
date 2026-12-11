@@ -63,6 +63,8 @@ class MediaReviewsScreen(
 ) : Screen {
     override val key: ScreenKey = uniqueScreenKey
     val initialReviews: ArrayList<MediaReview> = ArrayList(initialReviews)
+    private var cachedReviews: List<MediaReview>? = null
+    private var awaitingEditRefresh: Boolean = false
 
     @Composable
     override fun Content() {
@@ -72,14 +74,16 @@ class MediaReviewsScreen(
         val removeUserReviewUseCase = koinInject<RemoveUserReviewUseCase>()
         val coroutineScope = rememberCoroutineScope()
 
-        var reviews by remember { mutableStateOf<List<MediaReview>>(initialReviews) }
-        var isLoading by remember { mutableStateOf(initialReviews.isEmpty()) }
+        var reviews by remember { mutableStateOf<List<MediaReview>>(cachedReviews ?: initialReviews) }
+        var isLoading by remember { mutableStateOf(awaitingEditRefresh || reviews.isEmpty()) }
 
         LaunchedEffect(mediaPreview.reviewKey) {
             getMediaReviewsUseCase(mediaPreview.id, mediaPreview.mediaType, mediaPreview.isMovie)
                 .onSuccess { (_, loadedReviews) ->
+                    cachedReviews = loadedReviews
                     reviews = loadedReviews
                 }
+            awaitingEditRefresh = false
             isLoading = false
         }
 
@@ -98,7 +102,7 @@ class MediaReviewsScreen(
                             likesCount = optimisticCount
                         )
                     } else item
-                }
+                }.also { cachedReviews = it }
                 coroutineScope.launch {
                     toggleReviewLikeUseCase(
                         mediaId = target.mediaId,
@@ -108,11 +112,11 @@ class MediaReviewsScreen(
                     ).onSuccess { updated ->
                         reviews = reviews.map { item ->
                             if (item.userId == updated.userId) updated else item
-                        }
+                        }.also { cachedReviews = it }
                     }.onFailure {
                         reviews = reviews.map { item ->
                             if (item.userId == target.userId) target else item
-                        }
+                        }.also { cachedReviews = it }
                     }
                 }
             }
@@ -120,7 +124,7 @@ class MediaReviewsScreen(
 
         val handleDeleteOwnReview: (MediaReview) -> Unit = { target ->
             if (target.isOwnReview) {
-                reviews = reviews.filterNot { it.userId == target.userId }
+                reviews = reviews.filterNot { it.userId == target.userId }.also { cachedReviews = it }
                 coroutineScope.launch {
                     removeUserReviewUseCase.deleteReviewTextOnly(
                         mediaId = target.mediaId,
@@ -133,6 +137,7 @@ class MediaReviewsScreen(
 
         val handleEditOwnReview: (MediaReview) -> Unit = { target ->
             if (target.isOwnReview) {
+                awaitingEditRefresh = true
                 navigator.push(
                     WriteReviewScreen(
                         mediaPreview = mediaPreview,

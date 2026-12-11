@@ -65,7 +65,7 @@ data class MediaListScreen(
             type == MediaType.MOVIE -> stringResource(Res.string.all_movies)
             type == MediaType.SERIAL -> stringResource(Res.string.all_serials)
             type == MediaType.ANIME -> stringResource(Res.string.all_anime)
-            else -> "Media"
+            else -> stringResource(Res.string.common_media)
         }
 
         Scaffold(
@@ -86,41 +86,87 @@ data class MediaListScreen(
             containerColor = bgColor
         ) { paddingValues ->
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-                if (state.isLoading) {
-                    OmniPosterGridSkeleton()
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(110.dp),
-                        state = gridState,
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(state.items) { item ->
-                            MediaCardItem(item = item, onClick = { navigator.push(MediaDetailScreen(item)) })
-                        }
-                        if (state.isLoadingMore) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(modifier = Modifier.size(32.dp), color = MaterialTheme.colorScheme.primary)
-                                }
+                when {
+                    state.isLoading && state.items.isEmpty() -> {
+                        OmniPosterGridSkeleton()
+                    }
+                    state.error != null && state.items.isEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.error_loading),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(onClick = { screenModel.onEvent(MediaListEvent.OnRetry) }) {
+                                Text(text = stringResource(Res.string.try_again))
                             }
                         }
                     }
-
-                    val isAtBottom by remember {
-                        derivedStateOf {
-                            val layoutInfo = gridState.layoutInfo
-                            val visibleItems = layoutInfo.visibleItemsInfo
-                            if (layoutInfo.totalItemsCount == 0) false
-                            else visibleItems.lastOrNull()?.index == layoutInfo.totalItemsCount - 1
-                        }
+                    state.items.isEmpty() -> {
+                        Text(
+                            text = stringResource(Res.string.media_list_empty),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            fontSize = 15.sp,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
                     }
+                    else -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(110.dp),
+                            state = gridState,
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(24.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(state.items, key = { it.canonicalKey }) { item ->
+                                MediaCardItem(item = item, onClick = { navigator.push(MediaDetailScreen(item)) })
+                            }
+                            if (state.isLoadingMore) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            } else if (state.error != null) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = stringResource(Res.string.error_loading),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                            fontSize = 13.sp
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        OutlinedButton(onClick = { screenModel.onEvent(MediaListEvent.OnRetry) }) {
+                                            Text(text = stringResource(Res.string.try_again))
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
-                    LaunchedEffect(isAtBottom) {
-                        if (isAtBottom && !state.isLoadingMore && !state.isEndOfPagination) {
-                            screenModel.onEvent(MediaListEvent.LoadMore)
+                        val isAtBottom by remember {
+                            derivedStateOf {
+                                val layoutInfo = gridState.layoutInfo
+                                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                layoutInfo.totalItemsCount > 0 && lastVisible >= layoutInfo.totalItemsCount - 4
+                            }
+                        }
+
+                        LaunchedEffect(isAtBottom, state.items.size) {
+                            if (isAtBottom && !state.isLoadingMore && !state.isEndOfPagination && state.error == null) {
+                                screenModel.onEvent(MediaListEvent.LoadMore)
+                            }
                         }
                     }
                 }

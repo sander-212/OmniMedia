@@ -2,6 +2,7 @@ package dev.sander212.omnimedia.features.review.presentation
 
 import dev.sander212.omnimedia.core.ui.components.OmniBackButton
 import dev.sander212.omnimedia.core.ui.components.OmniOutlinedTextField
+import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,6 +94,8 @@ data class WriteReviewScreen(
                 .fillMaxSize()
                 .background(bgColor)
                 .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null
@@ -243,7 +246,7 @@ data class WriteReviewScreen(
             if (state.error != null) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = state.error ?: "",
+                    text = mapErrorMessage(state.error),
                     color = Color(0xFFE53935),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium

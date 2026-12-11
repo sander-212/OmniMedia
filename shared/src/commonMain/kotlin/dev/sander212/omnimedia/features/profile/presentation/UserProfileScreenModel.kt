@@ -148,6 +148,7 @@ class UserProfileScreenModel(
         mutableState.update { state ->
             state.copy(
                 isLoading = !hasWarmProfile,
+                isNotFound = false,
                 userId = userId,
                 username = cachedProfile?.username?.ifBlank { fallbackName }
                     ?: state.username.ifBlank { fallbackName },
@@ -257,6 +258,7 @@ class UserProfileScreenModel(
                         mutableState.update { state ->
                             state.copy(
                                 isLoading = false,
+                                isNotFound = false,
                                 username = resolvedName,
                                 bio = profile.bio.orEmpty(),
                                 avatarUrl = resolvedAvatar,
@@ -268,7 +270,12 @@ class UserProfileScreenModel(
                             )
                         }
                     } else {
-                        mutableState.update { it.copy(isLoading = false) }
+                        mutableState.update {
+                            it.copy(
+                                isLoading = false,
+                                isNotFound = true
+                            )
+                        }
                     }
                 }
         }

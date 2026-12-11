@@ -649,8 +649,18 @@ private fun ReviewCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val localizedType = when (review.mediaType) {
+                        MediaType.MOVIE -> stringResource(Res.string.media_type_movie)
+                        MediaType.SERIAL -> stringResource(Res.string.media_type_series)
+                        MediaType.ANIME -> stringResource(Res.string.media_type_anime)
+                    }
+                    val localizedYearType = if (review.releaseYear.isNotBlank() && review.releaseYear != "N/A") {
+                        "${review.releaseYear} • $localizedType"
+                    } else {
+                        localizedType
+                    }
                     Text(
-                        text = review.yearType,
+                        text = localizedYearType,
                         color = secondaryTextColor,
                         fontSize = 12.sp
                     )

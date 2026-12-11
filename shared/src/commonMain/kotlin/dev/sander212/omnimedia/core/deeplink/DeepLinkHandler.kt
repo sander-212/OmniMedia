@@ -87,7 +87,7 @@ object DeepLinkHandler {
 
     private fun resolvePosterUrl(rawPoster: String?): String {
         val clean = rawPoster?.trim().orEmpty()
-        if (clean.isBlank()) return ""
+        if (clean.isBlank() || clean.contains("..")) return ""
         return when {
             clean.startsWith("https://image.tmdb.org/") -> clean
             !clean.contains("://") && clean.all { ch ->

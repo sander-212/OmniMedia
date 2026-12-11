@@ -107,10 +107,12 @@ internal fun PartyLobbyContent(
         }
     }
 
-    val shareInviteMessage = remember(room.roomCode) {
-        val url = DeepLinkHandler.buildPartyShareUrl(room.roomCode)
-        "🎬 Join my OmniMedia Party Mode! Room code: ${room.displayCode}\n$url"
-    }
+    val shareInviteUrl = remember(room.roomCode) { DeepLinkHandler.buildPartyShareUrl(room.roomCode) }
+    val shareInviteMessage = stringResource(
+        Res.string.party_share_invite_message,
+        room.displayCode,
+        shareInviteUrl
+    )
 
     Box(
         modifier = Modifier

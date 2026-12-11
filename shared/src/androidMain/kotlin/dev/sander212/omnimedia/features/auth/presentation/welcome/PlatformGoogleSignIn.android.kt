@@ -33,6 +33,7 @@ import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import dev.sander212.omnimedia.core.utils.debugLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -80,7 +81,7 @@ actual fun rememberPlatformGoogleSignInLauncher(
             val credential = Identity.getSignInClient(activity).getSignInCredentialFromIntent(data)
             val idToken = credential.googleIdToken
             if (idToken.isNullOrBlank()) {
-                println("OMNIMEDIA_GOOGLE_AUTH: Identity sign-in returned null idToken")
+                debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Identity sign-in returned null idToken" }
                 currentOnError("Google sign-in failed")
             } else {
                 currentOnSuccess(
@@ -93,7 +94,7 @@ actual fun rememberPlatformGoogleSignInLauncher(
                 )
             }
         } catch (e: ApiException) {
-            println("OMNIMEDIA_GOOGLE_AUTH: Identity ApiException statusCode=${e.statusCode} message=${e.message}")
+            debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Identity ApiException statusCode=${e.statusCode} message=${e.message}" }
             when (e.statusCode) {
                 CommonStatusCodes.CANCELED -> currentOnCancel()
 
@@ -108,7 +109,7 @@ actual fun rememberPlatformGoogleSignInLauncher(
                 else -> currentOnError("Google sign-in error (${e.statusCode})")
             }
         } catch (e: Exception) {
-            println("OMNIMEDIA_GOOGLE_AUTH: Identity unexpected error: ${e.message}")
+            debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Identity unexpected error: ${e.message}" }
             currentOnError(e.message ?: "Google sign-in failed")
         }
     }
@@ -126,17 +127,17 @@ actual fun rememberPlatformGoogleSignInLauncher(
                         identityIntentLauncher.launch(intentSenderRequest)
                     } catch (e: IntentSender.SendIntentException) {
                         isInProgress = false
-                        println("OMNIMEDIA_GOOGLE_AUTH: SendIntentException: ${e.message}")
+                        debugLog("OMNIMEDIA_GOOGLE_AUTH") { "SendIntentException: ${e.message}" }
                         currentOnError("Google sign-in failed")
                     } catch (e: Exception) {
                         isInProgress = false
-                        println("OMNIMEDIA_GOOGLE_AUTH: Identity launch exception: ${e.message}")
+                        debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Identity launch exception: ${e.message}" }
                         currentOnError(e.message ?: "Google sign-in failed")
                     }
                 }
                 .addOnFailureListener { e ->
                     isInProgress = false
-                    println("OMNIMEDIA_GOOGLE_AUTH: getSignInIntent failed: ${e.message}")
+                    debugLog("OMNIMEDIA_GOOGLE_AUTH") { "getSignInIntent failed: ${e.message}" }
                     val apiEx = e as? ApiException
                     when (apiEx?.statusCode) {
                         CommonStatusCodes.NETWORK_ERROR,
@@ -152,7 +153,7 @@ actual fun rememberPlatformGoogleSignInLauncher(
                 }
         } catch (e: Exception) {
             isInProgress = false
-            println("OMNIMEDIA_GOOGLE_AUTH: Identity fallback setup error: ${e.message}")
+            debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Identity fallback setup error: ${e.message}" }
             currentOnError(e.message ?: "Google sign-in failed")
         }
     }
@@ -214,7 +215,7 @@ actual fun rememberPlatformGoogleSignInLauncher(
                         }
                     } catch (e: GetCredentialCancellationException) {
                         val elapsed = SystemClock.elapsedRealtime() - tier1Start
-                        println("OMNIMEDIA_GOOGLE_AUTH: Tier1 cancelled after ${elapsed}ms: ${e.message}")
+                        debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Tier1 cancelled after ${elapsed}ms: ${e.message}" }
                         if (elapsed >= HYPEROS_INSTANT_CANCEL_THRESHOLD_MS) {
                             isInProgress = false
                             currentOnCancel()
@@ -225,7 +226,7 @@ actual fun rememberPlatformGoogleSignInLauncher(
                         launchIdentitySignInFallback(activity)
                         return@launch
                     } catch (e: GetCredentialException) {
-                        println("OMNIMEDIA_GOOGLE_AUTH: Tier1 failed (${e::class.simpleName}): ${e.message}")
+                        debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Tier1 failed (${e::class.simpleName}): ${e.message}" }
                         if (e is GetCredentialProviderConfigurationException ||
                             e is GetCredentialUnsupportedException
                         ) {
@@ -236,7 +237,7 @@ actual fun rememberPlatformGoogleSignInLauncher(
                         isInProgress = false
                         throw e
                     } catch (e: Exception) {
-                        println("OMNIMEDIA_GOOGLE_AUTH: Tier1 unexpected (${e::class.simpleName}): ${e.message}")
+                        debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Tier1 unexpected (${e::class.simpleName}): ${e.message}" }
                     }
 
                     // Tier 2: GetGoogleIdOption without authorized-account filter
@@ -262,7 +263,7 @@ actual fun rememberPlatformGoogleSignInLauncher(
                         }
                     } catch (e: GetCredentialCancellationException) {
                         val elapsed = SystemClock.elapsedRealtime() - tier2Start
-                        println("OMNIMEDIA_GOOGLE_AUTH: Tier2 cancelled after ${elapsed}ms: ${e.message}")
+                        debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Tier2 cancelled after ${elapsed}ms: ${e.message}" }
                         if (elapsed >= HYPEROS_INSTANT_CANCEL_THRESHOLD_MS) {
                             isInProgress = false
                             currentOnCancel()
@@ -272,11 +273,11 @@ actual fun rememberPlatformGoogleSignInLauncher(
                         isInProgress = false
                         throw e
                     } catch (e: Exception) {
-                        println("OMNIMEDIA_GOOGLE_AUTH: Tier2 failed (${e::class.simpleName}): ${e.message}")
+                        debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Tier2 failed (${e::class.simpleName}): ${e.message}" }
                     }
 
                     // Tier 3: Play Services Identity SignInClient (bypasses Android CredentialManager on HyperOS)
-                    println("OMNIMEDIA_GOOGLE_AUTH: Falling back to Play Services Identity SignInClient")
+                    debugLog("OMNIMEDIA_GOOGLE_AUTH") { "Falling back to Play Services Identity SignInClient" }
                     launchIdentitySignInFallback(activity)
                 }
             }

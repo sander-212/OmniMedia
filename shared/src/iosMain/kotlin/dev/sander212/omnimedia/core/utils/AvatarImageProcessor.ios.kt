@@ -3,6 +3,7 @@ package dev.sander212.omnimedia.core.utils
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.autoreleasepool
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
 import org.jetbrains.skia.Image
@@ -11,9 +12,8 @@ import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
 import platform.Foundation.create
 import platform.UIKit.UIColor
-import platform.UIKit.UIGraphicsBeginImageContextWithOptions
-import platform.UIKit.UIGraphicsEndImageContext
-import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
+import platform.UIKit.UIGraphicsImageRenderer
+import platform.UIKit.UIGraphicsImageRendererFormat
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIRectFill
@@ -25,23 +25,26 @@ import kotlin.math.roundToInt
 actual fun decodeAvatarPreview(
     sourceBytes: ByteArray,
     maxDimension: Int
-): DecodedAvatarPreview? {
-    if (sourceBytes.isEmpty()) return null
-    val uiImage = UIImage.imageWithData(sourceBytes.toNSData()) ?: return null
+): DecodedAvatarPreview? = autoreleasepool {
+    if (sourceBytes.isEmpty()) return@autoreleasepool null
+    val uiImage = UIImage.imageWithData(sourceBytes.toNSData()) ?: return@autoreleasepool null
     val (rawW, rawH) = uiImage.size.useContents { width to height }
-    if (rawW <= 0.0 || rawH <= 0.0) return null
+    if (rawW <= 0.0 || rawH <= 0.0) return@autoreleasepool null
 
     val limit = maxDimension.coerceAtLeast(256).toDouble()
     val scaleDown = if (max(rawW, rawH) > limit) limit / max(rawW, rawH) else 1.0
     val targetW = (rawW * scaleDown).roundToInt().coerceAtLeast(1)
     val targetH = (rawH * scaleDown).roundToInt().coerceAtLeast(1)
 
-    UIGraphicsBeginImageContextWithOptions(
-        CGSizeMake(targetW.toDouble(), targetH.toDouble()),
-        true,
-        1.0
+    val format = UIGraphicsImageRendererFormat.defaultFormat().apply {
+        scale = 1.0
+        opaque = true
+    }
+    val renderer = UIGraphicsImageRenderer(
+        size = CGSizeMake(targetW.toDouble(), targetH.toDouble()),
+        format = format
     )
-    val rendered = try {
+    val rendered = renderer.imageWithActions { _ ->
         UIColor.colorWithRed(
             red = 30.0 / 255.0,
             green = 30.0 / 255.0,
@@ -51,15 +54,12 @@ actual fun decodeAvatarPreview(
         UIRectFill(CGRectMake(0.0, 0.0, targetW.toDouble(), targetH.toDouble()))
         // UIImage.drawInRect automatically normalizes EXIF / UIImageOrientation.
         uiImage.drawInRect(CGRectMake(0.0, 0.0, targetW.toDouble(), targetH.toDouble()))
-        UIGraphicsGetImageFromCurrentImageContext()
-    } finally {
-        UIGraphicsEndImageContext()
-    } ?: return null
+    }
 
-    val encoded = UIImageJPEGRepresentation(rendered, 0.92)?.toByteArray() ?: return null
-    if (encoded.isEmpty()) return null
+    val encoded = UIImageJPEGRepresentation(rendered, 0.92)?.toByteArray() ?: return@autoreleasepool null
+    if (encoded.isEmpty()) return@autoreleasepool null
 
-    return try {
+    try {
         val skiaImage = Image.makeFromEncoded(encoded)
         DecodedAvatarPreview(
             bitmap = skiaImage.toComposeImageBitmap(),
@@ -77,11 +77,11 @@ actual fun cropAndCompressAvatar(
     cropParams: AvatarCropParams,
     outputSizePx: Int,
     jpegQuality: Int
-): ByteArray? {
-    if (sourceBytes.isEmpty()) return null
-    val uiImage = UIImage.imageWithData(sourceBytes.toNSData()) ?: return null
+): ByteArray? = autoreleasepool {
+    if (sourceBytes.isEmpty()) return@autoreleasepool null
+    val uiImage = UIImage.imageWithData(sourceBytes.toNSData()) ?: return@autoreleasepool null
     val (imgW, imgH) = uiImage.size.useContents { width to height }
-    if (imgW <= 0.0 || imgH <= 0.0) return null
+    if (imgW <= 0.0 || imgH <= 0.0) return@autoreleasepool null
 
     val targetSize = outputSizePx.coerceIn(128, 1024)
     val safeQuality = jpegQuality.coerceIn(50, 98).toDouble() / 100.0
@@ -91,7 +91,7 @@ actual fun cropAndCompressAvatar(
         imageHeight = imgH.roundToInt().coerceAtLeast(1),
         params = cropParams
     )
-    if (cropRect.size <= 0f) return null
+    if (cropRect.size <= 0f) return@autoreleasepool null
 
     val scaleFactor = targetSize.toDouble() / cropRect.size.toDouble()
     val drawX = -cropRect.left.toDouble() * scaleFactor
@@ -99,12 +99,15 @@ actual fun cropAndCompressAvatar(
     val drawW = imgW * scaleFactor
     val drawH = imgH * scaleFactor
 
-    UIGraphicsBeginImageContextWithOptions(
-        CGSizeMake(targetSize.toDouble(), targetSize.toDouble()),
-        true,
-        1.0
+    val format = UIGraphicsImageRendererFormat.defaultFormat().apply {
+        scale = 1.0
+        opaque = true
+    }
+    val renderer = UIGraphicsImageRenderer(
+        size = CGSizeMake(targetSize.toDouble(), targetSize.toDouble()),
+        format = format
     )
-    val croppedImage = try {
+    val croppedImage = renderer.imageWithActions { _ ->
         UIColor.colorWithRed(
             red = 30.0 / 255.0,
             green = 30.0 / 255.0,
@@ -113,12 +116,9 @@ actual fun cropAndCompressAvatar(
         ).setFill()
         UIRectFill(CGRectMake(0.0, 0.0, targetSize.toDouble(), targetSize.toDouble()))
         uiImage.drawInRect(CGRectMake(drawX, drawY, drawW, drawH))
-        UIGraphicsGetImageFromCurrentImageContext()
-    } finally {
-        UIGraphicsEndImageContext()
-    } ?: return null
+    }
 
-    return UIImageJPEGRepresentation(croppedImage, safeQuality)
+    UIImageJPEGRepresentation(croppedImage, safeQuality)
         ?.toByteArray()
         ?.takeIf { it.isNotEmpty() }
 }

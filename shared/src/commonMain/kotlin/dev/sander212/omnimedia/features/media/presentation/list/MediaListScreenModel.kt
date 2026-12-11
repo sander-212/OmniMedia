@@ -30,12 +30,21 @@ class MediaListScreenModel(
                     loadMedia(page = state.value.currentPage + 1, isLoadMore = true)
                 }
             }
+            is MediaListEvent.OnRetry -> {
+                if (!state.value.isLoading && !state.value.isLoadingMore) {
+                    if (state.value.items.isEmpty()) {
+                        loadMedia(page = 1, isLoadMore = false)
+                    } else {
+                        loadMedia(page = state.value.currentPage + 1, isLoadMore = true)
+                    }
+                }
+            }
         }
     }
 
     private fun loadMedia(page: Int, isLoadMore: Boolean) {
         if (isLoadMore) {
-            mutableState.update { it.copy(isLoadingMore = true) }
+            mutableState.update { it.copy(isLoadingMore = true, error = null) }
         } else {
             mutableState.update { it.copy(isLoading = true, error = null) }
         }
@@ -52,10 +61,16 @@ class MediaListScreenModel(
             result.fold(
                 onSuccess = { newItems ->
                     mutableState.update {
+                        val merged = if (isLoadMore) {
+                            (it.items + newItems).distinctBy { item -> item.canonicalKey }
+                        } else {
+                            newItems.distinctBy { item -> item.canonicalKey }
+                        }
                         it.copy(
-                            items = if (isLoadMore) it.items + newItems else newItems,
+                            items = merged,
                             isLoading = false,
                             isLoadingMore = false,
+                            error = null,
                             currentPage = page,
                             isEndOfPagination = newItems.isEmpty()
                         )

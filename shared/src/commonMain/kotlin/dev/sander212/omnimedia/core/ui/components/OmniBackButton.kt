@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import omnimedia.shared.generated.resources.Res
+import omnimedia.shared.generated.resources.common_back
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun OmniBackButton(
@@ -54,7 +57,7 @@ fun OmniBackButton(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
+                contentDescription = stringResource(Res.string.common_back),
                 tint = contentColor,
                 modifier = Modifier.size(20.dp)
             )

@@ -45,21 +45,31 @@ fun mapErrorMessage(rawMessage: String?): String {
                 lower.contains("google sign-in") ->
                     stringResource(Res.string.error_google_sign_in)
 
-                lower.contains("not authorized") || lower.contains("unauthorized") ||
-                        lower.contains("permission_denied") || lower.contains("permission denied") ||
-                        lower.contains("forbidden") ->
+                (lower.contains("storage") || lower.contains("avatar") || lower.contains("bucket") || lower.contains("object")) &&
+                        (lower.contains("not authorized") || lower.contains("unauthorized") ||
+                                lower.contains("permission_denied") || lower.contains("permission-denied") ||
+                                lower.contains("permission denied") || lower.contains("forbidden")) ->
                     stringResource(Res.string.error_avatar_permission)
+
+                lower.contains("not authorized") || lower.contains("unauthorized") ||
+                        lower.contains("permission_denied") || lower.contains("permission-denied") ||
+                        lower.contains("permission denied") || lower.contains("forbidden") ->
+                    stringResource(Res.string.error_permission_denied)
 
                 lower.contains("storage") || lower.contains("avatar") || lower.contains("upload") ->
                     stringResource(Res.string.error_avatar_upload)
 
-                lower.contains("network") || lower.contains("timeout") || lower.contains("offline") ->
+                lower.contains("network") || lower.contains("timeout") || lower.contains("offline") ||
+                        lower.contains("unable to resolve") || lower.contains("socket") ||
+                        lower.contains("connection") || lower.contains("dns") ||
+                        lower.contains("429") || lower.contains("rate limit") ->
                     stringResource(Res.string.error_network)
 
-                else -> {
-                    println("OMNIMEDIA_AUTH_ERROR: $rawMessage")
-                    stringResource(Res.string.error_unknown)
-                }
+                lower.contains("tmdb") || lower.contains("401") || lower.contains("500") ||
+                        lower.contains("502") || lower.contains("503") ->
+                    stringResource(Res.string.error_loading)
+
+                else -> stringResource(Res.string.error_unknown)
             }
         }
     }

@@ -264,6 +264,7 @@ data class ActorDetailScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActorHeaderCard(
     name: String,
@@ -326,9 +327,9 @@ private fun ActorHeaderCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val departmentLabel = localizeDepartment(detail?.knownForDepartment)
                 if (departmentLabel != null) {

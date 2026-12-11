@@ -136,25 +136,24 @@ fun ShareBottomSheet(
         }
     }
 
-    val formattedShareText = remember(target) {
-        when (target) {
-            is ShareTarget.Media -> {
-                val yearSuffix = if (target.releaseYear.isNotBlank()) " (${target.releaseYear})" else ""
-                val url = DeepLinkHandler.buildMediaShareUrl(
-                    mediaId = target.media.id,
-                    mediaType = target.media.mediaType,
-                    title = target.media.title,
-                    posterUrl = target.media.posterUrl,
-                    rating = target.media.rating,
-                    year = target.releaseYear
-                )
-                "🎬 ${target.media.title}$yearSuffix ⭐ ${target.media.rating}/10\n$url"
-            }
-            is ShareTarget.Profile -> {
-                val handle = "@${target.username.trim().lowercase().replace(" ", "_")}"
-                val url = DeepLinkHandler.buildProfileShareUrl(target.userId, target.username)
-                "👤 ${target.username} ($handle) on OmniMedia\n$url"
-            }
+    val formattedShareText = when (target) {
+        is ShareTarget.Media -> {
+            val cleanYear = target.releaseYear.takeIf { it.isNotBlank() && it != "N/A" }.orEmpty()
+            val yearSuffix = if (cleanYear.isNotBlank()) " ($cleanYear)" else ""
+            val url = DeepLinkHandler.buildMediaShareUrl(
+                mediaId = target.media.id,
+                mediaType = target.media.mediaType,
+                title = target.media.title,
+                posterUrl = target.media.posterUrl,
+                rating = target.media.rating,
+                year = cleanYear
+            )
+            "🎬 ${target.media.title}$yearSuffix ⭐ ${target.media.rating}/10\n$url"
+        }
+        is ShareTarget.Profile -> {
+            val handle = "@${target.username.trim().lowercase().replace(" ", "_")}"
+            val url = DeepLinkHandler.buildProfileShareUrl(target.userId, target.username)
+            stringResource(Res.string.share_profile_message, target.username, handle, url)
         }
     }
 

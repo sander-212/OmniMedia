@@ -111,7 +111,13 @@ class SearchScreenModel(
                 }
                 applyFiltersAndSearch()
             }
-            SearchEvent.OnRetry -> loadData()
+            SearchEvent.OnRetry -> {
+                if (state.value.searchError != null) {
+                    applyFiltersAndSearch()
+                } else {
+                    loadData()
+                }
+            }
 
             is SearchEvent.SetFilterSheetVisibility -> {
                 if (event.isVisible) {
@@ -190,15 +196,20 @@ class SearchScreenModel(
 
     private fun applyFiltersAndSearch(isLoadMore: Boolean = false, debounce: Boolean = false) {
         val currentState = state.value
-        val hasFilters = currentState.filters.selectedGenres.isNotEmpty() ||
-                currentState.filters.selectedDecades.isNotEmpty() ||
-                currentState.filters.exactYear.isNotEmpty() ||
-                currentState.filters.selectedCertification != null
+        val validExactYear = currentState.filters.exactYear.takeIf { it.length == 4 }.orEmpty()
+        val effectiveFilters = currentState.filters.copy(exactYear = validExactYear)
+        mutableState.update { it.copy(appliedFilters = effectiveFilters) }
+
+        val hasFilters = effectiveFilters.selectedGenres.isNotEmpty() ||
+                effectiveFilters.selectedDecades.isNotEmpty() ||
+                effectiveFilters.exactYear.isNotEmpty() ||
+                effectiveFilters.selectedCertification != null
 
         if (currentState.query.isNotBlank() || hasFilters || currentState.selectedCategoryIndex != 0) {
             performSearch(
                 query = currentState.query,
                 categoryIndex = currentState.selectedCategoryIndex,
+                appliedFilters = effectiveFilters,
                 isLoadMore = isLoadMore,
                 debounce = debounce
             )
@@ -210,6 +221,7 @@ class SearchScreenModel(
                     searchResults = emptyList(),
                     isSearching = false,
                     isPaginating = false,
+                    searchError = null,
                     currentPage = 1,
                     canLoadMore = true
                 )
@@ -220,6 +232,7 @@ class SearchScreenModel(
     private fun performSearch(
         query: String,
         categoryIndex: Int,
+        appliedFilters: SearchFilterState,
         isLoadMore: Boolean = false,
         debounce: Boolean = false
     ) {
@@ -230,24 +243,24 @@ class SearchScreenModel(
         }
 
         val requestId = ++searchRequestId
-        val currentFilters = state.value.filters
         val domainFilters = SearchFilters(
-            genres = currentFilters.selectedGenres,
-            decades = currentFilters.selectedDecades,
-            exactYear = currentFilters.exactYear,
-            certification = currentFilters.selectedCertification
+            genres = appliedFilters.selectedGenres,
+            decades = appliedFilters.selectedDecades,
+            exactYear = appliedFilters.exactYear,
+            certification = appliedFilters.selectedCertification
         )
 
         searchJob = screenModelScope.launch {
             val pageToLoad = if (isLoadMore) state.value.currentPage + 1 else 1
 
             if (isLoadMore) {
-                mutableState.update { it.copy(isPaginating = true) }
+                mutableState.update { it.copy(isPaginating = true, searchError = null) }
             } else {
                 mutableState.update {
                     it.copy(
                         isSearching = true,
                         isPaginating = false,
+                        searchError = null,
                         searchResults = emptyList(),
                         canLoadMore = true,
                         currentPage = 1
@@ -267,22 +280,30 @@ class SearchScreenModel(
                                 searchResults = (currentState.searchResults + newItems).distinctBy { it.canonicalKey },
                                 currentPage = pageToLoad,
                                 isPaginating = false,
+                                searchError = null,
                                 canLoadMore = newItems.isNotEmpty()
                             )
                         } else {
                             currentState.copy(
-                                searchResults = newItems,
+                                searchResults = newItems.distinctBy { it.canonicalKey },
                                 currentPage = 1,
                                 isSearching = false,
                                 isPaginating = false,
+                                searchError = null,
                                 canLoadMore = newItems.isNotEmpty()
                             )
                         }
                     }
                 },
-                onFailure = {
+                onFailure = { err ->
                     if (requestId != searchRequestId) return@fold
-                    mutableState.update { it.copy(isSearching = false, isPaginating = false) }
+                    mutableState.update {
+                        it.copy(
+                            isSearching = false,
+                            isPaginating = false,
+                            searchError = err.message ?: "error"
+                        )
+                    }
                 }
             )
         }

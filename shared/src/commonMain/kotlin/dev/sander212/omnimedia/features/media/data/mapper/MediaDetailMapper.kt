@@ -64,7 +64,7 @@ fun MediaDetailDto.toDomain(): MediaDetail {
     ).firstOrNull()
 
     val rawDate = releaseDate ?: firstAirDate ?: ""
-    val year = if (rawDate.length >= 4) rawDate.take(4) else "N/A"
+    val year = if (rawDate.length >= 4) rawDate.take(4) else ""
 
     val directorObj = credits?.crew?.firstOrNull {
         it.job.equals("Director", ignoreCase = true) ||
@@ -78,12 +78,12 @@ fun MediaDetailDto.toDomain(): MediaDetail {
             ?: translationsList.findOverview("ru", "RU")
             ?: translationsList.findOverview("en", "US")
             ?: translationsList.findOverview("en")
-            ?: "Опис відсутній."
+            ?: ""
     } else {
         overview?.takeIf { it.isNotBlank() }
             ?: translationsList.findOverview("en", "US")
             ?: translationsList.findOverview("en")
-            ?: "Synopsis is not available."
+            ?: ""
     }
 
     val localizedGenres = genres?.map { genre ->

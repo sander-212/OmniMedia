@@ -18,10 +18,11 @@ class EmailSignInScreenModel(
             EmailSignInEvent.OnClearError -> mutableState.update { it.copy(error = null) }
 
             EmailSignInEvent.OnSignInClicked -> {
+                if (state.value.isLoading) return
                 screenModelScope.launch {
                     mutableState.update { it.copy(isLoading = true, error = null) }
 
-                    signInUseCase(state.value.email, state.value.password).fold(
+                    signInUseCase(state.value.email.trim(), state.value.password).fold(
                         onSuccess = {
                             mutableState.update { it.copy(isLoading = false, isSignInSuccessful = true) }
                         },

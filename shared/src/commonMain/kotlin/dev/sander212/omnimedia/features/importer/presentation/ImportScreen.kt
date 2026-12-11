@@ -14,14 +14,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
-import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import cafe.adriel.voyager.navigator.internal.BackHandler
 import dev.sander212.omnimedia.core.ui.utils.NavigationBackGuard
 import dev.sander212.omnimedia.features.importer.presentation.components.ImportDoneContent
 import dev.sander212.omnimedia.features.importer.presentation.components.ImportInputContent
@@ -34,7 +34,7 @@ data class ImportScreen(
     val initialDefaultListType: LibraryListType? = null
 ) : Screen {
 
-    @OptIn(InternalVoyagerApi::class)
+    @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow

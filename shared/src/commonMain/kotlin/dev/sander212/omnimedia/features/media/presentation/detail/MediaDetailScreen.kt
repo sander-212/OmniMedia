@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.filled.Add
 import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -95,18 +96,19 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
         val snackbarHostState = remember { SnackbarHostState() }
         val removedFromListText = stringResource(Res.string.removed_from_list_success)
+        val mappedError = state.error?.let { mapErrorMessage(it) }
 
         LaunchedEffect(initialItem.canonicalKey) {
             screenModel.onEvent(MediaDetailEvent.OnInit(initialItem))
         }
 
-        LaunchedEffect(state.addSuccessMessage, state.error) {
+        LaunchedEffect(state.addSuccessMessage, mappedError) {
             state.addSuccessMessage?.let { msg ->
                 val resolvedMsg = if (msg == "REMOVED_FROM_LIST") removedFromListText else msg
                 snackbarHostState.showSnackbar(resolvedMsg)
                 screenModel.onEvent(MediaDetailEvent.ClearMessages)
             }
-            state.error?.let {
+            mappedError?.let {
                 snackbarHostState.showSnackbar(it)
                 screenModel.onEvent(MediaDetailEvent.ClearMessages)
             }
@@ -331,7 +333,8 @@ private fun MediaDetailSkeleton(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 48.dp, start = 16.dp, end = 16.dp),
+                    .statusBarsPadding()
+                    .padding(top = 12.dp, start = 16.dp, end = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 OmniBackButton(
@@ -842,7 +845,8 @@ fun HeaderSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 48.dp, start = 16.dp, end = 16.dp),
+                .statusBarsPadding()
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             OmniBackButton(
@@ -855,7 +859,11 @@ fun HeaderSection(
                 onClick = onShareClick,
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).size(44.dp)
             ) {
-                Icon(Icons.Outlined.Share, contentDescription = "Share", tint = Color.White)
+                Icon(
+                    Icons.Outlined.Share,
+                    contentDescription = stringResource(Res.string.common_share),
+                    tint = Color.White
+                )
             }
         }
 
@@ -890,14 +898,20 @@ fun HeaderSection(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 if (detail != null) {
-                    val directorText = detail.director?.let { " • ${stringResource(Res.string.directed_by, it)}" } ?: ""
-                    Text(
-                        text = "${detail.releaseYear}$directorText",
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    val yearPart = detail.releaseYear.takeIf { it.isNotBlank() && it != "N/A" }
+                    val directorPart = detail.director?.takeIf { it.isNotBlank() }?.let {
+                        stringResource(Res.string.directed_by, it)
+                    }
+                    val metaLine = listOfNotNull(yearPart, directorPart).joinToString(" • ")
+                    if (metaLine.isNotBlank()) {
+                        Text(
+                            text = metaLine,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 } else if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
@@ -1204,7 +1218,11 @@ fun SynopsisSection(
                 }
             }
             else -> {
-                val displaySynopsis = if (overview.isBlank() || overview.trim().equals("Synopsis is not available.", ignoreCase = true)) {
+                val displaySynopsis = if (
+                    overview.isBlank() ||
+                    overview.trim().equals("Synopsis is not available.", ignoreCase = true) ||
+                    overview.trim().equals("Опис відсутній.", ignoreCase = true)
+                ) {
                     stringResource(Res.string.synopsis_empty)
                 } else {
                     overview
