@@ -12,9 +12,20 @@ class WriteReviewScreenModel(
     private val getMediaReviewsUseCase: GetMediaReviewsUseCase
 ) : StateScreenModel<WriteReviewState>(WriteReviewState()) {
 
+    private var initializedMediaKey: String? = null
+    private var userEditedRating = false
+    private var userEditedText = false
+    private var userEditedSpoilers = false
+
     fun onEvent(event: WriteReviewEvent) {
         when (event) {
             is WriteReviewEvent.OnInit -> {
+                if (initializedMediaKey == event.mediaPreview.canonicalKey) return
+                initializedMediaKey = event.mediaPreview.canonicalKey
+                userEditedRating = false
+                userEditedText = false
+                userEditedSpoilers = false
+
                 mutableState.update {
                     it.copy(
                         mediaPreview = event.mediaPreview,
@@ -28,15 +39,31 @@ class WriteReviewScreenModel(
 
                 if (event.initialRating == null && event.initialText == null) {
                     screenModelScope.launch {
-                        getMediaReviewsUseCase(event.mediaPreview.id, event.mediaPreview.mediaType)
+                        getMediaReviewsUseCase(
+                            mediaId = event.mediaPreview.id,
+                            mediaType = event.mediaPreview.mediaType,
+                            isMovie = event.mediaPreview.isMovie
+                        )
                             .onSuccess { (summary, _) ->
                                 val existing = summary.currentUserReview
-                                mutableState.update {
-                                    it.copy(
+                                mutableState.update { current ->
+                                    current.copy(
                                         isLoadingExisting = false,
-                                        selectedRating = existing?.rating ?: summary.currentUserRating ?: 8,
-                                        reviewText = existing?.text ?: "",
-                                        containsSpoilers = existing?.containsSpoilers ?: false
+                                        selectedRating = if (userEditedRating) {
+                                            current.selectedRating
+                                        } else {
+                                            existing?.rating ?: summary.currentUserRating ?: 8
+                                        },
+                                        reviewText = if (userEditedText) {
+                                            current.reviewText
+                                        } else {
+                                            existing?.text ?: ""
+                                        },
+                                        containsSpoilers = if (userEditedSpoilers) {
+                                            current.containsSpoilers
+                                        } else {
+                                            existing?.containsSpoilers ?: false
+                                        }
                                     )
                                 }
                             }
@@ -48,16 +75,19 @@ class WriteReviewScreenModel(
             }
 
             is WriteReviewEvent.OnRatingSelected -> {
+                userEditedRating = true
                 mutableState.update { it.copy(selectedRating = event.rating.coerceIn(1, 10)) }
             }
 
             is WriteReviewEvent.OnReviewTextChanged -> {
                 if (event.text.length <= 1500) {
+                    userEditedText = true
                     mutableState.update { it.copy(reviewText = event.text) }
                 }
             }
 
             is WriteReviewEvent.OnToggleSpoilers -> {
+                userEditedSpoilers = true
                 mutableState.update { it.copy(containsSpoilers = event.containsSpoilers) }
             }
 
@@ -67,6 +97,7 @@ class WriteReviewScreenModel(
 
             is WriteReviewEvent.OnPublishClicked -> {
                 val currentState = mutableState.value
+                if (currentState.isSubmitting) return
                 val preview = currentState.mediaPreview ?: return
 
                 mutableState.update { it.copy(isSubmitting = true, error = null) }

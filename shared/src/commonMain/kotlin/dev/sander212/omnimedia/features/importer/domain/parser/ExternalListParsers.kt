@@ -141,7 +141,7 @@ object ExternalListParsers {
         }
         val useFiveStarScale = isLetterboxdCsv ||
             (ratingCol >= 0 && headers[ratingCol] == "stars") ||
-            (rawRatings.isNotEmpty() && rawRatings.max() <= 5.0 && (rawRatings.any { it % 1.0 != 0.0 } || !isImdbCsv))
+            (rawRatings.isNotEmpty() && rawRatings.max() <= 5.0 && rawRatings.any { it % 1.0 != 0.0 })
         val useHundredScale = rawRatings.any { it > 10.0 }
 
         val inferredDefaultList = inferListTypeFromFileName(fileName.lowercase(), defaultListType)
@@ -361,12 +361,26 @@ object ExternalListParsers {
                     ?: nestedMedia.stringField("kind")
                 val isShikimoriEntry = obj.containsKey("target_title") || obj.containsKey("target_id")
                 val mediaHint = when {
-                    obj.containsKey("movie") -> ImportMediaTypeHint.MOVIE
+                    obj.containsKey("movie") -> {
+                        if (containerTypeHint == ImportMediaTypeHint.ANIME_SERIES ||
+                            containerTypeHint == ImportMediaTypeHint.ANIME_MOVIE
+                        ) {
+                            ImportMediaTypeHint.ANIME_MOVIE
+                        } else {
+                            ImportMediaTypeHint.MOVIE
+                        }
+                    }
                     obj.containsKey("anime") -> {
                         if (typeRaw.equals("movie", ignoreCase = true)) ImportMediaTypeHint.ANIME_MOVIE
                         else ImportMediaTypeHint.ANIME_SERIES
                     }
-                    obj.containsKey("show") -> ImportMediaTypeHint.SERIES
+                    obj.containsKey("show") -> when (containerTypeHint) {
+                        ImportMediaTypeHint.ANIME_SERIES, ImportMediaTypeHint.ANIME_MOVIE -> {
+                            if (typeRaw.equals("movie", ignoreCase = true)) ImportMediaTypeHint.ANIME_MOVIE
+                            else ImportMediaTypeHint.ANIME_SERIES
+                        }
+                        else -> ImportMediaTypeHint.SERIES
+                    }
                     isShikimoriEntry -> {
                         if (typeRaw.equals("movie", ignoreCase = true)) ImportMediaTypeHint.ANIME_MOVIE
                         else ImportMediaTypeHint.ANIME_SERIES
@@ -410,23 +424,43 @@ object ExternalListParsers {
             }
         }
 
-        when (root) {
-            is JsonArray -> extractFromArray(root, defaultMediaType, defaultListType)
-            is JsonObject -> {
-                root.entries.forEach { (key, value) ->
-                    if (value is JsonArray) {
-                        val lowerKey = key.lowercase()
-                        val typeHint = when {
-                            "movie" in lowerKey -> ImportMediaTypeHint.MOVIE
-                            "anime" in lowerKey -> ImportMediaTypeHint.ANIME_SERIES
-                            "show" in lowerKey || "series" in lowerKey || "tv" in lowerKey -> ImportMediaTypeHint.SERIES
-                            else -> defaultMediaType
+        fun walkObject(obj: JsonObject, inheritedType: ImportMediaTypeHint, inheritedList: LibraryListType) {
+            obj.entries.forEach { (key, value) ->
+                val lowerKey = key.lowercase()
+                val typeHint = when {
+                    "anime" in lowerKey -> ImportMediaTypeHint.ANIME_SERIES
+                    "movie" in lowerKey -> {
+                        if (inheritedType == ImportMediaTypeHint.ANIME_SERIES ||
+                            inheritedType == ImportMediaTypeHint.ANIME_MOVIE
+                        ) {
+                            ImportMediaTypeHint.ANIME_MOVIE
+                        } else {
+                            ImportMediaTypeHint.MOVIE
                         }
-                        val listHint = inferListTypeFromFileName(lowerKey, defaultListType)
-                        extractFromArray(value, typeHint, listHint)
                     }
+                    "show" in lowerKey || "series" in lowerKey || "tv" in lowerKey -> {
+                        if (inheritedType == ImportMediaTypeHint.ANIME_SERIES ||
+                            inheritedType == ImportMediaTypeHint.ANIME_MOVIE
+                        ) {
+                            inheritedType
+                        } else {
+                            ImportMediaTypeHint.SERIES
+                        }
+                    }
+                    else -> inheritedType
+                }
+                val listHint = inferListTypeFromFileName(lowerKey, inheritedList)
+                when (value) {
+                    is JsonArray -> extractFromArray(value, typeHint, listHint)
+                    is JsonObject -> walkObject(value, typeHint, listHint)
+                    else -> Unit
                 }
             }
+        }
+
+        when (root) {
+            is JsonArray -> extractFromArray(root, defaultMediaType, defaultListType)
+            is JsonObject -> walkObject(root, defaultMediaType, defaultListType)
             else -> Unit
         }
 
@@ -444,7 +478,8 @@ object ExternalListParsers {
             .lineSequence()
             .forEachIndexed { idx, rawLine ->
                 var line = rawLine.trim()
-                if (line.isBlank() || line.startsWith("#") || line.startsWith("//")) return@forEachIndexed
+                if (line.isBlank() || line.startsWith("//")) return@forEachIndexed
+                if (line.startsWith("#") && !leadingBulletRegex.containsMatchIn(line)) return@forEachIndexed
                 line = leadingBulletRegex.replace(line, "").trim()
                 if (line.isBlank()) return@forEachIndexed
 
@@ -497,7 +532,9 @@ object ExternalListParsers {
                 }
 
                 val cleanTitle = line.trim().trim('"')
-                if (cleanTitle.length < 2 && imdbId == null) return@forEachIndexed
+                val hasValidTitle = cleanTitle.length >= 2 ||
+                    (cleanTitle.length == 1 && cleanTitle[0].isLetterOrDigit())
+                if (!hasValidTitle && imdbId == null) return@forEachIndexed
 
                 entries.add(
                     ParsedImportEntry(
@@ -677,7 +714,7 @@ object ExternalListParsers {
                 }
             } else {
                 when (ch) {
-                    '"' -> inQuotes = true
+                    '"' -> if (field.isEmpty()) inQuotes = true else field.append('"')
                     ',' -> {
                         currentRow.add(field.toString())
                         field.clear()
@@ -779,19 +816,33 @@ object ExternalListParsers {
     }
 
     private fun unescapeXmlEntities(value: String): String {
-        var result = value
-            .replace("&amp;", "&")
+        var result = Regex("""&#[xX]([0-9a-fA-F]+);""").replace(value) { match ->
+            match.groupValues[1].toIntOrNull(16)?.let(::codePointToString) ?: match.value
+        }
+        result = Regex("""&#(\d+);""").replace(result) { match ->
+            match.groupValues[1].toIntOrNull()?.let(::codePointToString) ?: match.value
+        }
+        return result
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
             .replace("&apos;", "'")
-            .replace("&#39;", "'")
-            .replace("&#039;", "'")
-            .replace("&#x27;", "'")
-        result = Regex("""&#(\d+);""").replace(result) { match ->
-            match.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: match.value
+            .replace("&amp;", "&")
+    }
+
+    private fun codePointToString(codePoint: Int): String? {
+        return when {
+            codePoint in 0x0001..0xD7FF || codePoint in 0xE000..0xFFFF -> {
+                Char(codePoint).toString()
+            }
+            codePoint in 0x10000..0x10FFFF -> {
+                val offset = codePoint - 0x10000
+                val high = Char(0xD800 + (offset ushr 10))
+                val low = Char(0xDC00 + (offset and 0x3FF))
+                charArrayOf(high, low).concatToString()
+            }
+            else -> null
         }
-        return result
     }
 
     private fun JsonObject.stringField(key: String): String? {

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
@@ -105,8 +106,7 @@ data class UserProfileScreen(
     val initialAvatarUrl: String? = null
 ) : Screen {
 
-    override val key: ScreenKey
-        get() = "user_profile_$userId"
+    override val key: ScreenKey = uniqueScreenKey
 
     @Composable
     override fun Content() {
@@ -629,7 +629,7 @@ data class UserProfileScreen(
                                     title = review.title,
                                     posterUrl = review.posterUrl,
                                     rating = review.rating.toString(),
-                                    isMovie = review.mediaType == MediaType.MOVIE,
+                                    isMovie = review.isMovie,
                                     mediaType = review.mediaType
                                 )
                                 navigator.push(MediaDetailScreen(preview))

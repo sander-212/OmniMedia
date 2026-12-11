@@ -36,12 +36,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -236,6 +239,7 @@ class WelcomeScreen : Screen {
 
                 Button(
                     onClick = { navigator.push(EmailSignInScreen()) },
+                    enabled = !state.isLoading && !isGoogleLaunching,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
@@ -268,13 +272,39 @@ class WelcomeScreen : Screen {
 
                 Spacer(modifier = Modifier.height(5.dp))
 
+                val uriHandler = LocalUriHandler.current
+                val linkStyles = TextLinkStyles(
+                    style = SpanStyle(
+                        color = MaterialTheme.colorScheme.primary,
+                        textDecoration = TextDecoration.Underline,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+                val termsUrl = "https://omnimedia-8d0bf.web.app/terms"
+                val privacyUrl = "https://omnimedia-8d0bf.web.app/privacy"
                 val termsText = buildAnnotatedString {
                     append(stringResource(Res.string.terms_prefix))
-                    withStyle(style = SpanStyle(textDecoration = TextDecoration.Underline)) {
+                    withLink(
+                        LinkAnnotation.Url(
+                            url = termsUrl,
+                            styles = linkStyles,
+                            linkInteractionListener = {
+                                runCatching { uriHandler.openUri(termsUrl) }
+                            }
+                        )
+                    ) {
                         append(stringResource(Res.string.terms_of_service))
                     }
                     append(stringResource(Res.string.terms_middle))
-                    withStyle(style = SpanStyle(textDecoration = TextDecoration.Underline)) {
+                    withLink(
+                        LinkAnnotation.Url(
+                            url = privacyUrl,
+                            styles = linkStyles,
+                            linkInteractionListener = {
+                                runCatching { uriHandler.openUri(privacyUrl) }
+                            }
+                        )
+                    ) {
                         append(stringResource(Res.string.privacy_policy))
                     }
                     append(stringResource(Res.string.terms_suffix))

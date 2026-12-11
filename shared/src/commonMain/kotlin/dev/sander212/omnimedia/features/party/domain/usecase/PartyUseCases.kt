@@ -41,8 +41,18 @@ class StartPartySwipingUseCase(private val repository: PartyRepository) {
     suspend operator fun invoke(
         roomCode: String,
         roundNumber: Int,
-        deck: List<PartyDeckItem>
-    ): Result<Unit> = repository.startSwipingSession(roomCode, roundNumber, deck)
+        deck: List<PartyDeckItem>,
+        mediaTypeIndex: Int? = null,
+        genreIds: List<Int>? = null,
+        deckSize: Int? = null
+    ): Result<Unit> = repository.startSwipingSession(
+        roomCode = roomCode,
+        roundNumber = roundNumber,
+        deck = deck,
+        mediaTypeIndex = mediaTypeIndex,
+        genreIds = genreIds,
+        deckSize = deckSize
+    )
 }
 
 class SyncPartyVoteStateUseCase(private val repository: PartyRepository) {

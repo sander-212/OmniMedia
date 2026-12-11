@@ -106,6 +106,7 @@ class FindFriendsScreenModel(
     }
 
     private fun handleSendRequest(targetUser: FriendUser) {
+        val previousStatus = targetUser.relationshipStatus
         mutableState.update { state ->
             state.copy(
                 searchResults = state.searchResults.map { user ->
@@ -116,11 +117,22 @@ class FindFriendsScreenModel(
             )
         }
         screenModelScope.launch {
-            sendFriendRequestUseCase(targetUser.uid)
+            sendFriendRequestUseCase(targetUser.uid).onFailure {
+                mutableState.update { state ->
+                    state.copy(
+                        searchResults = state.searchResults.map { user ->
+                            if (user.uid == targetUser.uid) {
+                                user.copy(relationshipStatus = previousStatus)
+                            } else user
+                        }
+                    )
+                }
+            }
         }
     }
 
     private fun handleAcceptRequest(targetUser: FriendUser) {
+        val previousStatus = targetUser.relationshipStatus
         val notifId = targetUser.incomingNotificationId ?: "friend_req_${targetUser.uid}"
         mutableState.update { state ->
             state.copy(
@@ -132,11 +144,23 @@ class FindFriendsScreenModel(
             )
         }
         screenModelScope.launch {
-            acceptFriendRequestUseCase(notifId, targetUser.uid)
+            acceptFriendRequestUseCase(notifId, targetUser.uid).onFailure {
+                mutableState.update { state ->
+                    state.copy(
+                        searchResults = state.searchResults.map { user ->
+                            if (user.uid == targetUser.uid) {
+                                user.copy(relationshipStatus = previousStatus)
+                            } else user
+                        }
+                    )
+                }
+            }
         }
     }
 
     private fun handleRemoveFriend(friendUser: FriendUser) {
+        val previousFriends = state.value.friends
+        val previousStatus = friendUser.relationshipStatus
         mutableState.update { state ->
             state.copy(
                 friends = state.friends.filterNot { it.uid == friendUser.uid },
@@ -148,7 +172,18 @@ class FindFriendsScreenModel(
             )
         }
         screenModelScope.launch {
-            removeFriendUseCase(friendUser.uid)
+            removeFriendUseCase(friendUser.uid).onFailure {
+                mutableState.update { state ->
+                    state.copy(
+                        friends = previousFriends,
+                        searchResults = state.searchResults.map { user ->
+                            if (user.uid == friendUser.uid) {
+                                user.copy(relationshipStatus = previousStatus)
+                            } else user
+                        }
+                    )
+                }
+            }
         }
     }
 }

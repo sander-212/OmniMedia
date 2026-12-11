@@ -1,19 +1,23 @@
 package dev.sander212.omnimedia.features.auth.presentation.verification
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +37,7 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
+import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
 import dev.sander212.omnimedia.features.home.presentation.HomeScreen
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
@@ -45,10 +50,15 @@ class EmailVerificationScreen : Screen {
         val screenModel = getScreenModel<EmailVerificationScreenModel>()
         val state by screenModel.state.collectAsState()
 
-        // Коли email підтверджено, переходимо на головний екран (Home)
         LaunchedEffect(state.isVerified) {
             if (state.isVerified) {
                 navigator.replaceAll(HomeScreen())
+            }
+        }
+
+        LaunchedEffect(state.isSignedOut) {
+            if (state.isSignedOut) {
+                navigator.replaceAll(WelcomeScreen())
             }
         }
 
@@ -68,27 +78,41 @@ private fun EmailVerificationContent(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 24.dp, vertical = 64.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.weight(0.5f))
+        Spacer(modifier = Modifier.height(48.dp))
 
         Icon(
             imageVector = Icons.Default.Email,
-            contentDescription = "Email Sent",
-            modifier = Modifier.size(100.dp),
+            contentDescription = null,
+            modifier = Modifier.size(96.dp),
             tint = MaterialTheme.colorScheme.primary
         )
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
         Text(
             text = stringResource(Res.string.verify_email_title),
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (state.userEmail.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = state.userEmail,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         Text(
             text = stringResource(Res.string.verify_email_desc),
@@ -99,13 +123,33 @@ private fun EmailVerificationContent(
 
         if (state.error != null) {
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = mapErrorMessage(state.error), color = MaterialTheme.colorScheme.error)
+            Text(
+                text = mapErrorMessage(state.error),
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center
+            )
+        } else if (state.notVerifiedYet) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(Res.string.verify_email_not_verified_yet),
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center
+            )
+        } else if (state.resendSuccess) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(Res.string.verify_email_resent_success),
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center
+            )
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.weight(1f, fill = true))
+        Spacer(modifier = Modifier.height(24.dp))
 
         Button(
             onClick = { onEvent(EmailVerificationEvent.OnCheckVerificationClicked) },
+            enabled = !state.isLoading,
             modifier = Modifier.fillMaxWidth().height(56.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -113,15 +157,54 @@ private fun EmailVerificationContent(
             ),
             shape = RoundedCornerShape(50)
         ) {
-            Text(stringResource(Res.string.verify_email_done_button), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            if (state.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    strokeWidth = 2.5.dp
+                )
+            } else {
+                Text(
+                    text = stringResource(Res.string.verify_email_done_button),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         TextButton(
-            onClick = { onEvent(EmailVerificationEvent.OnResendEmailClicked) }
+            onClick = { onEvent(EmailVerificationEvent.OnResendEmailClicked) },
+            enabled = !state.isLoading && state.resendCooldownSeconds == 0
         ) {
-            Text(stringResource(Res.string.verify_email_resend_button), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            val resendLabel = if (state.resendCooldownSeconds > 0) {
+                stringResource(Res.string.verify_email_resend_cooldown, state.resendCooldownSeconds)
+            } else {
+                stringResource(Res.string.verify_email_resend_button)
+            }
+            Text(
+                text = resendLabel,
+                color = if (state.resendCooldownSeconds > 0) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        TextButton(
+            onClick = { onEvent(EmailVerificationEvent.OnSignOutClicked) },
+            enabled = !state.isLoading
+        ) {
+            Text(
+                text = stringResource(Res.string.verify_email_sign_out_button),
+                color = MaterialTheme.colorScheme.secondary,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

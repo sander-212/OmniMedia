@@ -144,7 +144,12 @@ private val AccentEmerald = Color(0xFF34D399)
 private val AccentRose = Color(0xFFF87171)
 private val AccentGold = Color(0xFFFBBF24)
 
-class DiscoverScreen : Screen {
+class DiscoverScreen(
+    private val sessionKey: String = ""
+) : Screen {
+    override val key: cafe.adriel.voyager.core.screen.ScreenKey
+        get() = "tab_discover_$sessionKey"
+
     @OptIn(InternalVoyagerApi::class)
     @Composable
     override fun Content() {
@@ -2221,14 +2226,14 @@ private fun DiscoverMatchedContent(
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val scrollState = rememberScrollState()
-    val cardTopPositions = remember { mutableStateMapOf<Int, Float>() }
+    val cardTopPositions = remember { mutableStateMapOf<String, Float>() }
     val density = LocalDensity.current
     val scrollRevealMarginPx = with(density) { (statusBarTop + 20.dp).toPx() }
 
-    LaunchedEffect(state.highlightedWinnerId, state.surpriseScrollNonce) {
-        val winnerId = state.highlightedWinnerId ?: return@LaunchedEffect
+    LaunchedEffect(state.highlightedWinnerKey, state.surpriseScrollNonce) {
+        val winnerKey = state.highlightedWinnerKey ?: return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        val targetY = cardTopPositions[winnerId] ?: return@LaunchedEffect
+        val targetY = cardTopPositions[winnerKey] ?: return@LaunchedEffect
         val desiredScroll = (targetY - scrollRevealMarginPx)
             .roundToInt()
             .coerceIn(0, scrollState.maxValue)
@@ -2331,9 +2336,9 @@ private fun DiscoverMatchedContent(
 
             // Cinema Showcase Cards (#1, #2, #3)
             state.likedItems.forEachIndexed { index, item ->
-                val isWinner = state.highlightedWinnerId == item.id
-                val isAddedToPlan = item.id in state.addedToPlanIds
-                val isAddingToPlan = item.id in state.addingToPlanIds
+                val isWinner = state.highlightedWinnerKey == item.mediaKey
+                val isAddedToPlan = item.mediaKey in state.addedToPlanKeys
+                val isAddingToPlan = item.mediaKey in state.addingToPlanKeys
                 val scale by animateFloatAsState(
                     if (isWinner) 1.015f else 1f,
                     label = "matchedCardScale"
@@ -2342,7 +2347,7 @@ private fun DiscoverMatchedContent(
                 val cardModifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { coords ->
-                        cardTopPositions[item.id] = coords.positionInParent().y
+                        cardTopPositions[item.mediaKey] = coords.positionInParent().y
                     }
                     .padding(bottom = 14.dp)
                     .graphicsLayer {

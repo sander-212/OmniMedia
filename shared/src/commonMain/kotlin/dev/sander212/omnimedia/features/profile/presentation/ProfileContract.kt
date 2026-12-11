@@ -23,7 +23,8 @@ data class ReviewPreview(
     val text: String,
     val containsSpoilers: Boolean,
     val timeAgo: String,
-    val likes: Int
+    val likes: Int,
+    val isMovie: Boolean = (mediaType == MediaType.MOVIE)
 )
 
 data class ProfileGenreOption(

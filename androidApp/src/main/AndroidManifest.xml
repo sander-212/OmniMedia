@@ -30,7 +30,7 @@
                 <data android:scheme="omnimedia" android:host="party" />
             </intent-filter>
 
-            <!-- Web Deep Links: https://omnimedia-8d0bf.web.app & GitHub Pages -->
+            <!-- Web Deep Links: separate autoVerify filters per host so one unverified host cannot block the others -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -38,9 +38,21 @@
                 <data android:scheme="https" android:host="omnimedia-8d0bf.web.app" android:pathPrefix="/media" />
                 <data android:scheme="https" android:host="omnimedia-8d0bf.web.app" android:pathPrefix="/user" />
                 <data android:scheme="https" android:host="omnimedia-8d0bf.web.app" android:pathPrefix="/party" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="omnimedia-8d0bf.firebaseapp.com" android:pathPrefix="/media" />
                 <data android:scheme="https" android:host="omnimedia-8d0bf.firebaseapp.com" android:pathPrefix="/user" />
                 <data android:scheme="https" android:host="omnimedia-8d0bf.firebaseapp.com" android:pathPrefix="/party" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="sander-212.github.io" android:pathPrefix="/OmniMedia" />
             </intent-filter>
 

@@ -40,6 +40,10 @@
     <string name="verify_email_desc">Ми надіслали посилання для підтвердження на вашу електронну пошту. Перейдіть за ним, щоб активувати акаунт.</string>
     <string name="verify_email_done_button">Я підтвердив(-ла) пошту</string>
     <string name="verify_email_resend_button">Надіслати лист повторно</string>
+    <string name="verify_email_resend_cooldown">Надіслати повторно (%1$dс)</string>
+    <string name="verify_email_not_verified_yet">Пошту ще не підтверджено. Перевірте вхідні та папку «Спам».</string>
+    <string name="verify_email_resent_success">Лист підтвердження надіслано! Перевірте вашу пошту.</string>
+    <string name="verify_email_sign_out_button">Використати інший акаунт</string>
     <string name="error_verify_email_first">Будь ласка, спочатку підтвердіть свій email.</string>
     <!-- AUTHENTICATION (TERMS) -->
     <string name="terms_prefix">Продовжуючи, ви погоджуєтесь з </string>
@@ -481,6 +485,8 @@
     <string name="import_error_empty_list">У цьому профілі немає публічних тайтлів для імпорту.</string>
     <string name="import_error_private">Не вдалося отримати список — можливо, він приватний. Спробуйте файл експорту.</string>
     <string name="import_error_file_parse">У файлі не знайдено розпізнаних назв. Переконайтеся, що файл розпаковано з архіву.</string>
+    <string name="import_error_file_too_large">Обраний файл завеликий (макс. 15 МБ). Оберіть менший файл експорту.</string>
+    <string name="import_error_file_read_failed">Не вдалося прочитати обраний файл. Якщо він у хмарі, спочатку завантажте його на пристрій.</string>
     <string name="import_error_no_matches">Не вдалося знайти ці тайтли в каталозі. Перевірте назви або спробуйте інший файл.</string>
     <string name="import_error_commit_failed">Не вдалося зберегти тайтли. Перевірте інтернет-з’єднання і спробуйте ще раз.</string>
     <string name="import_error_network">Помилка з’єднання під час завантаження списку. Спробуйте ще раз.</string>

@@ -1,4 +1,3 @@
-import org.gradle.declarative.dsl.schema.FqName.Empty.packageName
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -46,7 +45,6 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
-            implementation(libs.compose.uiTooling)
             implementation(libs.androidx.activity.compose)
             implementation(libs.play.services.auth)
             implementation(libs.androidx.credentials)
@@ -93,10 +91,6 @@ kotlin {
     }
 }
 
-dependencies {
-    androidRuntimeClasspath(libs.compose.uiTooling)
-}
-
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
@@ -108,9 +102,23 @@ buildkonfig {
 
     defaultConfigs {
         val tmdbKey = localProperties.getProperty("TMDB_API_KEY")
+            ?.trim()
             ?.takeIf { it.isNotBlank() }
-            ?: System.getenv("TMDB_API_KEY")
+            ?: System.getenv("TMDB_API_KEY")?.trim()?.takeIf { it.isNotBlank() }
             ?: ""
+
+        if (tmdbKey.isBlank()) {
+            val isReleaseBuild = gradle.startParameter.taskNames.any { task ->
+                task.contains("release", ignoreCase = true) ||
+                    task.contains("bundle", ignoreCase = true) ||
+                    task.contains("publish", ignoreCase = true)
+            }
+            if (isReleaseBuild) {
+                error("TMDB_API_KEY is missing! Set TMDB_API_KEY in local.properties or environment variables before building a release.")
+            } else {
+                logger.warn("WARNING: TMDB_API_KEY is empty. TMDb API requests will fail with HTTP 401 until configured in local.properties.")
+            }
+        }
 
         buildConfigField(com.codingfeline.buildkonfig.compiler.FieldSpec.Type.STRING, "TMDB_API_KEY", tmdbKey)
     }

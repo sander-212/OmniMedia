@@ -18,12 +18,14 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -52,7 +55,9 @@ private data class CachedUserProfile(
 )
 
 class UserRepositoryImpl : UserRepository {
+    private val listenerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val _sessionEpoch = MutableStateFlow(0L)
 
     private val _profilesState = MutableStateFlow<Map<String, CachedUserProfile>>(emptyMap())
     private val _missingProfilesState = MutableStateFlow<Map<String, Long>>(emptyMap())
@@ -78,6 +83,9 @@ class UserRepositoryImpl : UserRepository {
         private const val LISTENER_STOP_TIMEOUT_MS = 30_000L
         private const val MAX_AVATAR_DOWNLOAD_BYTES = 15 * 1024 * 1024
         private const val FANOUT_CHUNK_SIZE = 8
+        private const val MAX_SECONDARY_SYNC_DOCS = 100
+        private const val MAX_SHARED_FLOWS = 40
+        private const val MAX_LISTENER_RETRIES = 5L
     }
 
     override fun getCachedUserProfile(uid: String): UserProfile? {
@@ -138,11 +146,13 @@ class UserRepositoryImpl : UserRepository {
     }
 
     override fun clearLocalCache() {
+        _sessionEpoch.update { it + 1L }
+        backgroundScope.coroutineContext.cancelChildren()
         _profilesState.value = emptyMap()
         _missingProfilesState.value = emptyMap()
         _sharedFlows.value = emptyMap()
         _activeListenerUids.value = emptySet()
-        backgroundScope.launch {
+        listenerScope.launch {
             inFlightMutex.withLock {
                 inFlightProfiles.values.forEach { it.cancel() }
                 inFlightProfiles.clear()
@@ -178,7 +188,6 @@ class UserRepositoryImpl : UserRepository {
                     "uid" to uid,
                     "username" to username,
                     "usernameLowercase" to username.trim().lowercase(),
-                    "email" to email,
                     "favoriteGenres" to emptyList<Int>(),
                     "moviesCount" to 0,
                     "seriesCount" to 0,
@@ -300,6 +309,7 @@ class UserRepositoryImpl : UserRepository {
             "usernameLowercase" to cleanUsername.lowercase(),
             "bio" to cleanBio,
             "favoriteGenres" to cleanGenres,
+            "email" to FieldValue.delete,
             "updatedAt" to now
         )
         if (avatarUrl != null) {
@@ -398,89 +408,79 @@ class UserRepositoryImpl : UserRepository {
             deleteStoragePathsSafely(avatarPathsToDelete)
 
             // 2. Delete user's library items in Firestore batches (400 per batch).
-            runCatching {
-                val librarySnap = userDocRef.collection("library").get()
-                librarySnap.documents.chunked(400).forEach { chunk ->
-                    val batch = firestore.batch()
-                    chunk.forEach { doc -> batch.delete(doc.reference) }
-                    batch.commit()
-                }
+            val librarySnap = userDocRef.collection("library").get()
+            librarySnap.documents.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { doc -> batch.delete(doc.reference) }
+                batch.commit()
             }
 
-            // 3. Remove friendship links from friends AND delete user's friends subcollection.
-            runCatching {
-                val friendsSnap = userDocRef.collection("friends").get()
-                friendsSnap.documents.chunked(FANOUT_CHUNK_SIZE).forEach { chunk ->
-                    coroutineScope {
-                        chunk.map { friendDoc ->
-                            async {
-                                val friendUid = friendDoc.id
-                                if (friendUid.isNotBlank()) {
-                                    runCatching {
-                                        firestore.collection("users")
-                                            .document(friendUid)
-                                            .collection("friends")
-                                            .document(uid)
-                                            .delete()
-                                    }
+            // 3. Remove friendship links from friends (best-effort) AND delete user's own friends subcollection.
+            val friendsSnap = userDocRef.collection("friends").get()
+            friendsSnap.documents.chunked(FANOUT_CHUNK_SIZE).forEach { chunk ->
+                coroutineScope {
+                    chunk.map { friendDoc ->
+                        async {
+                            val friendUid = friendDoc.id
+                            if (friendUid.isNotBlank()) {
+                                runCatching {
+                                    firestore.collection("users")
+                                        .document(friendUid)
+                                        .collection("friends")
+                                        .document(uid)
+                                        .delete()
                                 }
                             }
-                        }.awaitAll()
-                    }
-                }
-                friendsSnap.documents.chunked(400).forEach { chunk ->
-                    val batch = firestore.batch()
-                    chunk.forEach { doc -> batch.delete(doc.reference) }
-                    batch.commit()
+                        }
+                    }.awaitAll()
                 }
             }
+            friendsSnap.documents.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { doc -> batch.delete(doc.reference) }
+                batch.commit()
+            }
 
-            // 4. Clean up outgoing friend requests on recipient users AND delete sent_requests subcollection.
-            runCatching {
-                val sentSnap = userDocRef.collection("sent_requests").get()
-                sentSnap.documents.chunked(FANOUT_CHUNK_SIZE).forEach { chunk ->
-                    coroutineScope {
-                        chunk.map { sentDoc ->
-                            async {
-                                val targetUid = sentDoc.id
-                                if (targetUid.isNotBlank()) {
-                                    runCatching {
-                                        firestore.collection("users")
-                                            .document(targetUid)
-                                            .collection("notifications")
-                                            .document("friend_req_$uid")
-                                            .delete()
-                                    }
+            // 4. Clean up outgoing friend requests on recipient users (best-effort) AND delete sent_requests subcollection.
+            val sentSnap = userDocRef.collection("sent_requests").get()
+            sentSnap.documents.chunked(FANOUT_CHUNK_SIZE).forEach { chunk ->
+                coroutineScope {
+                    chunk.map { sentDoc ->
+                        async {
+                            val targetUid = sentDoc.id
+                            if (targetUid.isNotBlank()) {
+                                runCatching {
+                                    firestore.collection("users")
+                                        .document(targetUid)
+                                        .collection("notifications")
+                                        .document("friend_req_$uid")
+                                        .delete()
                                 }
                             }
-                        }.awaitAll()
-                    }
+                        }
+                    }.awaitAll()
                 }
-                sentSnap.documents.chunked(400).forEach { chunk ->
-                    val batch = firestore.batch()
-                    chunk.forEach { doc -> batch.delete(doc.reference) }
-                    batch.commit()
-                }
+            }
+            sentSnap.documents.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { doc -> batch.delete(doc.reference) }
+                batch.commit()
             }
 
             // 5. Delete user's incoming notifications subcollection.
-            runCatching {
-                val notifSnap = userDocRef.collection("notifications").get()
-                notifSnap.documents.chunked(400).forEach { chunk ->
-                    val batch = firestore.batch()
-                    chunk.forEach { doc -> batch.delete(doc.reference) }
-                    batch.commit()
-                }
+            val notifSnap = userDocRef.collection("notifications").get()
+            notifSnap.documents.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { doc -> batch.delete(doc.reference) }
+                batch.commit()
             }
 
             // 6. Clean up any remaining docs in users/{uid}/reviews (in case any were missed).
-            runCatching {
-                val leftoverReviewsSnap = userDocRef.collection("reviews").get()
-                leftoverReviewsSnap.documents.chunked(400).forEach { chunk ->
-                    val batch = firestore.batch()
-                    chunk.forEach { doc -> batch.delete(doc.reference) }
-                    batch.commit()
-                }
+            val leftoverReviewsSnap = userDocRef.collection("reviews").get()
+            leftoverReviewsSnap.documents.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { doc -> batch.delete(doc.reference) }
+                batch.commit()
             }
 
             // 7. Delete the root user profile document and clear caches.
@@ -488,6 +488,8 @@ class UserRepositoryImpl : UserRepository {
             clearLocalCache()
 
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -513,6 +515,7 @@ class UserRepositoryImpl : UserRepository {
             }
         }
 
+        val requestEpoch = _sessionEpoch.value
         val deferred = inFlightMutex.withLock {
             val existing = inFlightProfiles[uid]
             if (!forceRefresh && existing != null && existing.isActive) {
@@ -530,12 +533,18 @@ class UserRepositoryImpl : UserRepository {
 
                         if (snapshot.exists) {
                             val userProfile = parseUserProfile(uid, snapshot)
-                            putInCache(userProfile, Clock.System.now().toEpochMilliseconds())
+                            if (_sessionEpoch.value == requestEpoch) {
+                                putInCache(userProfile, Clock.System.now().toEpochMilliseconds())
+                            }
                             Result.success(userProfile)
                         } else {
-                            markProfileMissing(uid)
+                            if (_sessionEpoch.value == requestEpoch) {
+                                markProfileMissing(uid)
+                            }
                             Result.failure(UserProfileNotFoundException())
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         _profilesState.value[uid]?.let { stale ->
                             Result.success(stale.profile)
@@ -658,6 +667,7 @@ class UserRepositoryImpl : UserRepository {
                         .collection("users")
                         .document(uid)
                         .collection("reviews")
+                        .limit(MAX_SECONDARY_SYNC_DOCS)
                         .get()
 
                     if (userReviewsSnap.documents.isNotEmpty()) {
@@ -704,6 +714,7 @@ class UserRepositoryImpl : UserRepository {
                         .collection("users")
                         .document(uid)
                         .collection("friends")
+                        .limit(MAX_SECONDARY_SYNC_DOCS)
                         .get()
 
                     if (friendsSnap.documents.isNotEmpty()) {
@@ -749,13 +760,23 @@ class UserRepositoryImpl : UserRepository {
                 current
             } else {
                 winner = created
-                current + (uid to created)
+                val next = current.toMutableMap()
+                if (next.size >= MAX_SHARED_FLOWS) {
+                    val currentAuthUid = Firebase.auth.currentUser?.uid
+                    val active = _activeListenerUids.value
+                    val evictKey = next.keys.firstOrNull { it != currentAuthUid && it !in active }
+                        ?: next.keys.firstOrNull { it != currentAuthUid }
+                    if (evictKey != null) next.remove(evictKey)
+                }
+                next[uid] = created
+                next
             }
         }
         return winner
     }
 
     private fun createSharedProfileFlow(uid: String): SharedFlow<UserProfile?> {
+        val flowEpoch = _sessionEpoch.value
         return Firebase.firestore
             .collection("users")
             .document(uid)
@@ -766,19 +787,33 @@ class UserRepositoryImpl : UserRepository {
                     val now = Clock.System.now().toEpochMilliseconds()
                     val existing = _profilesState.value[uid]?.profile
                     if (existing == null || parsed.updatedAt >= existing.updatedAt) {
-                        putInCache(parsed, now)
+                        if (_sessionEpoch.value == flowEpoch) {
+                            putInCache(parsed, now)
+                        }
                         parsed
                     } else {
                         existing
                     }
                 } else {
-                    markProfileMissing(uid)
+                    if (_sessionEpoch.value == flowEpoch) {
+                        markProfileMissing(uid)
+                    }
                     null
                 }
             }
             .onStart {
-                _activeListenerUids.update { it + uid }
-                _profilesState.value[uid]?.profile?.let { emit(it) }
+                if (_sessionEpoch.value == flowEpoch) {
+                    _activeListenerUids.update { it + uid }
+                    _profilesState.value[uid]?.profile?.let { emit(it) }
+                }
+            }
+            .retryWhen { cause, attempt ->
+                if (cause is CancellationException || attempt >= MAX_LISTENER_RETRIES || _sessionEpoch.value != flowEpoch) {
+                    false
+                } else {
+                    delay(1_000L * (1L shl attempt.toInt().coerceAtMost(4)))
+                    true
+                }
             }
             .catch {
                 emit(_profilesState.value[uid]?.profile)
@@ -787,7 +822,7 @@ class UserRepositoryImpl : UserRepository {
                 _activeListenerUids.update { it - uid }
             }
             .shareIn(
-                scope = backgroundScope,
+                scope = listenerScope,
                 started = SharingStarted.WhileSubscribed(
                     stopTimeoutMillis = LISTENER_STOP_TIMEOUT_MS,
                     replayExpirationMillis = LISTENER_STOP_TIMEOUT_MS
@@ -811,7 +846,11 @@ class UserRepositoryImpl : UserRepository {
 
     private fun parseUserProfile(uid: String, snapshot: DocumentSnapshot): UserProfile {
         val username = runCatching { snapshot.get<String>("username") }.getOrNull().orEmpty()
-        val email = runCatching { snapshot.get<String>("email") }.getOrNull().orEmpty()
+        val email = if (Firebase.auth.currentUser?.uid == uid) {
+            Firebase.auth.currentUser?.email.orEmpty()
+        } else {
+            ""
+        }
         val bio = runCatching { snapshot.get<String>("bio") }.getOrNull()?.takeIf { it.isNotBlank() }
         val avatarUrl = runCatching { snapshot.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
         val avatarStoragePath = runCatching { snapshot.get<String>("avatarStoragePath") }

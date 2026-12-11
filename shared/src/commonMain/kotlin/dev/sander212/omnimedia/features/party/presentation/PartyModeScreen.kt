@@ -16,6 +16,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,10 +32,12 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.internal.BackHandler
+import dev.sander212.omnimedia.core.ui.utils.NavigationBackGuard
 import dev.sander212.omnimedia.features.media.presentation.detail.MediaDetailScreen
 import dev.sander212.omnimedia.features.party.presentation.components.PartyAccentDeepBlue
 import dev.sander212.omnimedia.features.party.presentation.components.PartyAccentEmerald
@@ -54,8 +57,7 @@ data class PartyModeScreen(
     val initialRoomCode: String? = null
 ) : Screen {
 
-    override val key: ScreenKey
-        get() = "party_mode_${initialRoomCode.orEmpty()}"
+    override val key: ScreenKey = uniqueScreenKey
 
     @OptIn(InternalVoyagerApi::class)
     @Composable
@@ -79,6 +81,12 @@ data class PartyModeScreen(
         }
 
         val isInsideRoom = state.stage != PartyStage.ENTRY && state.room != null
+        DisposableEffect(isInsideRoom) {
+            NavigationBackGuard.setBlocked("party_room", isInsideRoom)
+            onDispose {
+                NavigationBackGuard.setBlocked("party_room", false)
+            }
+        }
         BackHandler(enabled = isInsideRoom) {
             screenModel.onEvent(PartyEvent.OnSetLeaveConfirmVisible(true))
         }

@@ -10,8 +10,9 @@ class GetMediaReviewsUseCase(
 ) {
     suspend operator fun invoke(
         mediaId: Int,
-        mediaType: MediaType
+        mediaType: MediaType,
+        isMovie: Boolean = (mediaType == MediaType.MOVIE)
     ): Result<Pair<OmniRatingSummary, List<MediaReview>>> {
-        return reviewRepository.getMediaReviewsAndRating(mediaId, mediaType)
+        return reviewRepository.getMediaReviewsAndRating(mediaId, mediaType, isMovie)
     }
 }

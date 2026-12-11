@@ -9,6 +9,8 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.delay
 
 class LetterboxdRssClient(
     private val httpClient: HttpClient
@@ -19,22 +21,40 @@ class LetterboxdRssClient(
     ): ParsedSourceBatch {
         val cleanUsername = rawUsername.trim()
             .removePrefix("@")
-            .removePrefix("https://letterboxd.com/")
-            .removePrefix("http://letterboxd.com/")
-            .removePrefix("https://boxd.it/")
+            .replace(Regex("""^https?://""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^www\.""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:letterboxd\.com|boxd\.it)/""", RegexOption.IGNORE_CASE), "")
             .substringBefore("/")
+            .substringBefore("?")
             .trim()
 
         if (cleanUsername.isBlank()) {
             throw ImportSourceException(ImportErrorCode.USER_NOT_FOUND, "Empty username")
         }
 
-        val response = httpClient.get("https://letterboxd.com/$cleanUsername/rss/") {
+        val encodedUsername = cleanUsername.encodeURLPathPart()
+        suspend fun fetchFeed() = httpClient.get("https://letterboxd.com/$encodedUsername/rss/") {
             header(HttpHeaders.Accept, "application/rss+xml, application/xml, text/xml")
+        }
+
+        var response = fetchFeed()
+        var retryAttempt = 0
+        while (response.status == HttpStatusCode.TooManyRequests && retryAttempt < 2) {
+            retryAttempt++
+            val waitSeconds = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()
+                ?: (retryAttempt * 2L)
+            delay(waitSeconds.coerceIn(1L, 8L) * 1_000L)
+            response = fetchFeed()
         }
 
         if (response.status == HttpStatusCode.NotFound) {
             throw ImportSourceException(ImportErrorCode.USER_NOT_FOUND, "Letterboxd profile not found")
+        }
+        if (response.status == HttpStatusCode.TooManyRequests || response.status.value >= 500) {
+            throw ImportSourceException(
+                ImportErrorCode.NETWORK_ERROR,
+                "Letterboxd temporarily unavailable (HTTP ${response.status.value})"
+            )
         }
         if (response.status.value !in 200..299) {
             throw ImportSourceException(

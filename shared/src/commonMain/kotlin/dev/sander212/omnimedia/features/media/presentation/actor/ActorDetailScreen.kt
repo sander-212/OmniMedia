@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -52,8 +53,7 @@ data class ActorDetailScreen(
     val initialImageUrl: String? = null
 ) : Screen {
 
-    override val key: ScreenKey
-        get() = "actor_detail_$actorId"
+    override val key: ScreenKey = uniqueScreenKey
 
     @Composable
     override fun Content() {

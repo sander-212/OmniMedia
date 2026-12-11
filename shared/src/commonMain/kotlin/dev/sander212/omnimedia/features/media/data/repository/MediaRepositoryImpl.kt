@@ -14,6 +14,7 @@ import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponseD
 import dev.sander212.omnimedia.features.media.domain.model.ActorCredit
 import dev.sander212.omnimedia.features.media.domain.model.ActorDetail
 import dev.sander212.omnimedia.features.media.domain.model.MediaDetail
+import dev.sander212.omnimedia.features.media.domain.model.MediaKey
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.media.domain.model.SearchFilters
@@ -23,6 +24,8 @@ import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -66,11 +69,23 @@ class MediaRepositoryImpl(
     }
 
     private val ANIME_KEYWORD = "210024"
-    private val ADULT_KEYWORDS = "209714|11059|195669"
+    // Verified TMDb keyword IDs: hentai (198385), ecchi (195669), erotica (325693), softcore (155477)
+    private val ADULT_KEYWORDS = "198385|195669|325693|155477"
     private val ANIME_AND_ADULT_KEYWORDS = "$ANIME_KEYWORD|$ADULT_KEYWORDS"
+    // Verified mature keywords for G/PG exclusions & R/TV-MA anime:
+    // horror (315058), supernatural horror (256183), psychological horror (295907),
+    // demonic possession (161261), serial killer (10714), psychological thriller (12565), gore (10292)
+    private val MATURE_CERT_KEYWORDS = listOf("315058", "256183", "295907", "161261", "10714", "12565", "10292")
 
     private val ANIME_EXCLUDED_GENRES_SET = setOf(10767, 10764, 10763, 99)
     private val ANIME_EXCLUDED_TV_GENRES = "10767|10764|10763|99"
+    private val DARK_MATURE_GENRE_IDS = setOf(27, 53, 80, 10752)
+
+    private fun shouldExcludeKidsFamily(selectedGenres: Set<Int>): Boolean {
+        return selectedGenres.any { it in DARK_MATURE_GENRE_IDS } &&
+            10762 !in selectedGenres &&
+            10751 !in selectedGenres
+    }
 
     private fun isAnimeDto(dto: MediaListResponseDto): Boolean {
         return dto.originalLanguage == "ja" && dto.genreIds?.contains(16) == true
@@ -105,9 +120,9 @@ class MediaRepositoryImpl(
         preferCyrillicTitle: Boolean
     ): List<MediaListResponseDto> {
         if (fallbackList.isEmpty()) return baseList
-        val fallbackMap = fallbackList.associateBy { it.id }
+        val fallbackMap = fallbackList.associateBy { MediaKey.canonical(it.id, it.title != null) }
         return baseList.map { dto ->
-            val fb = fallbackMap[dto.id] ?: return@map dto
+            val fb = fallbackMap[MediaKey.canonical(dto.id, dto.title != null)] ?: return@map dto
             val rawTitle = dto.title ?: dto.name ?: ""
             val fbTitle = fb.title ?: fb.name ?: ""
             val shouldUseFallbackTitle = if (preferCyrillicTitle) {
@@ -159,6 +174,8 @@ class MediaRepositoryImpl(
                     url.parameters["language"] = "ru-RU"
                 }.body<MediaListResponse>().results
                 mergeDtosWithFallback(primaryResults, ruResults, preferCyrillicTitle = true)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 primaryResults
             }
@@ -185,6 +202,8 @@ class MediaRepositoryImpl(
                 url.parameters["language"] = "en-US"
             }.body<MediaListResponse>().results
             mergeDtosWithFallback(afterRu, enResults, preferCyrillicTitle = false)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             afterRu
         }
@@ -215,17 +234,22 @@ class MediaRepositoryImpl(
 
     private fun mapToTvKeywords(genres: Set<Int>): String? {
         val keywordIds = mutableListOf<String>()
-        if (10749 in genres) { // Romance
-            keywordIds.addAll(listOf("9840", "267998", "14636", "195722", "255259"))
+        if (10749 in genres) {
+            // Romance: romance, romantic comedy, love triangle, first love
+            keywordIds.addAll(listOf("9840", "389245", "128", "157303"))
         }
-        if (27 in genres) { // Horror
-            keywordIds.addAll(listOf("315058", "6152", "161261", "12377", "13141", "256183"))
+        if (27 in genres) {
+            // Horror: horror, supernatural horror, psychological horror, survival horror,
+            // slasher, demonic possession, zombie, body horror
+            keywordIds.addAll(listOf("315058", "256183", "295907", "50009", "12339", "161261", "12377", "283085"))
         }
-        if (36 in genres) { // History
-            keywordIds.addAll(listOf("15060", "210608", "1462", "233450", "5091"))
+        if (36 in genres) {
+            // History: period drama, historical, historical fiction, samurai, world war ii
+            keywordIds.addAll(listOf("15060", "15126", "12995", "1462", "1956"))
         }
-        if (10402 in genres) { // Music
-            keywordIds.addAll(listOf("6029", "4344", "18001", "241738", "196205", "162795"))
+        if (10402 in genres) {
+            // Music: music, musical, concert, rock band, band, musician, singer, idol
+            keywordIds.addAll(listOf("283297", "4344", "6029", "18001", "311916", "4048", "10229", "287664"))
         }
         return keywordIds.distinct().joinToString("|").takeIf { it.isNotEmpty() }
     }
@@ -238,7 +262,7 @@ class MediaRepositoryImpl(
                 10752 -> listOf(10768)
                 53 -> listOf(9648, 80, 10759) // Thriller on TV -> Mystery, Crime, Action & Adventure
                 10749 -> listOf(18, 35)       // Romance -> Drama, Comedy
-                27 -> listOf(9648, 10765)     // Horror -> Mystery, Sci-Fi & Fantasy
+                27 -> listOf(9648)            // Horror -> Mystery only (never broad Sci-Fi & Fantasy 10765)
                 36 -> listOf(10768, 18)       // History -> War & Politics, Drama
                 10402 -> listOf(35, 18)       // Music -> Comedy, Drama
                 else -> listOf(id)
@@ -249,13 +273,16 @@ class MediaRepositoryImpl(
     private fun matchesClientSideGenres(dtoGenreIds: List<Int>?, selectedGenres: Set<Int>): Boolean {
         if (selectedGenres.isEmpty()) return true
         val actualIds = dtoGenreIds?.toSet() ?: return false
+        if (shouldExcludeKidsFamily(selectedGenres) && (10762 in actualIds || 10751 in actualIds)) {
+            return false
+        }
         return selectedGenres.any { selected ->
             val equivalents = when (selected) {
                 28, 12 -> setOf(selected, 10759)
                 14, 878 -> setOf(selected, 10765)
                 10752 -> setOf(10752, 10768)
                 53 -> setOf(53, 9648, 80, 10759)
-                27 -> setOf(27, 9648, 10765)
+                27 -> setOf(27, 9648)
                 10749 -> setOf(10749, 18, 35)
                 36 -> setOf(36, 10768, 18)
                 10402 -> setOf(10402, 35, 18)
@@ -331,6 +358,8 @@ class MediaRepositoryImpl(
                 val items = loader()
                 putCachedList(key, items)
                 Result.success(items)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(e)
             } finally {
@@ -403,7 +432,7 @@ class MediaRepositoryImpl(
 
                 (tvAnime + movieAnime)
                     .filter { isSafeTitle(it) && isValidAnimeItem(it) }
-                    .distinctBy { it.id }
+                    .distinctBy { MediaKey.canonical(it.id, it.title != null) }
                     .sortedByDescending { it.popularity ?: 0.0 }
                     .take(20)
                     .map { it.toDomain() }
@@ -412,16 +441,33 @@ class MediaRepositoryImpl(
         }
     }
 
+    private sealed interface DetailFetchResult<out T> {
+        data class Success<T>(val dto: T) : DetailFetchResult<T>
+        data object NotFound : DetailFetchResult<Nothing>
+        data class Failure(val error: Exception) : DetailFetchResult<Nothing>
+    }
+
     private suspend fun fetchSingleMediaDetailDto(
         path: String,
         videoLangs: String
-    ): MediaDetailDto? {
+    ): DetailFetchResult<MediaDetailDto> {
         val httpResponse = httpClient.get(path) {
             parameter("append_to_response", "credits,videos,translations")
             parameter("include_video_language", videoLangs)
         }
-        if (httpResponse.status.value !in 200..299) return null
-        return runCatching { httpResponse.body<MediaDetailDto>() }.getOrNull()
+        return when {
+            httpResponse.status == HttpStatusCode.NotFound -> DetailFetchResult.NotFound
+            httpResponse.status.value !in 200..299 -> DetailFetchResult.Failure(
+                Exception("TMDb request failed with HTTP ${httpResponse.status.value} for $path")
+            )
+            else -> try {
+                DetailFetchResult.Success(httpResponse.body<MediaDetailDto>())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DetailFetchResult.Failure(e)
+            }
+        }
     }
 
     override suspend fun getMediaDetails(id: Int, isMovie: Boolean): Result<MediaDetail> {
@@ -438,9 +484,15 @@ class MediaRepositoryImpl(
             val fallbackPath = if (isMovie) "tv/$id" else "movie/$id"
             val videoLangs = if (isUkrainianOrRussianLocale()) "uk,ru,en,ja,null" else "en,ja,null"
 
-            val response = fetchSingleMediaDetailDto(primaryPath, videoLangs)
-                ?: fetchSingleMediaDetailDto(fallbackPath, videoLangs)
-                ?: throw Exception("Media not found on TMDb (id=$id)")
+            val response = when (val primary = fetchSingleMediaDetailDto(primaryPath, videoLangs)) {
+                is DetailFetchResult.Success -> primary.dto
+                is DetailFetchResult.Failure -> throw primary.error
+                DetailFetchResult.NotFound -> when (val fallback = fetchSingleMediaDetailDto(fallbackPath, videoLangs)) {
+                    is DetailFetchResult.Success -> fallback.dto
+                    is DetailFetchResult.Failure -> throw fallback.error
+                    DetailFetchResult.NotFound -> throw Exception("Media not found on TMDb (id=$id)")
+                }
+            }
 
             val domain = response.toDomain()
             if (detailCache.size >= MAX_DETAIL_CACHE_SIZE) {
@@ -449,20 +501,33 @@ class MediaRepositoryImpl(
             }
             detailCache[cacheKey] = CachedEntry(domain, Clock.System.now().toEpochMilliseconds())
             Result.success(domain)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private suspend fun fetchActorDetailDto(actorId: Int, languageOverride: String? = null): ActorDetailDto? {
+    private suspend fun fetchActorDetailDto(actorId: Int, languageOverride: String? = null): DetailFetchResult<ActorDetailDto> {
         val httpResponse = httpClient.get("person/$actorId") {
             parameter("append_to_response", "combined_credits")
             if (languageOverride != null) {
                 url.parameters["language"] = languageOverride
             }
         }
-        if (httpResponse.status.value !in 200..299) return null
-        return runCatching { httpResponse.body<ActorDetailDto>() }.getOrNull()
+        return when {
+            httpResponse.status == HttpStatusCode.NotFound -> DetailFetchResult.NotFound
+            httpResponse.status.value !in 200..299 -> DetailFetchResult.Failure(
+                Exception("TMDb request failed with HTTP ${httpResponse.status.value} for person/$actorId")
+            )
+            else -> try {
+                DetailFetchResult.Success(httpResponse.body<ActorDetailDto>())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DetailFetchResult.Failure(e)
+            }
+        }
     }
 
     override suspend fun getActorDetail(actorId: Int): Result<ActorDetail> {
@@ -476,8 +541,11 @@ class MediaRepositoryImpl(
         }
 
         return try {
-            val primaryDto = fetchActorDetailDto(actorId)
-                ?: throw Exception("Actor not found on TMDb (id=$actorId)")
+            val primaryDto = when (val primary = fetchActorDetailDto(actorId)) {
+                is DetailFetchResult.Success -> primary.dto
+                is DetailFetchResult.Failure -> throw primary.error
+                DetailFetchResult.NotFound -> throw Exception("Actor not found on TMDb (id=$actorId)")
+            }
 
             val isUkOrRu = isUkrainianOrRussianLocale()
             val primaryCast = primaryDto.combinedCredits?.cast.orEmpty()
@@ -490,8 +558,24 @@ class MediaRepositoryImpl(
                     }
                 if (needsFallback) {
                     coroutineScope {
-                        val ruDeferred = async { runCatching { fetchActorDetailDto(actorId, "ru-RU") }.getOrNull() }
-                        val enDeferred = async { runCatching { fetchActorDetailDto(actorId, "en-US") }.getOrNull() }
+                        val ruDeferred = async {
+                            try {
+                                (fetchActorDetailDto(actorId, "ru-RU") as? DetailFetchResult.Success)?.dto
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                        val enDeferred = async {
+                            try {
+                                (fetchActorDetailDto(actorId, "en-US") as? DetailFetchResult.Success)?.dto
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
                         ruDeferred.await() to enDeferred.await()
                     }
                 } else {
@@ -617,7 +701,7 @@ class MediaRepositoryImpl(
             // Deduplicate multi-role credits for the same movie/series, keeping the strongest entry.
             val dedupedByMedia = linkedMapOf<String, ActorCredit>()
             for (credit in rawCredits) {
-                val mediaKey = "${credit.media.mediaType.name}_${credit.media.id}"
+                val mediaKey = credit.media.canonicalKey
                 val existing = dedupedByMedia[mediaKey]
                 if (existing == null) {
                     dedupedByMedia[mediaKey] = credit
@@ -660,6 +744,8 @@ class MediaRepositoryImpl(
             }
             actorCache[cacheKey] = CachedEntry(domain, Clock.System.now().toEpochMilliseconds())
             Result.success(domain)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -687,35 +773,52 @@ class MediaRepositoryImpl(
                 MediaType.ANIME -> coroutineScope {
                     val tvDeferred = async {
                         try {
-                            fetchListWithFallback("discover/tv") {
-                                parameter("page", page)
-                                parameter("with_genres", "16")
-                                parameter("without_genres", ANIME_EXCLUDED_TV_GENRES)
-                                parameter("with_original_language", "ja")
-                                parameter("without_keywords", ADULT_KEYWORDS)
-                                parameter("sort_by", "popularity.desc")
-                                parameter("include_adult", "false")
-                                parameter("vote_count.gte", "30")
-                            }
-                        } catch (e: Exception) { emptyList() }
+                            Result.success(
+                                fetchListWithFallback("discover/tv") {
+                                    parameter("page", page)
+                                    parameter("with_genres", "16")
+                                    parameter("without_genres", ANIME_EXCLUDED_TV_GENRES)
+                                    parameter("with_original_language", "ja")
+                                    parameter("without_keywords", ADULT_KEYWORDS)
+                                    parameter("sort_by", "popularity.desc")
+                                    parameter("include_adult", "false")
+                                    parameter("vote_count.gte", "30")
+                                }
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
                     }
                     val movieDeferred = async {
                         try {
-                            fetchListWithFallback("discover/movie") {
-                                parameter("page", page)
-                                parameter("with_genres", "16")
-                                parameter("without_genres", "99")
-                                parameter("with_original_language", "ja")
-                                parameter("without_keywords", ADULT_KEYWORDS)
-                                parameter("sort_by", "popularity.desc")
-                                parameter("include_adult", "false")
-                                parameter("vote_count.gte", "30")
-                            }
-                        } catch (e: Exception) { emptyList() }
+                            Result.success(
+                                fetchListWithFallback("discover/movie") {
+                                    parameter("page", page)
+                                    parameter("with_genres", "16")
+                                    parameter("without_genres", "99")
+                                    parameter("with_original_language", "ja")
+                                    parameter("without_keywords", ADULT_KEYWORDS)
+                                    parameter("sort_by", "popularity.desc")
+                                    parameter("include_adult", "false")
+                                    parameter("vote_count.gte", "30")
+                                }
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
                     }
-                    (tvDeferred.await() + movieDeferred.await())
+                    val tvResult = tvDeferred.await()
+                    val movieResult = movieDeferred.await()
+                    if (tvResult.isFailure && movieResult.isFailure) {
+                        throw tvResult.exceptionOrNull() ?: movieResult.exceptionOrNull()!!
+                    }
+                    (tvResult.getOrDefault(emptyList()) + movieResult.getOrDefault(emptyList()))
                         .filter { isValidAnimeItem(it) }
-                        .distinctBy { it.id }
+                        .distinctBy { MediaKey.canonical(it.id, it.title != null) }
                         .sortedByDescending { it.popularity ?: 0.0 }
                 }
             }
@@ -724,6 +827,8 @@ class MediaRepositoryImpl(
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
             Result.success(items)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -750,50 +855,78 @@ class MediaRepositoryImpl(
                 val movieGenres = mapToMovieGenres(genreSet)
                 val tvDirectGenres = mapToTvDirectGenres(genreSet)
                 val tvKeywords = mapToTvKeywords(genreSet)
+                val excludeKidsFamily = shouldExcludeKidsFamily(genreSet)
 
                 val tvDeferred = async {
                     try {
-                        fetchListWithFallback("discover/tv") {
-                            if (genreId == 53) {
-                                parameter("with_genres", "9648|80")
-                            } else if (tvDirectGenres.isNotEmpty()) {
-                                parameter("with_genres", tvDirectGenres.joinToString(","))
+                        Result.success(
+                            fetchListWithFallback("discover/tv") {
+                                if (genreId == 53) {
+                                    parameter("with_genres", "9648|80")
+                                } else if (tvDirectGenres.isNotEmpty()) {
+                                    parameter("with_genres", tvDirectGenres.joinToString(","))
+                                }
+                                if (tvKeywords != null) {
+                                    parameter("with_keywords", tvKeywords)
+                                }
+                                if (excludeKidsFamily) {
+                                    parameter("without_genres", "10762|10751")
+                                }
+                                parameter("page", page)
+                                parameter("sort_by", "popularity.desc")
+                                parameter("include_adult", "false")
+                                parameter("without_keywords", ADULT_KEYWORDS)
                             }
-                            if (tvKeywords != null) {
-                                parameter("with_keywords", tvKeywords)
-                            }
-                            parameter("page", page)
-                            parameter("sort_by", "popularity.desc")
-                            parameter("include_adult", "false")
-                            parameter("without_keywords", ADULT_KEYWORDS)
-                        }
-                    } catch (e: Exception) { emptyList() }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
                 }
-                val movieDeferred = async {
-                    if (movieGenres.isEmpty()) return@async emptyList<MediaListResponseDto>()
+                val movieDeferred = async<Result<List<MediaListResponseDto>>?> {
+                    if (movieGenres.isEmpty()) return@async null
                     try {
-                        fetchListWithFallback("discover/movie") {
-                            parameter("with_genres", movieGenres.joinToString(","))
-                            parameter("page", page)
-                            parameter("sort_by", "popularity.desc")
-                            parameter("include_adult", "false")
-                            parameter("without_keywords", ADULT_KEYWORDS)
-                        }
-                    } catch (e: Exception) { emptyList() }
+                        Result.success(
+                            fetchListWithFallback("discover/movie") {
+                                parameter("with_genres", movieGenres.joinToString(","))
+                                if (excludeKidsFamily) {
+                                    parameter("without_genres", "10751")
+                                }
+                                parameter("page", page)
+                                parameter("sort_by", "popularity.desc")
+                                parameter("include_adult", "false")
+                                parameter("without_keywords", ADULT_KEYWORDS)
+                            }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
                 }
 
-                val tvResults = tvDeferred.await()
-                val movieResults = movieDeferred.await()
+                val tvResult = tvDeferred.await()
+                val movieResult = movieDeferred.await()
+                val executed = listOfNotNull(tvResult, movieResult)
+                if (executed.isNotEmpty() && executed.all { it.isFailure }) {
+                    return@coroutineScope Result.failure(executed.first().exceptionOrNull()!!)
+                }
+
+                val tvResults = tvResult.getOrDefault(emptyList())
+                val movieResults = movieResult?.getOrDefault(emptyList()).orEmpty()
 
                 val combined = (tvResults + movieResults)
                     .filter { isSafeTitle(it) }
-                    .distinctBy { it.id }
+                    .distinctBy { MediaKey.canonical(it.id, it.title != null) }
                     .sortedByDescending { it.popularity ?: 0.0 }
                     .map { it.toDomain() }
                     .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") && (it.rating.toDoubleOrNull() ?: 0.0) > 0.0 }
 
                 Result.success(combined)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -831,6 +964,8 @@ class MediaRepositoryImpl(
                             parameter("include_adult", "false")
                             url.parameters["language"] = "en-US"
                         }.body<MediaListResponse>().results
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         emptyList()
                     }
@@ -860,8 +995,11 @@ class MediaRepositoryImpl(
                         else -> rawCert
                     }
 
+                    val excludeKidsFamily = shouldExcludeKidsFamily(selectedGenres)
+
                     val movieWithoutGenres = buildSet {
                         if (categoryIndex == 3) add(99)
+                        if (excludeKidsFamily) add(10751)
                         when (rawCert) {
                             "G", "TV-G" -> addAll(setOf(27, 53, 80, 10752) - selectedGenres)
                             "PG", "TV-PG" -> addAll(setOf(27, 80) - selectedGenres)
@@ -871,6 +1009,7 @@ class MediaRepositoryImpl(
 
                     val tvWithoutGenres = buildSet {
                         if (categoryIndex == 3) addAll(ANIME_EXCLUDED_GENRES_SET)
+                        if (excludeKidsFamily) addAll(setOf(10762, 10751))
                         when (rawCert) {
                             "G", "TV-G" -> addAll(setOf(80, 9648, 10768) - tvDirectGenres)
                             "PG", "TV-PG" -> addAll(setOf(80, 10768) - tvDirectGenres)
@@ -883,12 +1022,12 @@ class MediaRepositoryImpl(
                         if (categoryIndex == 2) add(ANIME_KEYWORD)
                         addAll(ADULT_KEYWORDS.split("|"))
                         when (rawCert) {
-                            "G", "TV-G", "PG", "TV-PG" -> addAll(listOf("315058", "9714", "10714", "12565", "256183"))
+                            "G", "TV-G", "PG", "TV-PG" -> addAll(MATURE_CERT_KEYWORDS)
                         }
                     }.distinct().joinToString("|")
 
-                    val movieDeferred = async {
-                        if (categoryIndex == 2 || hasOnlyTvGenres) return@async emptyList<MediaListResponseDto>()
+                    val movieDeferred = async<Result<List<MediaListResponseDto>>?> {
+                        if (categoryIndex == 2 || hasOnlyTvGenres) return@async null
                         try {
                             suspend fun queryMovies(
                                 genreParam: String?,
@@ -957,18 +1096,21 @@ class MediaRepositoryImpl(
                                 results = (results + broader).distinctBy { it.id }
                             }
 
-                            if (categoryIndex == 1) {
+                            val finalMovies = if (categoryIndex == 1) {
                                 results.filter { !isAnimeDto(it) }
                             } else {
                                 results
                             }
+                            Result.success(finalMovies)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
-                            emptyList()
+                            Result.failure(e)
                         }
                     }
 
-                    val tvDeferred = async {
-                        if (categoryIndex == 1) return@async emptyList<MediaListResponseDto>()
+                    val tvDeferred = async<Result<List<MediaListResponseDto>>?> {
+                        if (categoryIndex == 1) return@async null
                         try {
                             suspend fun queryTv(
                                 genreParam: String?,
@@ -1016,17 +1158,22 @@ class MediaRepositoryImpl(
 
                             if (categoryIndex == 3 && results.size < 10) {
                                 if (selectedGenres.isEmpty() && rawCert in setOf("R", "NC-17", "TV-MA")) {
-                                    val actionMature = queryTv("16,10759", keywordParam = "315058|6152|161261|9714|12565|256183")
+                                    val actionMature = queryTv("16,10759", keywordParam = MATURE_CERT_KEYWORDS.joinToString("|"))
                                     val crimeMature = queryTv("16,80", keywordParam = null)
                                     results = (results + actionMature + crimeMature).distinctBy { it.id }
                                 } else if (53 in selectedGenres) {
                                     val crimeAnime = queryTv("16,80", tvKeywords)
                                     val actionThrillerAnime = queryTv("16,10759", tvKeywords)
                                     results = (results + crimeAnime + actionThrillerAnime).distinctBy { it.id }
+                                } else if (tvKeywords != null && tvDirectGenres.isNotEmpty() && results.size < 6) {
+                                    // Keep strict genre keywords while relaxing secondary direct genre intersection
+                                    val keywordOnlyAnime = queryTv("16", tvKeywords)
+                                    results = (results + keywordOnlyAnime).distinctBy { it.id }
                                 }
                             }
 
-                            if (results.size < 6 && (tvKeywords != null || selectedGenres.isNotEmpty())) {
+                            val shouldAllowUntaggedFallback = tvKeywords == null || (page == 1 && results.isEmpty())
+                            if (results.size < 6 && shouldAllowUntaggedFallback && (tvKeywords != null || selectedGenres.isNotEmpty())) {
                                 if (categoryIndex == 3) {
                                     val fallbackGenresList = tvFallbackGenres.map { g -> queryTv("16,$g", keywordParam = null) }.flatten()
                                     results = (results + fallbackGenresList).distinctBy { it.id }
@@ -1037,26 +1184,41 @@ class MediaRepositoryImpl(
                                 }
                             }
 
-                            if (results.size < 6 && categoryIndex == 3 && selectedGenres.isNotEmpty()) {
+                            if (page == 1 && results.isEmpty() && categoryIndex == 3 && selectedGenres.isNotEmpty() && tvKeywords == null) {
                                 val periodAnime = queryTv("16", keywordParam = null)
                                     .filter { matchesClientSideGenres(it.genreIds, selectedGenres) }
                                 results = (results + periodAnime).distinctBy { it.id }
                             }
 
-                            if (categoryIndex == 2) {
-                                results.filter { !isAnimeDto(it) }
-                            } else if (categoryIndex == 3) {
-                                results.filter { isValidAnimeItem(it) }
-                            } else {
-                                results
+                            val finalTv = when (categoryIndex) {
+                                2 -> results.filter { !isAnimeDto(it) }
+                                3 -> results.filter { isValidAnimeItem(it) }
+                                else -> results
+                            }.filter { dto ->
+                                if (excludeKidsFamily) {
+                                    val g = dto.genreIds.orEmpty()
+                                    10762 !in g && 10751 !in g
+                                } else {
+                                    true
+                                }
                             }
+                            Result.success(finalTv)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
-                            emptyList()
+                            Result.failure(e)
                         }
                     }
 
-                    (movieDeferred.await() + tvDeferred.await())
-                        .distinctBy { it.id }
+                    val movieResult = movieDeferred.await()
+                    val tvResult = tvDeferred.await()
+                    val executed = listOfNotNull(movieResult, tvResult)
+                    if (executed.isNotEmpty() && executed.all { it.isFailure }) {
+                        throw executed.first().exceptionOrNull()!!
+                    }
+
+                    (movieResult?.getOrDefault(emptyList()).orEmpty() + tvResult?.getOrDefault(emptyList()).orEmpty())
+                        .distinctBy { MediaKey.canonical(it.id, it.title != null) }
                         .filter { matchesDateFilters(it, filters) && matchesClientSideCert(it, rawCert, selectedGenres) }
                         .sortedByDescending { it.popularity ?: 0.0 }
                 }
@@ -1088,11 +1250,13 @@ class MediaRepositoryImpl(
             }
 
             val items = filtered
-                .distinctBy { it.id }
+                .distinctBy { MediaKey.canonical(it.id, it.title != null) }
                 .map { it.toDomain() }
                 .filter { it.posterUrl.isNotBlank() && !it.posterUrl.endsWith("null") }
 
             Result.success(items)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -1118,7 +1282,9 @@ class MediaRepositoryImpl(
                     exactYear = yearParam.orEmpty()
                 )
 
-                val tmdbMinVote: Double? = if (filters.minRating > 0.0) filters.minRating else null
+                val tmdbMinVote: Double? = if (
+                    filters.minRating > 0.0 && filters.ratingSource == DiscoverRatingSource.TMDB
+                ) filters.minRating else null
                 val minVoteCount = if (
                     yearParam != null ||
                     selectedDecades.isNotEmpty() ||
@@ -1145,10 +1311,11 @@ class MediaRepositoryImpl(
                         val tvFallback = mapToTvFallbackGenres(singleSet)
                         val tvKw = mapToTvKeywords(singleSet)
                         val combinedTv = (tvDirect + tvFallback).distinct()
+                        val excludeKidsFamily = shouldExcludeKidsFamily(singleSet)
 
-                        val movieDeferred = async {
+                        val movieDeferred = async<Result<List<MediaListResponseDto>>?> {
                             if (filters.categoryIndex == 2 || (singleGenre != null && singleMovieGenres.isEmpty())) {
-                                return@async emptyList<MediaListResponseDto>()
+                                return@async null
                             }
                             try {
                                 val genreParam = when {
@@ -1160,6 +1327,11 @@ class MediaRepositoryImpl(
                                     singleMovieGenres.isNotEmpty() -> singleMovieGenres.first().toString()
                                     else -> null
                                 }
+                                val movieWithoutGenres = buildSet {
+                                    if (filters.categoryIndex == 3 && singleGenre != 99) add(99)
+                                    if (excludeKidsFamily) add(10751)
+                                }.joinToString("|").takeIf { it.isNotEmpty() }
+
                                 val results = fetchListWithFallback("discover/movie") {
                                     parameter("page", page)
                                     parameter("sort_by", "popularity.desc")
@@ -1169,9 +1341,6 @@ class MediaRepositoryImpl(
 
                                     if (filters.categoryIndex == 3) {
                                         parameter("with_original_language", "ja")
-                                        if (singleGenre != 99) {
-                                            parameter("without_genres", "99")
-                                        }
                                         parameter("without_keywords", ADULT_KEYWORDS)
                                     } else if (filters.categoryIndex == 1) {
                                         parameter("without_keywords", ANIME_AND_ADULT_KEYWORDS)
@@ -1179,40 +1348,55 @@ class MediaRepositoryImpl(
                                         parameter("without_keywords", ADULT_KEYWORDS)
                                     }
 
+                                    movieWithoutGenres?.let { parameter("without_genres", it) }
                                     genreParam?.let { parameter("with_genres", it) }
                                     yearParam?.let { parameter("primary_release_year", it) }
                                     dateGte?.let { parameter("primary_release_date.gte", it) }
                                     dateLte?.let { parameter("primary_release_date.lte", it) }
                                 }
 
-                                results.filter { dto ->
-                                    val matchesType = if (filters.categoryIndex == 1) !isAnimeDto(dto) else true
-                                    val matchesAnimeGenres = if (filters.categoryIndex == 3 && singleGenre != null) {
-                                        matchesClientSideGenres(dto.genreIds, singleSet)
-                                    } else {
-                                        true
+                                Result.success(
+                                    results.filter { dto ->
+                                        val matchesType = if (filters.categoryIndex == 1) !isAnimeDto(dto) else true
+                                        val matchesKidsGuard = if (excludeKidsFamily) {
+                                            val g = dto.genreIds.orEmpty()
+                                            10762 !in g && 10751 !in g
+                                        } else true
+                                        val matchesAnimeGenres = if (filters.categoryIndex == 3 && singleGenre != null) {
+                                            matchesClientSideGenres(dto.genreIds, singleSet)
+                                        } else {
+                                            true
+                                        }
+                                        matchesType && matchesKidsGuard && matchesAnimeGenres
                                     }
-                                    matchesType && matchesAnimeGenres
-                                }
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
-                                emptyList()
+                                Result.failure(e)
                             }
                         }
 
-                        val tvDeferred = async {
+                        val tvDeferred = async<Result<List<MediaListResponseDto>>?> {
                             if (filters.categoryIndex == 1) {
-                                return@async emptyList<MediaListResponseDto>()
+                                return@async null
                             }
                             try {
                                 val genreParam = when {
-                                    filters.categoryIndex == 3 && tvDirect.size == 1 && tvKw == null -> {
+                                    filters.categoryIndex == 3 && tvDirect.isNotEmpty() -> {
                                         val g = tvDirect.first()
                                         if (g == 16) "16" else "16,$g"
                                     }
                                     filters.categoryIndex == 3 -> "16"
+                                    tvDirect.isEmpty() && tvKw != null -> null
+                                    tvDirect.isNotEmpty() -> tvDirect.joinToString("|")
                                     combinedTv.isNotEmpty() -> combinedTv.joinToString("|")
                                     else -> null
                                 }
+                                val tvWithoutGenres = buildSet {
+                                    if (filters.categoryIndex == 3) addAll(ANIME_EXCLUDED_GENRES_SET)
+                                    if (excludeKidsFamily) addAll(setOf(10762, 10751))
+                                }.joinToString("|").takeIf { it.isNotEmpty() }
 
                                 val results = fetchListWithFallback("discover/tv") {
                                     parameter("page", page)
@@ -1224,11 +1408,11 @@ class MediaRepositoryImpl(
 
                                     if (filters.categoryIndex == 3) {
                                         parameter("with_original_language", "ja")
-                                        parameter("without_genres", ANIME_EXCLUDED_TV_GENRES)
                                     }
 
+                                    tvWithoutGenres?.let { parameter("without_genres", it) }
                                     genreParam?.let { parameter("with_genres", it) }
-                                    if (filters.categoryIndex != 3 && tvDirect.isEmpty() && tvKw != null) {
+                                    if (tvDirect.isEmpty() && tvKw != null) {
                                         parameter("with_keywords", tvKw)
                                     }
                                     yearParam?.let { parameter("first_air_date_year", it) }
@@ -1236,35 +1420,58 @@ class MediaRepositoryImpl(
                                     dateLte?.let { parameter("first_air_date.lte", it) }
                                 }
 
-                                results.filter { dto ->
-                                    val matchesType = when (filters.categoryIndex) {
-                                        2 -> !isAnimeDto(dto)
-                                        3 -> isValidAnimeItem(dto)
-                                        else -> true
+                                Result.success(
+                                    results.filter { dto ->
+                                        val matchesType = when (filters.categoryIndex) {
+                                            2 -> !isAnimeDto(dto)
+                                            3 -> isValidAnimeItem(dto)
+                                            else -> true
+                                        }
+                                        val matchesKidsGuard = if (excludeKidsFamily) {
+                                            val g = dto.genreIds.orEmpty()
+                                            10762 !in g && 10751 !in g
+                                        } else true
+                                        val matchesGenres = if (filters.categoryIndex == 3 && singleGenre != null && tvKw == null) {
+                                            matchesClientSideGenres(dto.genreIds, singleSet)
+                                        } else {
+                                            true
+                                        }
+                                        matchesType && matchesKidsGuard && matchesGenres
                                     }
-                                    val matchesGenres = if (filters.categoryIndex == 3 && singleGenre != null) {
-                                        matchesClientSideGenres(dto.genreIds, singleSet)
-                                    } else {
-                                        true
-                                    }
-                                    matchesType && matchesGenres
-                                }
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
-                                emptyList()
+                                Result.failure(e)
                             }
                         }
 
-                        (movieDeferred.await() + tvDeferred.await()).shuffled()
+                        val movieResult = movieDeferred.await()
+                        val tvResult = tvDeferred.await()
+                        val executed = listOfNotNull(movieResult, tvResult)
+                        val items = (movieResult?.getOrDefault(emptyList()).orEmpty() +
+                            tvResult?.getOrDefault(emptyList()).orEmpty()).shuffled()
+                        Triple(
+                            items,
+                            executed.any { it.isSuccess },
+                            executed.firstOrNull { it.isFailure }?.exceptionOrNull()
+                        )
                     }
                 }
 
-                val perGenrePools = perGenreDeferred.awaitAll()
-                val rawCombined = perGenrePools
-                    .flatten()
+                val perGenreOutcomes = perGenreDeferred.awaitAll()
+                val anyBranchSucceeded = perGenreOutcomes.any { it.second }
+                val firstError = perGenreOutcomes.firstNotNullOfOrNull { it.third }
+                if (!anyBranchSucceeded && firstError != null) {
+                    return@coroutineScope Result.failure(firstError)
+                }
+
+                val rawCombined = perGenreOutcomes
+                    .flatMap { it.first }
                     .filter { it.title != null || it.name != null }
                     .filter { isSafeTitle(it) }
                     .filter { matchesDateFilters(it, searchDateBridge) }
-                    .distinctBy { "${it.title != null}_${it.id}" }
+                    .distinctBy { MediaKey.canonical(it.id, it.title != null) }
 
                 val candidates = rawCombined.mapNotNull { dto ->
                     val domainPreview = dto.toDomain()
@@ -1276,7 +1483,7 @@ class MediaRepositoryImpl(
 
                     val tmdbRounded = (tmdbRaw * 10.0).roundToInt() / 10.0
                     val formattedTmdb = tmdbRounded.toString()
-                    val mediaKey = "${domainPreview.mediaType.name}_${dto.id}"
+                    val mediaKey = domainPreview.reviewKey
                     val omniVal = omniRatingsMap[mediaKey]?.toDoubleOrNull()
                     val formattedOmni = omniVal?.let { ((it * 10.0).roundToInt() / 10.0).toString() }
                     val combinedVal = if (omniVal != null) {
@@ -1287,8 +1494,12 @@ class MediaRepositoryImpl(
 
                     val passesMinRating = when (filters.ratingSource) {
                         DiscoverRatingSource.TMDB -> tmdbRounded >= filters.minRating
-                        DiscoverRatingSource.OMNI -> (omniVal ?: tmdbRounded) >= filters.minRating || tmdbRounded >= filters.minRating
-                        DiscoverRatingSource.COMBINED -> combinedVal >= filters.minRating || tmdbRounded >= filters.minRating
+                        DiscoverRatingSource.OMNI -> if (filters.minRating <= 0.0) {
+                            true
+                        } else {
+                            omniVal != null && omniVal >= filters.minRating
+                        }
+                        DiscoverRatingSource.COMBINED -> combinedVal >= filters.minRating
                     }
                     if (!passesMinRating) return@mapNotNull null
 
@@ -1320,6 +1531,8 @@ class MediaRepositoryImpl(
 
                 Result.success(candidates.shuffled())
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

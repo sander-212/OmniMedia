@@ -134,7 +134,8 @@ class ProfileScreenModel(
                     text = rev.text,
                     containsSpoilers = rev.containsSpoilers,
                     timeAgo = "",
-                    likes = rev.likesCount
+                    likes = rev.likesCount,
+                    isMovie = rev.isMovie
                 )
             }
             if (reviewPreviews != null) {
@@ -208,12 +209,18 @@ class ProfileScreenModel(
                     state.copy(
                         reviewToDelete = null,
                         reviews = state.reviews.filterNot {
-                            it.mediaId == target.mediaId && it.mediaType == target.mediaType
+                            it.mediaId == target.mediaId &&
+                                it.mediaType == target.mediaType &&
+                                it.isMovie == target.isMovie
                         }
                     )
                 }
                 screenModelScope.launch {
-                    removeUserReviewUseCase.deleteReviewTextOnly(target.mediaId, target.mediaType)
+                    removeUserReviewUseCase.deleteReviewTextOnly(
+                        mediaId = target.mediaId,
+                        mediaType = target.mediaType,
+                        isMovie = target.isMovie
+                    )
                 }
             }
         }

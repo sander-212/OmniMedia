@@ -19,14 +19,16 @@ class SignUpScreenModel(
             SignUpEvent.OnTogglePasswordVisibility -> mutableState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
             SignUpEvent.OnToggleCompletePasswordVisibility -> mutableState.update { it.copy(isCompletePasswordVisible = !it.isCompletePasswordVisible) }
             SignUpEvent.OnClearError -> mutableState.update { it.copy(error = null) }
+            SignUpEvent.OnNavigationHandled -> mutableState.update { it.copy(isSignUpSuccessful = false) }
 
             SignUpEvent.OnSignUpClicked -> {
+                if (state.value.isLoading) return
                 screenModelScope.launch {
                     mutableState.update { it.copy(isLoading = true, error = null) }
 
                     val result = signUpUseCase(
-                        username = state.value.username,
-                        email = state.value.email,
+                        username = state.value.username.trim(),
+                        email = state.value.email.trim(),
                         password = state.value.password,
                         completePassword = state.value.completePassword
                     )
@@ -36,7 +38,12 @@ class SignUpScreenModel(
                             mutableState.update { it.copy(isLoading = false, isSignUpSuccessful = true) }
                         },
                         onFailure = { error ->
-                            mutableState.update { it.copy(isLoading = false, error = error.message) }
+                            mutableState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = error.message ?: "Unknown error"
+                                )
+                            }
                         }
                     )
                 }

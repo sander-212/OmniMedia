@@ -40,6 +40,10 @@
     <string name="verify_email_desc">We have sent a verification link to your email address. Please click the link to activate your account.</string>
     <string name="verify_email_done_button">I have verified my email</string>
     <string name="verify_email_resend_button">Resend email</string>
+    <string name="verify_email_resend_cooldown">Resend email (%1$ds)</string>
+    <string name="verify_email_not_verified_yet">Email is not verified yet. Please check your inbox and spam folder.</string>
+    <string name="verify_email_resent_success">Verification email sent! Please check your inbox.</string>
+    <string name="verify_email_sign_out_button">Use another account</string>
     <string name="error_verify_email_first">Please verify your email address first.</string>
     <!-- AUTHENTICATION (TERMS) -->
     <string name="terms_prefix">By continuing, you agree to OmniMedia’s </string>
@@ -481,6 +485,8 @@
     <string name="import_error_empty_list">This profile has no public titles to import.</string>
     <string name="import_error_private">Could not access this list — it may be private. Try using an export file instead.</string>
     <string name="import_error_file_parse">No recognizable titles were found in this file. Make sure you extracted the CSV/XML/JSON file.</string>
+    <string name="import_error_file_too_large">The selected file is too large (max 15 MB). Please choose a smaller export file.</string>
+    <string name="import_error_file_read_failed">Could not read the selected file. If it is stored in the cloud, download it to your device first.</string>
     <string name="import_error_no_matches">Could not match any of these titles in the catalog. Check spelling or try another file.</string>
     <string name="import_error_commit_failed">Failed to save imported titles. Please check your connection and try again.</string>
     <string name="import_error_network">Connection error while fetching the list. Please try again.</string>

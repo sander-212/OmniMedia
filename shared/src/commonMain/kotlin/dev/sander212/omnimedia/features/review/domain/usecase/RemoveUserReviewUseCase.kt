@@ -6,11 +6,19 @@ import dev.sander212.omnimedia.features.review.domain.repository.ReviewRepositor
 class RemoveUserReviewUseCase(
     private val reviewRepository: ReviewRepository
 ) {
-    suspend operator fun invoke(mediaId: Int, mediaType: MediaType): Result<Unit> {
-        return reviewRepository.removeUserRatingAndReview(mediaId, mediaType)
+    suspend operator fun invoke(
+        mediaId: Int,
+        mediaType: MediaType,
+        isMovie: Boolean = (mediaType == MediaType.MOVIE)
+    ): Result<Unit> {
+        return reviewRepository.removeUserRatingAndReview(mediaId, mediaType, isMovie)
     }
 
-    suspend fun deleteReviewTextOnly(mediaId: Int, mediaType: MediaType): Result<Unit> {
-        return reviewRepository.removeUserReviewTextOnly(mediaId, mediaType)
+    suspend fun deleteReviewTextOnly(
+        mediaId: Int,
+        mediaType: MediaType,
+        isMovie: Boolean = (mediaType == MediaType.MOVIE)
+    ): Result<Unit> {
+        return reviewRepository.removeUserReviewTextOnly(mediaId, mediaType, isMovie)
     }
 }

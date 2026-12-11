@@ -19,6 +19,7 @@ class SearchScreenModel(
 ) : StateScreenModel<SearchState>(SearchState()) {
 
     private var searchJob: Job? = null
+    private var searchRequestId: Long = 0L
     private var filtersAtSheetOpen: SearchFilterState? = null
 
     private val masterGenres = listOf(
@@ -202,9 +203,16 @@ class SearchScreenModel(
                 debounce = debounce
             )
         } else {
+            searchRequestId++
             searchJob?.cancel()
             mutableState.update {
-                it.copy(searchResults = emptyList(), isSearching = false, currentPage = 1, canLoadMore = true)
+                it.copy(
+                    searchResults = emptyList(),
+                    isSearching = false,
+                    isPaginating = false,
+                    currentPage = 1,
+                    canLoadMore = true
+                )
             }
         }
     }
@@ -221,6 +229,7 @@ class SearchScreenModel(
             return
         }
 
+        val requestId = ++searchRequestId
         val currentFilters = state.value.filters
         val domainFilters = SearchFilters(
             genres = currentFilters.selectedGenres,
@@ -238,6 +247,7 @@ class SearchScreenModel(
                 mutableState.update {
                     it.copy(
                         isSearching = true,
+                        isPaginating = false,
                         searchResults = emptyList(),
                         canLoadMore = true,
                         currentPage = 1
@@ -250,10 +260,11 @@ class SearchScreenModel(
 
             searchMediaUseCase(query, categoryIndex, domainFilters, pageToLoad).fold(
                 onSuccess = { newItems ->
+                    if (requestId != searchRequestId) return@fold
                     mutableState.update { currentState ->
                         if (isLoadMore) {
                             currentState.copy(
-                                searchResults = (currentState.searchResults + newItems).distinctBy { it.id },
+                                searchResults = (currentState.searchResults + newItems).distinctBy { it.canonicalKey },
                                 currentPage = pageToLoad,
                                 isPaginating = false,
                                 canLoadMore = newItems.isNotEmpty()
@@ -263,12 +274,14 @@ class SearchScreenModel(
                                 searchResults = newItems,
                                 currentPage = 1,
                                 isSearching = false,
+                                isPaginating = false,
                                 canLoadMore = newItems.isNotEmpty()
                             )
                         }
                     }
                 },
                 onFailure = {
+                    if (requestId != searchRequestId) return@fold
                     mutableState.update { it.copy(isSearching = false, isPaginating = false) }
                 }
             )

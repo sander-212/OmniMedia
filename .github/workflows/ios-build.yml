@@ -27,6 +27,10 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
         run: |
+          if [ -z "$TMDB_API_KEY" ]; then
+            echo "ERROR: TMDB_API_KEY secret is missing!"
+            exit 1
+          fi
           echo "TMDB_API_KEY=${TMDB_API_KEY}" > local.properties
 
           if [ -n "$GOOGLE_SERVICE_INFO_PLIST" ]; then

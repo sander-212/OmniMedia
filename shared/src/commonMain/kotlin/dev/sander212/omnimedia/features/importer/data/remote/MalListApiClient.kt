@@ -13,6 +13,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -32,8 +33,9 @@ class MalListApiClient(
     suspend fun fetchUserAnimeList(rawUsername: String): ParsedSourceBatch {
         val cleanUsername = rawUsername.trim()
             .removePrefix("@")
-            .removePrefix("https://myanimelist.net/animelist/")
-            .removePrefix("https://myanimelist.net/profile/")
+            .replace(Regex("""^https?://""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^www\.""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^myanimelist\.net/(?:animelist|profile)/""", RegexOption.IGNORE_CASE), "")
             .substringBefore("/")
             .substringBefore("?")
             .trim()
@@ -42,16 +44,27 @@ class MalListApiClient(
             throw ImportSourceException(ImportErrorCode.USER_NOT_FOUND, "Empty username")
         }
 
+        val encodedUsername = cleanUsername.encodeURLPathPart()
         val entries = mutableListOf<ParsedImportEntry>()
         var offset = 0
         val pageSize = 300
         val maxPages = 30
 
         for (page in 0 until maxPages) {
-            val response = httpClient.get("https://myanimelist.net/animelist/$cleanUsername/load.json") {
+            suspend fun fetchPage() = httpClient.get("https://myanimelist.net/animelist/$encodedUsername/load.json") {
                 parameter("status", "7")
                 parameter("offset", offset.toString())
                 header(HttpHeaders.Accept, "application/json")
+            }
+
+            var response = fetchPage()
+            var retryAttempt = 0
+            while (response.status == HttpStatusCode.TooManyRequests && retryAttempt < 2) {
+                retryAttempt++
+                val waitSeconds = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()
+                    ?: (retryAttempt * 2L)
+                delay(waitSeconds.coerceIn(1L, 8L) * 1_000L)
+                response = fetchPage()
             }
 
             if (page == 0) {
@@ -61,6 +74,12 @@ class MalListApiClient(
                 if (response.status == HttpStatusCode.Forbidden || response.status == HttpStatusCode.BadRequest) {
                     throw ImportSourceException(ImportErrorCode.PRIVATE_OR_UNAVAILABLE, "MyAnimeList list is private")
                 }
+                if (response.status == HttpStatusCode.TooManyRequests || response.status.value >= 500) {
+                    throw ImportSourceException(
+                        ImportErrorCode.NETWORK_ERROR,
+                        "MyAnimeList temporarily unavailable (HTTP ${response.status.value})"
+                    )
+                }
                 if (response.status.value !in 200..299) {
                     throw ImportSourceException(
                         ImportErrorCode.PRIVATE_OR_UNAVAILABLE,
@@ -68,7 +87,10 @@ class MalListApiClient(
                     )
                 }
             } else if (response.status.value !in 200..299) {
-                break
+                throw ImportSourceException(
+                    ImportErrorCode.NETWORK_ERROR,
+                    "MyAnimeList failed on page ${page + 1} (HTTP ${response.status.value})"
+                )
             }
 
             val rawBody = response.bodyAsText()
@@ -77,7 +99,10 @@ class MalListApiClient(
                 if (page == 0) {
                     throw ImportSourceException(ImportErrorCode.PRIVATE_OR_UNAVAILABLE, "MAL list is private or unavailable")
                 } else {
-                    break
+                    throw ImportSourceException(
+                        ImportErrorCode.NETWORK_ERROR,
+                        "MyAnimeList returned an invalid response on page ${page + 1}"
+                    )
                 }
             }
 

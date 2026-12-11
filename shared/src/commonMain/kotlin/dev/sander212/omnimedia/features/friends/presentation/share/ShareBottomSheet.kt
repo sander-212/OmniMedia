@@ -49,6 +49,9 @@ import dev.sander212.omnimedia.features.friends.domain.usecase.ShareMediaWithUse
 import dev.sander212.omnimedia.features.friends.domain.usecase.ShareProfileWithUserUseCase
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
@@ -56,6 +59,8 @@ import kotlinx.coroutines.launch
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+
+private val shareDeliveryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 sealed interface ShareTarget {
     data class Media(
@@ -101,7 +106,9 @@ fun ShareBottomSheet(
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<FriendUser>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
+    var sendingUserIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var sentUserIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var failedUserIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isCopied by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -484,7 +491,9 @@ fun ShareBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(displayedUsers, key = { it.uid }) { user ->
+                        val isSending = user.uid in sendingUserIds
                         val isSent = user.uid in sentUserIds
+                        val isFailed = user.uid in failedUserIds
                         val handle = "@${user.username.trim().lowercase().replace(" ", "_")}"
 
                         Row(
@@ -551,15 +560,32 @@ fun ShareBottomSheet(
                                         )
                                     }
                                 }
-                            } else {
+                            } else if (isSending) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(primaryBlue)
+                                        .background(primaryBlue.copy(alpha = 0.65f))
+                                        .padding(horizontal = 18.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                }
+                            } else {
+                                val actionBg = if (isFailed) Color(0xFFE53935) else primaryBlue
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(actionBg)
                                         .clickable {
-                                            sentUserIds = sentUserIds + user.uid
-                                            scope.launch {
-                                                when (target) {
+                                            if (user.uid in sendingUserIds || user.uid in sentUserIds) return@clickable
+                                            sendingUserIds = sendingUserIds + user.uid
+                                            failedUserIds = failedUserIds - user.uid
+                                            shareDeliveryScope.launch {
+                                                val result = when (target) {
                                                     is ShareTarget.Media -> {
                                                         shareMediaWithUserUseCase(user.uid, target.media)
                                                     }
@@ -572,13 +598,21 @@ fun ShareBottomSheet(
                                                         )
                                                     }
                                                 }
+                                                sendingUserIds = sendingUserIds - user.uid
+                                                if (result.isSuccess) {
+                                                    sentUserIds = sentUserIds + user.uid
+                                                } else {
+                                                    failedUserIds = failedUserIds + user.uid
+                                                }
                                             }
                                         }
                                         .padding(horizontal = 16.dp, vertical = 7.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = stringResource(Res.string.share_send_button),
+                                        text = stringResource(
+                                            if (isFailed) Res.string.try_again else Res.string.share_send_button
+                                        ),
                                         color = Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold

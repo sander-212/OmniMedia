@@ -43,7 +43,11 @@ import org.jetbrains.compose.resources.stringResource
 import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 
-class LibraryScreen : Screen {
+class LibraryScreen(
+    private val sessionKey: String = ""
+) : Screen {
+    override val key: cafe.adriel.voyager.core.screen.ScreenKey
+        get() = "tab_library_$sessionKey"
 
     @Composable
     override fun Content() {

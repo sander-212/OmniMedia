@@ -10,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.internal.BackHandler
+import dev.sander212.omnimedia.core.ui.utils.NavigationBackGuard
 import dev.sander212.omnimedia.features.importer.presentation.components.ImportDoneContent
 import dev.sander212.omnimedia.features.importer.presentation.components.ImportInputContent
 import dev.sander212.omnimedia.features.importer.presentation.components.ImportPreviewContent
@@ -48,13 +50,22 @@ data class ImportScreen(
         val isDark = isSystemInDarkTheme()
         val bgColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
 
-        BackHandler(enabled = state.stage != ImportStage.SOURCE_SELECT && state.stage != ImportStage.IMPORTING) {
+        val isCommitting = state.stage == ImportStage.IMPORTING
+        DisposableEffect(isCommitting) {
+            NavigationBackGuard.setBlocked("import_commit", isCommitting)
+            onDispose {
+                NavigationBackGuard.setBlocked("import_commit", false)
+            }
+        }
+
+        BackHandler(enabled = state.stage != ImportStage.SOURCE_SELECT) {
             when (state.stage) {
                 ImportStage.INPUT -> screenModel.onEvent(ImportEvent.OnBackToSources)
                 ImportStage.RESOLVING -> screenModel.onEvent(ImportEvent.OnStopResolving)
                 ImportStage.PREVIEW -> screenModel.onEvent(ImportEvent.OnBackToInput)
+                ImportStage.IMPORTING -> Unit // Block Back while Firestore commit is in progress.
                 ImportStage.DONE -> navigator.pop()
-                else -> Unit
+                ImportStage.SOURCE_SELECT -> Unit
             }
         }
 

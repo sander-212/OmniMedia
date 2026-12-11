@@ -97,7 +97,6 @@ internal fun PartyMatchCelebrationContent(
 ) {
     val winner = state.evaluation.unanimousWinner
         ?: state.room?.let { r -> r.deck.firstOrNull { it.mediaKey == r.winnerMediaKey } }
-        ?: return
 
     val isDark = isSystemInDarkTheme()
     val onBgColor = if (isDark) Color.White else Color(0xFF14161F)
@@ -105,6 +104,66 @@ internal fun PartyMatchCelebrationContent(
     val cardBg = if (isDark) Color(0xFF161822).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.97f)
     val borderColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
     val fadeColor = if (isDark) Color(0xFF0D0E13) else Color(0xFFF5F6FA)
+
+    if (winner == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = PartyAccentGold,
+                modifier = Modifier.size(44.dp)
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(Res.string.error_loading),
+                color = onBgColor,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            if (state.isHost) {
+                OutlinedButton(
+                    onClick = { onEvent(PartyEvent.OnBackToLobby) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, borderColor),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = cardBg)
+                ) {
+                    Text(
+                        text = stringResource(Res.string.party_back_to_lobby),
+                        color = onBgColor,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+            OutlinedButton(
+                onClick = onLeaveClick,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, borderColor),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = cardBg)
+            ) {
+                Text(
+                    text = stringResource(Res.string.party_leave_room),
+                    color = onBgColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        return
+    }
 
     // Entry choreography animations
     val burstProgress = remember(winner.mediaKey) { Animatable(0f) }
@@ -158,8 +217,8 @@ internal fun PartyMatchCelebrationContent(
         listOf(PartyAccentEmerald, PartyAccentIndigo, PartyAccentGold)
     )
 
-    val isAddedToPlan = winner.id in state.addedToPlanIds
-    val isAddingToPlan = winner.id in state.addingToPlanIds
+    val isAddedToPlan = winner.mediaKey in state.addedToPlanKeys
+    val isAddingToPlan = winner.mediaKey in state.addingToPlanKeys
 
     Box(
         modifier = Modifier

@@ -1,4 +1,16 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun releaseConfigValue(key: String): String? =
+    localProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(key)?.takeIf { it.isNotBlank() }
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -36,9 +48,28 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    signingConfigs {
+        val storeFilePath = releaseConfigValue("RELEASE_STORE_FILE")
+        val storePasswordValue = releaseConfigValue("RELEASE_STORE_PASSWORD")
+        val keyAliasValue = releaseConfigValue("RELEASE_KEY_ALIAS")
+        val keyPasswordValue = releaseConfigValue("RELEASE_KEY_PASSWORD")
+        val keystoreFile = storeFilePath?.let { rootProject.file(it) }
+        if (keystoreFile != null && keystoreFile.exists() &&
+            storePasswordValue != null && keyAliasValue != null && keyPasswordValue != null
+        ) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

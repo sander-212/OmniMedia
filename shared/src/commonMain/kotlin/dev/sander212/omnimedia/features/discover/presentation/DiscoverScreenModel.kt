@@ -66,9 +66,10 @@ class DiscoverScreenModel(
     private val seenMediaKeys = mutableSetOf<String>()
     private val prefetchedDetailKeys = mutableSetOf<String>()
     private var libraryMediaKeys: Set<String> = emptySet()
-    private var libraryNumericIds: Set<Int> = emptySet()
     private var didPreselectProfileGenres = false
+    private var sessionToken: Long = 0L
     private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
     private val prefetchJobs = mutableListOf<Job>()
 
     init {
@@ -111,13 +112,12 @@ class DiscoverScreenModel(
             getLibraryItemsUseCase(uid)
                 .catch { /* Ignore when user logs out */ }
                 .collectLatest { items ->
-                    libraryMediaKeys = items.map { "${it.mediaType}_${it.mediaId}" }.toSet()
-                    libraryNumericIds = items.map { it.mediaId }.toSet()
-                    val planIds = items
+                    libraryMediaKeys = items.map { it.canonicalKey }.toSet()
+                    val planKeys = items
                         .filter { it.listType == LibraryListType.PLAN_TO_WATCH }
-                        .map { it.mediaId }
+                        .map { it.canonicalKey }
                         .toSet()
-                    mutableState.update { it.copy(addedToPlanIds = planIds) }
+                    mutableState.update { it.copy(addedToPlanKeys = planKeys) }
                 }
         }
     }
@@ -209,7 +209,9 @@ class DiscoverScreenModel(
             DiscoverEvent.OnRetryLoading -> startNewSession()
 
             DiscoverEvent.OnBackToSetup -> {
+                sessionToken++
                 loadJob?.cancel()
+                loadMoreJob?.cancel()
                 cancelPrefetchJobs()
                 mutableState.update {
                     it.copy(
@@ -249,7 +251,9 @@ class DiscoverScreenModel(
     }
 
     private fun startNewSession() {
+        val currentToken = ++sessionToken
         loadJob?.cancel()
+        loadMoreJob?.cancel()
         cancelPrefetchJobs()
         pagesOrder = (1..3).shuffled() + (4..8).shuffled() + (9..15).shuffled()
         nextPagePointer = 0
@@ -266,7 +270,7 @@ class DiscoverScreenModel(
                 isLoadingMore = false,
                 hasReachedEnd = false,
                 error = null,
-                highlightedWinnerId = null
+                highlightedWinnerKey = null
             )
         }
 
@@ -277,9 +281,14 @@ class DiscoverScreenModel(
 
             val accumulated = mutableListOf<DiscoverCardItem>()
             var lastError: Throwable? = null
+            var hadSuccess = false
             var attempts = 0
 
-            while (accumulated.size < 8 && nextPagePointer < pagesOrder.size && attempts < 3) {
+            while (
+                accumulated.size < 8 &&
+                nextPagePointer < pagesOrder.size &&
+                (attempts < 3 || (accumulated.isEmpty() && attempts < 6))
+            ) {
                 val page = pagesOrder[nextPagePointer++]
                 attempts++
                 val result = getDiscoverCandidatesUseCase(
@@ -287,7 +296,9 @@ class DiscoverScreenModel(
                     page = page,
                     omniRatingsMap = reviewRepository.mediaRatingsFlow.value
                 )
+                if (currentToken != sessionToken) return@launch
                 result.onSuccess { items ->
+                    hadSuccess = true
                     val filtered = filterOutSeenAndLibrary(items, accumulated)
                     accumulated.addAll(filtered)
                 }.onFailure { err ->
@@ -295,7 +306,9 @@ class DiscoverScreenModel(
                 }
             }
 
-            if (accumulated.isEmpty() && lastError != null) {
+            if (currentToken != sessionToken) return@launch
+
+            if (accumulated.isEmpty() && !hadSuccess && lastError != null) {
                 mutableState.update {
                     it.copy(
                         isLoadingDeck = false,
@@ -305,13 +318,12 @@ class DiscoverScreenModel(
                 return@launch
             }
 
-            val reachedEnd = accumulated.isEmpty() || nextPagePointer >= pagesOrder.size
             mutableState.update {
                 it.copy(
                     deck = accumulated,
                     currentIndex = 0,
                     isLoadingDeck = false,
-                    hasReachedEnd = reachedEnd && accumulated.isEmpty(),
+                    hasReachedEnd = nextPagePointer >= pagesOrder.size,
                     error = null
                 )
             }
@@ -329,12 +341,20 @@ class DiscoverScreenModel(
             return
         }
 
+        val currentToken = sessionToken
         mutableState.update { it.copy(isLoadingMore = true) }
-        screenModelScope.launch {
+        loadMoreJob?.cancel()
+        loadMoreJob = screenModelScope.launch {
             val newlyAdded = mutableListOf<DiscoverCardItem>()
+            var lastError: Throwable? = null
+            var hadSuccess = false
             var attempts = 0
 
-            while (newlyAdded.size < 6 && nextPagePointer < pagesOrder.size && attempts < 3) {
+            while (
+                newlyAdded.size < 6 &&
+                nextPagePointer < pagesOrder.size &&
+                (attempts < 3 || (newlyAdded.isEmpty() && attempts < 6))
+            ) {
                 val page = pagesOrder[nextPagePointer++]
                 attempts++
                 getDiscoverCandidatesUseCase(
@@ -342,18 +362,27 @@ class DiscoverScreenModel(
                     page = page,
                     omniRatingsMap = reviewRepository.mediaRatingsFlow.value
                 ).onSuccess { items ->
+                    if (currentToken != sessionToken) return@launch
+                    hadSuccess = true
                     val existingPlusNew = state.value.deck + newlyAdded
                     val filtered = filterOutSeenAndLibrary(items, existingPlusNew)
                     newlyAdded.addAll(filtered)
+                }.onFailure { err ->
+                    lastError = err
                 }
             }
 
+            if (currentToken != sessionToken) return@launch
+
             mutableState.update { state ->
                 val combined = (state.deck + newlyAdded).distinctBy { it.mediaKey }
+                val shouldSurfaceError = newlyAdded.isEmpty() && !hadSuccess && lastError != null &&
+                    state.currentIndex >= combined.size
                 state.copy(
                     deck = combined,
                     isLoadingMore = false,
-                    hasReachedEnd = newlyAdded.isEmpty() && nextPagePointer >= pagesOrder.size
+                    hasReachedEnd = nextPagePointer >= pagesOrder.size && (hadSuccess || lastError == null),
+                    error = if (shouldSurfaceError) (lastError?.message ?: "Loading error") else state.error
                 )
             }
 
@@ -373,7 +402,7 @@ class DiscoverScreenModel(
             val key = item.mediaKey
             val notSeen = key !in seenMediaKeys && key !in queuedKeys
             val notInLibrary = if (excludeLibrary) {
-                key !in libraryMediaKeys && item.id !in libraryNumericIds
+                key !in libraryMediaKeys
             } else {
                 true
             }
@@ -476,16 +505,17 @@ class DiscoverScreenModel(
     private fun pickRandomWinner() {
         val likes = state.value.likedItems
         if (likes.isEmpty()) return
-        val currentWinner = state.value.highlightedWinnerId
-        val pool = if (likes.size > 1 && currentWinner != null) {
-            likes.filter { it.id != currentWinner }
+        val currentWinner = state.value.highlightedWinnerKey
+        val filteredPool = if (likes.size > 1 && currentWinner != null) {
+            likes.filter { it.mediaKey != currentWinner }
         } else {
             likes
         }
+        val pool = filteredPool.ifEmpty { likes }
         val chosen = pool[Random.nextInt(pool.size)]
         mutableState.update {
             it.copy(
-                highlightedWinnerId = chosen.id,
+                highlightedWinnerKey = chosen.mediaKey,
                 surpriseScrollNonce = it.surpriseScrollNonce + 1
             )
         }
@@ -493,24 +523,33 @@ class DiscoverScreenModel(
 
     private fun addToPlanToWatch(item: DiscoverCardItem) {
         val current = state.value
-        if (item.id in current.addedToPlanIds || item.id in current.addingToPlanIds) return
+        val itemKey = item.mediaKey
+        if (itemKey in current.addedToPlanKeys || itemKey in current.addingToPlanKeys) return
 
-        mutableState.update { it.copy(addingToPlanIds = it.addingToPlanIds + item.id) }
+        mutableState.update { it.copy(addingToPlanKeys = it.addingToPlanKeys + itemKey) }
         screenModelScope.launch {
             addMediaToListUseCase(item.toMediaPreview(), LibraryListType.PLAN_TO_WATCH)
                 .onSuccess {
                     mutableState.update {
                         it.copy(
-                            addingToPlanIds = it.addingToPlanIds - item.id,
-                            addedToPlanIds = it.addedToPlanIds + item.id
+                            addingToPlanKeys = it.addingToPlanKeys - itemKey,
+                            addedToPlanKeys = it.addedToPlanKeys + itemKey
                         )
                     }
                 }
                 .onFailure {
                     mutableState.update {
-                        it.copy(addingToPlanIds = it.addingToPlanIds - item.id)
+                        it.copy(addingToPlanKeys = it.addingToPlanKeys - itemKey)
                     }
                 }
         }
+    }
+
+    override fun onDispose() {
+        sessionToken++
+        loadJob?.cancel()
+        loadMoreJob?.cancel()
+        cancelPrefetchJobs()
+        super.onDispose()
     }
 }

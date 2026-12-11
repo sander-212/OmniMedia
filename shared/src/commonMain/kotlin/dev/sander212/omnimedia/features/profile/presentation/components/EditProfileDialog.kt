@@ -80,6 +80,13 @@ fun EditProfileDialog(
             coroutineScope.launch {
                 val readResult = runCatching {
                     withContext(Dispatchers.Default) {
+                        val sizeBytes = runCatching { picked.getSize() }.getOrNull()
+                        if (sizeBytes != null && sizeBytes <= 0L) {
+                            throw IllegalArgumentException("Avatar decode failed")
+                        }
+                        if (sizeBytes != null && sizeBytes > 25L * 1024L * 1024L) {
+                            throw IllegalArgumentException("Avatar decode failed")
+                        }
                         picked.readBytes()
                     }
                 }

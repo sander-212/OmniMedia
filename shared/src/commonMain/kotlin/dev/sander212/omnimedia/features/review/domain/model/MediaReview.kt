@@ -1,5 +1,7 @@
 package dev.sander212.omnimedia.features.review.domain.model
 
+import dev.sander212.omnimedia.core.utils.PlatformSerializable
+import dev.sander212.omnimedia.features.media.domain.model.MediaKey
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import kotlin.math.roundToInt
 
@@ -19,8 +21,12 @@ data class MediaReview(
     val likesCount: Int,
     val createdAt: Long,
     val isLikedByCurrentUser: Boolean = false,
-    val isOwnReview: Boolean = false
-)
+    val isOwnReview: Boolean = false,
+    val isMovie: Boolean = (mediaType == MediaType.MOVIE)
+) : PlatformSerializable {
+    val reviewKey: String
+        get() = MediaKey.reviewKey(mediaId, mediaType, isMovie)
+}
 
 data class OmniRatingSummary(
     val averageRating: Double = 0.0,

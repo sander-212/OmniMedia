@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.components.OmniReviewCardsSkeleton
@@ -53,8 +54,7 @@ data class UserReviewsListScreen(
     val isOwnProfile: Boolean = false
 ) : Screen {
 
-    override val key: ScreenKey
-        get() = "user_reviews_$userId"
+    override val key: ScreenKey = uniqueScreenKey
 
     @Composable
     override fun Content() {
@@ -109,10 +109,14 @@ data class UserReviewsListScreen(
                         onClick = {
                             reviewToDelete = null
                             reviews = reviews.filterNot {
-                                it.mediaId == target.mediaId && it.mediaType == target.mediaType
+                                it.reviewKey == target.reviewKey
                             }
                             coroutineScope.launch {
-                                removeUserReviewUseCase.deleteReviewTextOnly(target.mediaId, target.mediaType)
+                                removeUserReviewUseCase.deleteReviewTextOnly(
+                                    mediaId = target.mediaId,
+                                    mediaType = target.mediaType,
+                                    isMovie = target.isMovie
+                                )
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
@@ -146,7 +150,7 @@ data class UserReviewsListScreen(
                     (target.likesCount - 1).coerceAtLeast(0)
                 }
                 reviews = reviews.map { item ->
-                    if (item.mediaId == target.mediaId && item.mediaType == target.mediaType) {
+                    if (item.reviewKey == target.reviewKey) {
                         item.copy(
                             isLikedByCurrentUser = optimisticLiked,
                             likesCount = optimisticCount
@@ -157,10 +161,11 @@ data class UserReviewsListScreen(
                     toggleReviewLikeUseCase(
                         mediaId = target.mediaId,
                         mediaType = target.mediaType,
-                        reviewAuthorId = target.userId
+                        reviewAuthorId = target.userId,
+                        isMovie = target.isMovie
                     ).onSuccess { updated ->
                         reviews = reviews.map { item ->
-                            if (item.mediaId == updated.mediaId && item.mediaType == updated.mediaType) {
+                            if (item.reviewKey == updated.reviewKey) {
                                 updated
                             } else item
                         }
@@ -253,7 +258,7 @@ data class UserReviewsListScreen(
                                             title = review.mediaTitle,
                                             posterUrl = review.posterUrl,
                                             rating = review.rating.toString(),
-                                            isMovie = review.mediaType == MediaType.MOVIE,
+                                            isMovie = review.isMovie,
                                             mediaType = review.mediaType
                                         )
                                         navigator.push(MediaDetailScreen(preview))
@@ -266,7 +271,7 @@ data class UserReviewsListScreen(
                                                 title = review.mediaTitle,
                                                 posterUrl = review.posterUrl,
                                                 rating = review.rating.toString(),
-                                                isMovie = review.mediaType == MediaType.MOVIE,
+                                                isMovie = review.isMovie,
                                                 mediaType = review.mediaType
                                             )
                                             navigator.push(

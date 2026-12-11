@@ -33,6 +33,7 @@ import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private const val HYPEROS_INSTANT_CANCEL_THRESHOLD_MS = 450L
@@ -231,6 +232,9 @@ actual fun rememberPlatformGoogleSignInLauncher(
                             launchIdentitySignInFallback(activity)
                             return@launch
                         }
+                    } catch (e: CancellationException) {
+                        isInProgress = false
+                        throw e
                     } catch (e: Exception) {
                         println("OMNIMEDIA_GOOGLE_AUTH: Tier1 unexpected (${e::class.simpleName}): ${e.message}")
                     }
@@ -264,6 +268,9 @@ actual fun rememberPlatformGoogleSignInLauncher(
                             currentOnCancel()
                             return@launch
                         }
+                    } catch (e: CancellationException) {
+                        isInProgress = false
+                        throw e
                     } catch (e: Exception) {
                         println("OMNIMEDIA_GOOGLE_AUTH: Tier2 failed (${e::class.simpleName}): ${e.message}")
                     }

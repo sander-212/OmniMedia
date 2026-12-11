@@ -36,12 +36,26 @@ class SignUpUseCase(
 
         return authRepository.signUpWithEmail(email, password).fold(
             onSuccess = { uid ->
-                userRepository.createUserProfile(uid, username, email).fold(
+                var profileResult = userRepository.createUserProfile(uid, username, email)
+                if (profileResult.isFailure) {
+                    profileResult = userRepository.createUserProfile(uid, username, email)
+                }
+                profileResult.fold(
                     onSuccess = {
-                        authRepository.sendEmailVerification()
+                        val verifyResult = authRepository.sendEmailVerification()
+                        if (verifyResult.isFailure) {
+                            runCatching { authRepository.sendEmailVerification() }
+                        }
                         Result.success(Unit)
                     },
-                    onFailure = { error -> Result.failure(error) }
+                    onFailure = { error ->
+                        // Roll back freshly created Auth user so we never strand an account without a profile.
+                        val deleted = runCatching { authRepository.deleteCurrentUser() }.getOrNull()
+                        if (deleted == null || deleted.isFailure) {
+                            runCatching { authRepository.signOut() }
+                        }
+                        Result.failure(error)
+                    }
                 )
             },
             onFailure = { error -> Result.failure(error) }

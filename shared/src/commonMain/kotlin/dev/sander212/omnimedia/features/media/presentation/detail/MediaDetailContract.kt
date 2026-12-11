@@ -24,6 +24,7 @@ data class MediaDetailState(
 
 sealed interface MediaDetailEvent {
     data class OnInit(val item: MediaPreview) : MediaDetailEvent
+    data object OnRetryClicked : MediaDetailEvent
     data object OnRefreshReviews : MediaDetailEvent
     data object OnBackClicked : MediaDetailEvent
 

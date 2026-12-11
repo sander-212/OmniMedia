@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniMedia — Terms of Service</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #101014; color: #ECECF2; line-height: 1.65; padding: 32px 20px 64px; }
+    .container { max-width: 760px; margin: 0 auto; background: #18181F; border: 1px solid #2A2A34; border-radius: 20px; padding: 32px 28px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+    .brand { font-size: 20px; font-weight: 800; color: #7C9AE6; text-decoration: none; }
+    .lang-btn { background: #262632; color: #ECECF2; border: 1px solid #3A3A4A; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    h1 { font-size: 28px; font-weight: 800; margin-bottom: 6px; }
+    .meta { color: #9A9AA6; font-size: 13px; margin-bottom: 28px; }
+    h2 { font-size: 18px; font-weight: 700; margin: 24px 0 8px; color: #FFFFFF; }
+    p, li { color: #C8C8D4; font-size: 15px; margin-bottom: 10px; }
+    ul { padding-left: 20px; margin-bottom: 12px; }
+    a { color: #7C9AE6; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top">
+      <a class="brand" href="/">OmniMedia</a>
+      <button id="langToggle" class="lang-btn" type="button">Українська</button>
+    </div>
+
+    <div id="content-en">
+      <h1>Terms of Service</h1>
+      <p class="meta">Last updated: December 2026</p>
+      <p>By creating an account or using OmniMedia, you agree to these Terms of Service.</p>
+
+      <h2>1. Service Description</h2>
+      <p>OmniMedia is a personal media tracking and discovery application for movies, TV series, and anime. OmniMedia does not host, stream, or distribute copyrighted video files.</p>
+
+      <h2>2. Accounts & Acceptable Use</h2>
+      <ul>
+        <li>You are responsible for maintaining the security of your account credentials.</li>
+        <li>You agree not to post abusive, illegal, hateful, or infringing content in reviews, usernames, bios, or profile avatars.</li>
+        <li>You agree not to attempt to disrupt, reverse-engineer, or abuse the app’s backend services or third-party APIs.</li>
+      </ul>
+
+      <h2>3. User Content</h2>
+      <p>You retain ownership of the reviews, lists, and profile content you submit, and grant OmniMedia a non-exclusive license to display that content within the app to you and other users according to your usage. You may edit or delete your reviews and account at any time.</p>
+
+      <h2>4. Third-Party Metadata</h2>
+      <p>Movie, TV series, anime, and cast information and images are provided by third-party services such as The Movie Database (TMDb) and remain the property of their respective owners.</p>
+
+      <h2>5. Disclaimer & Termination</h2>
+      <p>OmniMedia is provided “as is” without warranties of uninterrupted availability. We may suspend or terminate accounts that violate these Terms. See our <a href="/privacy">Privacy Policy</a> for information about how your data is handled.</p>
+    </div>
+
+    <div id="content-uk" style="display:none;">
+      <h1>Умови використання</h1>
+      <p class="meta">Останнє оновлення: Грудень 2026</p>
+      <p>Створюючи акаунт або користуючись OmniMedia, ви погоджуєтеся з цими Умовами використання.</p>
+
+      <h2>1. Опис сервісу</h2>
+      <p>OmniMedia — це додаток для обліку та пошуку фільмів, серіалів і аніме. OmniMedia не розміщує, не транслює та не розповсюджує відеофайли, захищені авторським правом.</p>
+
+      <h2>2. Акаунти та правила поведінки</h2>
+      <ul>
+        <li>Ви несете відповідальність за збереження конфіденційності даних для входу в свій акаунт.</li>
+        <li>Ви погоджуєтеся не публікувати образливий, незаконний або такий, що порушує права третіх осіб, контент у відгуках, іменах користувачів, описах профілю чи аватарах.</li>
+        <li>Забороняється намагатися порушувати роботу сервісу або зловживати бекендом і сторонніми API.</li>
+      </ul>
+
+      <h2>3. Контент користувачів</h2>
+      <p>Ви зберігаєте права на свої відгуки, списки та дані профілю й надаєте OmniMedia невиключне право відображати їх у межах функціоналу додатку. Ви можете редагувати або видаляти свої відгуки та весь акаунт у будь-який момент.</p>
+
+      <h2>4. Сторонні метадані</h2>
+      <p>Опис, постери та дані про фільми, серіали, аніме й акторів надаються сторонніми сервісами, зокрема The Movie Database (TMDb), і належать їхнім правовласникам.</p>
+
+      <h2>5. Відмова від гарантій та припинення доступу</h2>
+      <p>Додаток надається за принципом «як є» без гарантії безперервної доступності. Ми можемо обмежити або видалити акаунти, які порушують ці Умови. Ознайомтеся з нашою <a href="/privacy">Політикою конфіденційності</a>, щоб дізнатися більше про обробку даних.</p>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const en = document.getElementById('content-en');
+      const uk = document.getElementById('content-uk');
+      const btn = document.getElementById('langToggle');
+      const lang = (navigator.language || 'en').toLowerCase();
+      let isUk = lang.startsWith('uk') || lang.startsWith('ru');
+      function render() {
+        en.style.display = isUk ? 'none' : 'block';
+        uk.style.display = isUk ? 'block' : 'none';
+        btn.textContent = isUk ? 'English' : 'Українська';
+        document.documentElement.lang = isUk ? 'uk' : 'en';
+      }
+      btn.addEventListener('click', function () { isUk = !isUk; render(); });
+      render();
+    })();
+  </script>
+</body>
+</html>

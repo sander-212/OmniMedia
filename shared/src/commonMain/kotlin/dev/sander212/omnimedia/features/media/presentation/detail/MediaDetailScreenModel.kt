@@ -30,7 +30,7 @@ class MediaDetailScreenModel(
     fun onEvent(event: MediaDetailEvent) {
         when (event) {
             is MediaDetailEvent.OnInit -> {
-                val isSameItem = state.value.mediaPreview?.id == event.item.id &&
+                val isSameItem = state.value.mediaPreview?.canonicalKey == event.item.canonicalKey &&
                         state.value.detail != null &&
                         !state.value.isLoading
                 if (isSameItem) {
@@ -38,59 +38,13 @@ class MediaDetailScreenModel(
                     return
                 }
 
-                screenModelScope.launch {
-                    mutableState.update {
-                        MediaDetailState(
-                            isLoading = true,
-                            mediaPreview = event.item
-                        )
-                    }
+                loadMediaDetail(event.item)
+            }
 
-                    val detailDeferred = async {
-                        getMediaDetailUseCase(event.item.id, event.item.isMovie)
-                    }
-                    val statusDeferred = async {
-                        checkMediaListStatusUseCase(event.item.id)
-                    }
-                    val reviewsDeferred = async {
-                        getMediaReviewsUseCase(event.item.id, event.item.mediaType)
-                    }
-
-                    val detailResult = detailDeferred.await()
-                    val statusResult = statusDeferred.await()
-                    val reviewsResult = reviewsDeferred.await()
-
-                    mutableState.update { current ->
-                        val basePreview = current.mediaPreview ?: event.item
-                        val resultDetail = detailResult.getOrNull()
-                        val updatedPreview = if (resultDetail != null) {
-                            basePreview.copy(
-                                title = resultDetail.title.ifBlank { basePreview.title },
-                                posterUrl = basePreview.posterUrl.ifBlank { resultDetail.posterUrl },
-                                rating = if (basePreview.rating.isBlank() || basePreview.rating == "0.0") {
-                                    resultDetail.rating
-                                } else {
-                                    basePreview.rating
-                                }
-                            )
-                        } else {
-                            basePreview
-                        }
-
-                        val (summary, reviewsList) = reviewsResult.getOrNull()
-                            ?: (current.omniRating to current.reviews)
-
-                        current.copy(
-                            isLoading = false,
-                            detail = resultDetail,
-                            mediaPreview = updatedPreview,
-                            addedToListType = statusResult.getOrNull(),
-                            omniRating = summary,
-                            reviews = reviewsList,
-                            error = detailResult.exceptionOrNull()?.message
-                        )
-                    }
-                }
+            is MediaDetailEvent.OnRetryClicked -> {
+                val item = state.value.mediaPreview ?: return
+                if (state.value.isLoading) return
+                loadMediaDetail(item)
             }
 
             is MediaDetailEvent.OnRefreshReviews -> {
@@ -103,15 +57,15 @@ class MediaDetailScreenModel(
             }
 
             is MediaDetailEvent.OnConfirmAddToList -> {
+                val item = state.value.mediaPreview ?: return
                 mutableState.update { it.copy(isAddingToList = true) }
                 screenModelScope.launch {
-                    val item = state.value.mediaPreview ?: return@launch
                     addMediaToListUseCase(item, event.listType).fold(
                         onSuccess = {
                             if (event.listType == LibraryListType.PLAN_TO_WATCH &&
                                 (state.value.omniRating.currentUserRating != null || state.value.omniRating.currentUserReview != null)
                             ) {
-                                removeUserReviewUseCase(item.id, item.mediaType)
+                                removeUserReviewUseCase(item.id, item.mediaType, item.isMovie)
                                 loadReviewsAndRating(item)
                             }
                             mutableState.update {
@@ -134,14 +88,17 @@ class MediaDetailScreenModel(
             }
 
             is MediaDetailEvent.OnQuickRateSelected -> {
-                val currentList = state.value.addedToListType
+                val current = state.value
+                if (current.isQuickRatingSaving) return
+                val currentList = current.addedToListType
                 val canRate = currentList == LibraryListType.WATCHED ||
                         currentList == LibraryListType.FAVORITES ||
                         currentList == LibraryListType.DROPPED
                 if (!canRate) return
 
-                val item = state.value.mediaPreview ?: return
-                val releaseYear = state.value.detail?.releaseYear ?: ""
+                val item = current.mediaPreview ?: return
+                val previousRating = current.omniRating.currentUserRating
+                val releaseYear = current.detail?.releaseYear ?: ""
                 mutableState.update {
                     it.copy(
                         isQuickRatingSaving = true,
@@ -162,6 +119,7 @@ class MediaDetailScreenModel(
                         mutableState.update {
                             it.copy(
                                 isQuickRatingSaving = false,
+                                omniRating = it.omniRating.copy(currentUserRating = previousRating),
                                 error = err.message
                             )
                         }
@@ -197,7 +155,8 @@ class MediaDetailScreenModel(
                     toggleReviewLikeUseCase(
                         mediaId = review.mediaId,
                         mediaType = review.mediaType,
-                        reviewAuthorId = review.userId
+                        reviewAuthorId = review.userId,
+                        isMovie = review.isMovie
                     ).onSuccess { updatedReview ->
                         mutableState.update { current ->
                             current.copy(
@@ -206,38 +165,61 @@ class MediaDetailScreenModel(
                                 }
                             )
                         }
+                    }.onFailure {
+                        mutableState.update { current ->
+                            current.copy(
+                                reviews = current.reviews.map { item ->
+                                    if (item.userId == review.userId) review else item
+                                }
+                            )
+                        }
                     }
                 }
             }
 
             is MediaDetailEvent.OnDeleteOwnReview -> {
-                val item = state.value.mediaPreview ?: return
-                mutableState.update { current ->
-                    current.copy(
-                        reviews = current.reviews.filterNot { it.isOwnReview },
-                        omniRating = current.omniRating.copy(
-                            currentUserReview = current.omniRating.currentUserReview?.copy(text = "", containsSpoilers = false)
+                val current = state.value
+                val item = current.mediaPreview ?: return
+                val previousReviews = current.reviews
+                val previousOmniRating = current.omniRating
+                mutableState.update { state ->
+                    state.copy(
+                        reviews = state.reviews.filterNot { it.isOwnReview },
+                        omniRating = state.omniRating.copy(
+                            currentUserReview = state.omniRating.currentUserReview?.copy(text = "", containsSpoilers = false)
                         )
                     )
                 }
                 screenModelScope.launch {
-                    removeUserReviewUseCase.deleteReviewTextOnly(item.id, item.mediaType)
-                    loadReviewsAndRating(item)
+                    removeUserReviewUseCase.deleteReviewTextOnly(item.id, item.mediaType, item.isMovie)
+                        .onSuccess {
+                            loadReviewsAndRating(item)
+                        }
+                        .onFailure { err ->
+                            mutableState.update {
+                                it.copy(
+                                    reviews = previousReviews,
+                                    omniRating = previousOmniRating,
+                                    error = err.message
+                                )
+                            }
+                        }
                 }
             }
 
             is MediaDetailEvent.OnRemoveFromList -> {
+                val item = state.value.mediaPreview ?: return
                 mutableState.update { it.copy(isAddSheetVisible = false, isAddingToList = true) }
                 screenModelScope.launch {
-                    val item = state.value.mediaPreview ?: return@launch
-                    removeMediaFromListUseCase(item.id).fold(
+                    removeMediaFromListUseCase(item.id, item.isMovie).fold(
                         onSuccess = {
-                            removeUserReviewUseCase(item.id, item.mediaType)
+                            removeUserReviewUseCase(item.id, item.mediaType, item.isMovie)
                             loadReviewsAndRating(item)
                             mutableState.update {
                                 it.copy(
                                     isAddingToList = false,
                                     addedToListType = null,
+                                    reviews = it.reviews.filterNot { review -> review.isOwnReview },
                                     omniRating = it.omniRating.copy(
                                         currentUserRating = null,
                                         currentUserReview = null
@@ -262,9 +244,65 @@ class MediaDetailScreenModel(
         }
     }
 
+    private fun loadMediaDetail(item: MediaPreview) {
+        screenModelScope.launch {
+            mutableState.update {
+                MediaDetailState(
+                    isLoading = true,
+                    mediaPreview = item
+                )
+            }
+
+            val detailDeferred = async {
+                getMediaDetailUseCase(item.id, item.isMovie)
+            }
+            val statusDeferred = async {
+                checkMediaListStatusUseCase(item.id, item.isMovie)
+            }
+            val reviewsDeferred = async {
+                getMediaReviewsUseCase(item.id, item.mediaType, item.isMovie)
+            }
+
+            val detailResult = detailDeferred.await()
+            val statusResult = statusDeferred.await()
+            val reviewsResult = reviewsDeferred.await()
+
+            mutableState.update { current ->
+                val basePreview = current.mediaPreview ?: item
+                val resultDetail = detailResult.getOrNull()
+                val updatedPreview = if (resultDetail != null) {
+                    basePreview.copy(
+                        title = resultDetail.title.ifBlank { basePreview.title },
+                        posterUrl = basePreview.posterUrl.ifBlank { resultDetail.posterUrl },
+                        rating = if (basePreview.rating.isBlank() || basePreview.rating == "0.0") {
+                            resultDetail.rating
+                        } else {
+                            basePreview.rating
+                        }
+                    )
+                } else {
+                    basePreview
+                }
+
+                val (summary, reviewsList) = reviewsResult.getOrNull()
+                    ?: (current.omniRating to current.reviews)
+
+                current.copy(
+                    isLoading = false,
+                    detail = resultDetail,
+                    mediaPreview = updatedPreview,
+                    addedToListType = statusResult.getOrNull(),
+                    omniRating = summary,
+                    reviews = reviewsList,
+                    error = detailResult.exceptionOrNull()?.message
+                )
+            }
+        }
+    }
+
     private fun loadReviewsAndRating(item: MediaPreview) {
         screenModelScope.launch {
-            getMediaReviewsUseCase(item.id, item.mediaType).onSuccess { (summary, reviewsList) ->
+            getMediaReviewsUseCase(item.id, item.mediaType, item.isMovie).onSuccess { (summary, reviewsList) ->
                 mutableState.update {
                     it.copy(
                         omniRating = summary,

@@ -10,12 +10,14 @@ class ToggleReviewLikeUseCase(
     suspend operator fun invoke(
         mediaId: Int,
         mediaType: MediaType,
-        reviewAuthorId: String
+        reviewAuthorId: String,
+        isMovie: Boolean = (mediaType == MediaType.MOVIE)
     ): Result<MediaReview> {
         return reviewRepository.toggleReviewLike(
             mediaId = mediaId,
             mediaType = mediaType,
-            reviewAuthorId = reviewAuthorId
+            reviewAuthorId = reviewAuthorId,
+            isMovie = isMovie
         )
     }
 }

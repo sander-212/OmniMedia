@@ -39,7 +39,11 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
 
-        DeepLinkHandler.handleUrl(intent?.dataString)
+        if (savedInstanceState == null) {
+            if (DeepLinkHandler.handleUrl(intent?.dataString)) {
+                intent?.data = null
+            }
+        }
 
         setContent {
             App()
@@ -49,7 +53,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        DeepLinkHandler.handleUrl(intent.dataString)
+        if (DeepLinkHandler.handleUrl(intent.dataString)) {
+            intent.data = null
+        }
     }
 }
 

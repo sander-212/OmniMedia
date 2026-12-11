@@ -22,12 +22,14 @@ interface ReviewRepository {
 
     suspend fun removeUserRatingAndReview(
         mediaId: Int,
-        mediaType: MediaType
+        mediaType: MediaType,
+        isMovie: Boolean = (mediaType == MediaType.MOVIE)
     ): Result<Unit>
 
     suspend fun removeUserReviewTextOnly(
         mediaId: Int,
-        mediaType: MediaType
+        mediaType: MediaType,
+        isMovie: Boolean = (mediaType == MediaType.MOVIE)
     ): Result<Unit>
 
     suspend fun deleteAllUserReviewsAndRatings(uid: String): Result<Unit>
@@ -35,12 +37,14 @@ interface ReviewRepository {
     suspend fun toggleReviewLike(
         mediaId: Int,
         mediaType: MediaType,
-        reviewAuthorId: String
+        reviewAuthorId: String,
+        isMovie: Boolean = (mediaType == MediaType.MOVIE)
     ): Result<MediaReview>
 
     suspend fun getMediaReviewsAndRating(
         mediaId: Int,
-        mediaType: MediaType
+        mediaType: MediaType,
+        isMovie: Boolean = (mediaType == MediaType.MOVIE)
     ): Result<Pair<OmniRatingSummary, List<MediaReview>>>
 
     suspend fun getUserReviews(userId: String): Result<List<MediaReview>>

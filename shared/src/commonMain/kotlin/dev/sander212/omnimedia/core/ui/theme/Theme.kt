@@ -25,10 +25,14 @@ private val LightColorScheme = lightColorScheme(
     primary = PrimaryAccent,
     background = BackgroundLight,
     surface = SurfaceLight,
+    surfaceVariant = Color(0xFFF1F3F6),
     onPrimary = Color.White,
     onBackground = TextBlack,
     onSurface = TextBlack,
-    secondary = SecondaryGrayLight
+    onSurfaceVariant = SecondaryGrayLight,
+    secondary = SecondaryGrayLight,
+    outline = Color(0xFFD5DAE2),
+    outlineVariant = Color(0xFFE6E9EF)
 )
 
 @Composable

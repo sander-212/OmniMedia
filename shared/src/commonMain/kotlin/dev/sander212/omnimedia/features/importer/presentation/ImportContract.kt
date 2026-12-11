@@ -31,6 +31,8 @@ enum class ImportUiError {
     EMPTY_LIST,
     PRIVATE_OR_UNAVAILABLE,
     FILE_PARSE_EMPTY,
+    FILE_TOO_LARGE,
+    FILE_READ_FAILED,
     NO_MATCHES_FOUND,
     COMMIT_FAILED,
     NETWORK_ERROR
@@ -94,6 +96,7 @@ sealed interface ImportEvent {
     data class OnTreatFiveStarsChanged(val enabled: Boolean) : ImportEvent
     data object OnFetchByUsername : ImportEvent
     data class OnFilePicked(val fileName: String, val bytes: ByteArray) : ImportEvent
+    data class OnFilePickFailed(val error: ImportUiError, val detail: String? = null) : ImportEvent
     data object OnSubmitPastedList : ImportEvent
     data object OnStopResolving : ImportEvent
     data class OnPreviewTabSelected(val tab: ImportPreviewTab) : ImportEvent

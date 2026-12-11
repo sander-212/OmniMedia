@@ -15,12 +15,16 @@ import dev.sander212.omnimedia.features.party.domain.model.PartyRoomCodeFormatte
 import dev.sander212.omnimedia.features.party.domain.model.PartyRoomStatus
 import dev.sander212.omnimedia.features.party.domain.repository.PartyRepository
 import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -55,6 +59,7 @@ private data class PartyRoomDto(
     val deckJson: String = "[]",
     val winnerMediaKey: String? = null,
     val winnerMatchedAt: Long? = null,
+    val participantCount: Int = 1,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
@@ -78,7 +83,7 @@ class PartyRepositoryImpl(
 
     private val firestore = Firebase.firestore
     private val auth = Firebase.auth
-    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lastStaleCleanupAtMs: Long = 0L
 
     private val compactJson = Json {
@@ -90,7 +95,8 @@ class PartyRepositoryImpl(
     companion object {
         private const val COLLECTION_PARTY_ROOMS = "party_rooms"
         private const val SUBCOLLECTION_MEMBERS = "members"
-        private const val MAX_CODE_GEN_ATTEMPTS = 6
+        private const val MAX_CODE_GEN_ATTEMPTS = 8
+        private const val MAX_STREAM_RETRIES = 8L
         private const val STALE_CLEANUP_COOLDOWN_MS = 15L * 60L * 1000L
         private const val STALE_CLEANUP_BATCH_LIMIT = 15
     }
@@ -127,58 +133,75 @@ class PartyRepositoryImpl(
             val now = Clock.System.now().toEpochMilliseconds()
             scheduleStaleRoomsCleanupIfNeeded(now)
 
-            var selectedCode: String? = null
-            repeat(MAX_CODE_GEN_ATTEMPTS) {
-                if (selectedCode != null) return@repeat
+            val clampedDeckSize = deckSize.coerceIn(10, 30)
+            val clampedGenres = initialGenreIds.distinct().take(PartyConstants.MAX_GENRES)
+            val clampedMediaType = initialMediaTypeIndex.coerceIn(0, 3)
+
+            var createdCode: String? = null
+            var createdRoomDto: PartyRoomDto? = null
+
+            for (attempt in 0 until MAX_CODE_GEN_ATTEMPTS) {
                 val candidate = PartyRoomCodeFormatter.generateCode()
-                val existing = roomDocRef(candidate).get()
-                if (!existing.exists) {
-                    selectedCode = candidate
-                } else {
+                val candidateRoomRef = roomDocRef(candidate)
+                val existing = candidateRoomRef.get()
+                if (existing.exists) {
                     val parsed = parseRoomDoc(existing)
                     val isExpired = parsed == null ||
                         parsed.status == PartyRoomStatus.CLOSED ||
                         (now - parsed.updatedAt) > PartyConstants.ROOM_TTL_MS
-                    if (isExpired) {
-                        deleteRoomCompletely(candidate)
-                        selectedCode = candidate
+                    if (!isExpired) continue
+                    deleteRoomCompletely(candidate)
+                }
+
+                val roomDto = PartyRoomDto(
+                    roomCode = candidate,
+                    hostId = uid,
+                    status = PartyRoomStatus.LOBBY.name,
+                    mediaTypeIndex = clampedMediaType,
+                    genreIds = clampedGenres,
+                    deckSize = clampedDeckSize,
+                    roundNumber = 1,
+                    deckJson = "[]",
+                    winnerMediaKey = null,
+                    winnerMatchedAt = null,
+                    participantCount = 1,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                val hostMemberDto = PartyMemberDto(
+                    uid = uid,
+                    username = username,
+                    avatarUrl = avatarUrl,
+                    joinedAt = now,
+                    voteRound = 0,
+                    likedMediaKeys = emptyList(),
+                    swipedCount = 0,
+                    isFinished = false,
+                    updatedAt = now
+                )
+
+                val claimed = firestore.runTransaction {
+                    val snap = get(candidateRoomRef)
+                    if (snap.exists) {
+                        false
+                    } else {
+                        set(candidateRoomRef, roomDto)
+                        set(membersColRef(candidate).document(uid), hostMemberDto)
+                        true
                     }
+                }
+                if (claimed) {
+                    createdCode = candidate
+                    createdRoomDto = roomDto
+                    break
                 }
             }
 
-            val code = selectedCode ?: PartyRoomCodeFormatter.generateCode()
-            val clampedDeckSize = deckSize.coerceIn(10, 30)
-            val clampedGenres = initialGenreIds.distinct().take(PartyConstants.MAX_GENRES)
-
-            val roomDto = PartyRoomDto(
-                roomCode = code,
-                hostId = uid,
-                status = PartyRoomStatus.LOBBY.name,
-                mediaTypeIndex = initialMediaTypeIndex.coerceIn(0, 3),
-                genreIds = clampedGenres,
-                deckSize = clampedDeckSize,
-                roundNumber = 1,
-                deckJson = "[]",
-                winnerMediaKey = null,
-                winnerMatchedAt = null,
-                createdAt = now,
-                updatedAt = now
-            )
-
-            val hostMemberDto = PartyMemberDto(
-                uid = uid,
-                username = username,
-                avatarUrl = avatarUrl,
-                joinedAt = now,
-                voteRound = 0,
-                likedMediaKeys = emptyList(),
-                swipedCount = 0,
-                isFinished = false,
-                updatedAt = now
-            )
-
-            roomDocRef(code).set(roomDto)
-            membersColRef(code).document(uid).set(hostMemberDto)
+            val code = createdCode
+                ?: return Result.failure(
+                    PartyDomainException(PartyErrorCode.UNKNOWN, "Could not allocate a unique room code")
+                )
+            val roomDto = createdRoomDto!!
 
             Result.success(
                 PartyRoom(
@@ -196,6 +219,8 @@ class PartyRepositoryImpl(
                     updatedAt = now
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: PartyDomainException) {
             Result.failure(e)
         } catch (e: Exception) {
@@ -214,61 +239,75 @@ class PartyRepositoryImpl(
             val now = Clock.System.now().toEpochMilliseconds()
             scheduleStaleRoomsCleanupIfNeeded(now)
 
-            val docSnap = roomDocRef(normalizedCode).get()
-            if (!docSnap.exists) {
-                return Result.failure(PartyDomainException(PartyErrorCode.ROOM_NOT_FOUND))
-            }
+            val roomRef = roomDocRef(normalizedCode)
+            val memberRef = membersColRef(normalizedCode).document(uid)
+            val fallbackMemberCount = runCatching { membersColRef(normalizedCode).get().documents.size }
+                .getOrDefault(0)
 
-            val room = parseRoomDoc(docSnap)
-            if (room == null) {
-                cleanupScope.launch { deleteRoomCompletely(normalizedCode) }
-                return Result.failure(PartyDomainException(PartyErrorCode.ROOM_NOT_FOUND))
-            }
+            val joinedRoom = firestore.runTransaction {
+                val docSnap = get(roomRef)
+                val existingMemberSnap = get(memberRef)
 
-            if (room.status == PartyRoomStatus.CLOSED ||
-                (room.updatedAt > 0L && (now - room.updatedAt) > PartyConstants.ROOM_TTL_MS)
-            ) {
-                cleanupScope.launch { deleteRoomCompletely(normalizedCode) }
-                return Result.failure(PartyDomainException(PartyErrorCode.ROOM_CLOSED))
-            }
+                if (!docSnap.exists) {
+                    throw PartyDomainException(PartyErrorCode.ROOM_NOT_FOUND)
+                }
+                val room = parseRoomDoc(docSnap)
+                    ?: throw PartyDomainException(PartyErrorCode.ROOM_NOT_FOUND)
 
-            val membersSnap = membersColRef(normalizedCode).get()
-            if (membersSnap.documents.isEmpty() && room.updatedAt > 0L && (now - room.updatedAt) > 60_000L) {
-                cleanupScope.launch { deleteRoomCompletely(normalizedCode) }
-                return Result.failure(PartyDomainException(PartyErrorCode.ROOM_CLOSED))
-            }
-            val existingMemberDoc = membersSnap.documents.firstOrNull { it.id == uid }
-            if (existingMemberDoc == null && membersSnap.documents.size >= PartyConstants.MAX_PARTICIPANTS) {
-                return Result.failure(PartyDomainException(PartyErrorCode.ROOM_FULL))
-            }
+                if (room.status == PartyRoomStatus.CLOSED ||
+                    (room.updatedAt > 0L && (now - room.updatedAt) > PartyConstants.ROOM_TTL_MS)
+                ) {
+                    throw PartyDomainException(PartyErrorCode.ROOM_CLOSED)
+                }
 
-            if (existingMemberDoc == null) {
-                val memberDto = PartyMemberDto(
-                    uid = uid,
-                    username = username,
-                    avatarUrl = avatarUrl,
-                    joinedAt = now,
-                    voteRound = 0,
-                    likedMediaKeys = emptyList(),
-                    swipedCount = 0,
-                    isFinished = false,
-                    updatedAt = now
-                )
-                membersColRef(normalizedCode).document(uid).set(memberDto)
-            } else {
-                // Rejoining same room: refresh username/avatar cleanly without wiping votes
-                membersColRef(normalizedCode).document(uid).set(
-                    mapOf(
-                        "uid" to uid,
-                        "username" to username,
-                        "avatarUrl" to avatarUrl,
+                val trackedCount = readOptionalInt(docSnap, "participantCount") ?: fallbackMemberCount
+                if (!existingMemberSnap.exists) {
+                    if (trackedCount <= 0 && room.updatedAt > 0L && (now - room.updatedAt) > 60_000L) {
+                        throw PartyDomainException(PartyErrorCode.ROOM_CLOSED)
+                    }
+                    if (room.status != PartyRoomStatus.LOBBY) {
+                        throw PartyDomainException(PartyErrorCode.ROOM_CLOSED)
+                    }
+                    if (trackedCount >= PartyConstants.MAX_PARTICIPANTS) {
+                        throw PartyDomainException(PartyErrorCode.ROOM_FULL)
+                    }
+
+                    val memberDto = PartyMemberDto(
+                        uid = uid,
+                        username = username,
+                        avatarUrl = avatarUrl,
+                        joinedAt = now,
+                        voteRound = 0,
+                        likedMediaKeys = emptyList(),
+                        swipedCount = 0,
+                        isFinished = false,
+                        updatedAt = now
+                    )
+                    set(memberRef, memberDto)
+                    updateFields(roomRef) {
+                        "participantCount" to (trackedCount + 1)
                         "updatedAt" to now
-                    ),
-                    merge = true
-                )
+                    }
+                } else {
+                    // Rejoining same room: refresh username/avatar cleanly without wiping votes
+                    set(
+                        memberRef,
+                        mapOf(
+                            "uid" to uid,
+                            "username" to username,
+                            "avatarUrl" to avatarUrl,
+                            "updatedAt" to now
+                        ),
+                        merge = true
+                    )
+                }
+
+                room
             }
 
-            Result.success(room)
+            Result.success(joinedRoom)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: PartyDomainException) {
             Result.failure(e)
         } catch (e: Exception) {
@@ -283,11 +322,19 @@ class PartyRepositoryImpl(
             .map { snapshot ->
                 if (!snapshot.exists) null else parseRoomDoc(snapshot)
             }
-            .catch { emit(null) }
+            .retryWhen { cause, attempt ->
+                if (cause is CancellationException || attempt >= MAX_STREAM_RETRIES) {
+                    false
+                } else {
+                    delay((1_000L * (1L shl attempt.toInt().coerceAtMost(3))).coerceAtMost(8_000L))
+                    true
+                }
+            }
     }
 
     override fun observeParticipants(roomCode: String): Flow<List<PartyParticipant>> {
         val code = PartyRoomCodeFormatter.normalize(roomCode)
+        var lastKnown: List<PartyParticipant> = emptyList()
         return membersColRef(code)
             .snapshots()
             .map { querySnapshot ->
@@ -295,7 +342,16 @@ class PartyRepositoryImpl(
                     .mapNotNull { parseMemberDoc(it) }
                     .sortedBy { it.joinedAt }
             }
-            .catch { emit(emptyList()) }
+            .onEach { list -> lastKnown = list }
+            .retryWhen { cause, attempt ->
+                if (cause is CancellationException || attempt >= MAX_STREAM_RETRIES) {
+                    false
+                } else {
+                    delay((1_000L * (1L shl attempt.toInt().coerceAtMost(3))).coerceAtMost(8_000L))
+                    true
+                }
+            }
+            .catch { emit(lastKnown) }
     }
 
     override suspend fun updatePreferences(
@@ -322,7 +378,10 @@ class PartyRepositoryImpl(
     override suspend fun startSwipingSession(
         roomCode: String,
         roundNumber: Int,
-        deck: List<PartyDeckItem>
+        deck: List<PartyDeckItem>,
+        mediaTypeIndex: Int?,
+        genreIds: List<Int>?,
+        deckSize: Int?
     ): Result<Unit> {
         return try {
             val code = PartyRoomCodeFormatter.normalize(roomCode)
@@ -345,7 +404,7 @@ class PartyRepositoryImpl(
             }
             val encodedDeck = compactJson.encodeToString(deckDtos)
 
-            roomDocRef(code).update(
+            val fields = mutableListOf<Pair<String, Any?>>(
                 "status" to PartyRoomStatus.SWIPING.name,
                 "roundNumber" to roundNumber,
                 "deckJson" to encodedDeck,
@@ -353,7 +412,20 @@ class PartyRepositoryImpl(
                 "winnerMatchedAt" to 0L,
                 "updatedAt" to now
             )
+            if (mediaTypeIndex != null) {
+                fields.add("mediaTypeIndex" to mediaTypeIndex.coerceIn(0, 3))
+            }
+            if (genreIds != null) {
+                fields.add("genreIds" to genreIds.distinct().take(PartyConstants.MAX_GENRES))
+            }
+            if (deckSize != null) {
+                fields.add("deckSize" to deckSize.coerceIn(10, 30))
+            }
+
+            roomDocRef(code).update(*fields.toTypedArray())
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(mapUnexpectedException(e))
         }
@@ -442,40 +514,71 @@ class PartyRepositoryImpl(
         // Fire-and-forget on an app-level scope so leaving & deleting completes cleanly even if ScreenModel disposes immediately.
         cleanupScope.launch {
             runCatching {
-                membersColRef(code).document(uid).delete()
-
-                val remainingSnap = membersColRef(code).get()
-                val remaining = remainingSnap.documents
-                    .mapNotNull { parseMemberDoc(it) }
-                    .filter { it.uid != uid }
-                    .sortedBy { it.joinedAt }
+                val roomRef = roomDocRef(code)
+                val myMemberRef = membersColRef(code).document(uid)
+                val candidateRefs = runCatching {
+                    membersColRef(code).get().documents
+                        .filter { it.id != uid }
+                        .take(PartyConstants.MAX_PARTICIPANTS)
+                        .map { it.reference }
+                }.getOrDefault(emptyList())
 
                 val now = Clock.System.now().toEpochMilliseconds()
-                if (remaining.isEmpty()) {
-                    // Last participant left -> delete room doc and subcollection completely so Firestore stays clean.
-                    deleteRoomCompletely(code)
-                } else {
-                    val roomSnap = roomDocRef(code).get()
+                val shouldCleanEmpty = firestore.runTransaction {
+                    val roomSnap = get(roomRef)
+                    val myMemberSnap = get(myMemberRef)
+                    val candidateSnaps = candidateRefs.map { get(it) }
+
+                    val survivingMembers = candidateSnaps
+                        .filter { it.exists }
+                        .mapNotNull { parseMemberDoc(it) }
+                        .filter { it.uid != uid }
+                        .sortedBy { it.joinedAt }
+
+                    if (myMemberSnap.exists) {
+                        delete(myMemberRef)
+                    }
+
                     if (!roomSnap.exists) {
-                        deleteRoomCompletely(code)
-                        return@runCatching
-                    }
-                    val room = parseRoomDoc(roomSnap)
-                    if (room == null) {
-                        deleteRoomCompletely(code)
-                        return@runCatching
-                    }
-                    if (room.hostId == uid) {
-                        val nextHost = remaining.first()
-                        // Use update() rather than set(merge=true) so a concurrent delete can never be resurrected.
-                        runCatching {
-                            roomDocRef(code).update(
-                                "hostId" to nextHost.uid,
+                        false
+                    } else if (survivingMembers.isEmpty()) {
+                        delete(roomRef)
+                        true
+                    } else {
+                        val room = parseRoomDoc(roomSnap)
+                        if (room == null) {
+                            delete(roomRef)
+                            true
+                        } else {
+                            val nextHostId = if (room.hostId == uid) {
+                                survivingMembers.first().uid
+                            } else {
+                                room.hostId
+                            }
+                            updateFields(roomRef) {
+                                "hostId" to nextHostId
+                                "participantCount" to survivingMembers.size
                                 "updatedAt" to now
-                            )
+                            }
+                            false
                         }
                     }
                 }
+
+                if (shouldCleanEmpty) {
+                    // Best-effort sweep of any lingering member docs if a concurrent join occurred.
+                    runCatching {
+                        val leftover = membersColRef(code).get()
+                        if (leftover.documents.isNotEmpty() && !roomRef.get().exists) {
+                            val batch = firestore.batch()
+                            leftover.documents.forEach { batch.delete(it.reference) }
+                            batch.commit()
+                        }
+                    }
+                }
+            }.onFailure {
+                // Fallback: ensure our own member doc is removed even if transaction could not complete.
+                runCatching { membersColRef(code).document(uid).delete() }
             }
             scheduleStaleRoomsCleanupIfNeeded(Clock.System.now().toEpochMilliseconds())
         }

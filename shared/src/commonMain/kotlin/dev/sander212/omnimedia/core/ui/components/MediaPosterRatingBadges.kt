@@ -32,7 +32,7 @@ fun BoxScope.MediaPosterRatingBadges(
 ) {
     val reviewRepository = koinInject<ReviewRepository>()
     val ratingsMap by reviewRepository.mediaRatingsFlow.collectAsState()
-    val mediaKey = "${item.mediaType.name}_${item.id}"
+    val mediaKey = item.reviewKey
     val omniRating = ratingsMap[mediaKey] ?: "—"
 
     val goldColor = Color(0xFFD99B00)

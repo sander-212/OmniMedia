@@ -28,7 +28,10 @@ interface PartyRepository {
     suspend fun startSwipingSession(
         roomCode: String,
         roundNumber: Int,
-        deck: List<PartyDeckItem>
+        deck: List<PartyDeckItem>,
+        mediaTypeIndex: Int? = null,
+        genreIds: List<Int>? = null,
+        deckSize: Int? = null
     ): Result<Unit>
 
     suspend fun syncMemberVoteState(

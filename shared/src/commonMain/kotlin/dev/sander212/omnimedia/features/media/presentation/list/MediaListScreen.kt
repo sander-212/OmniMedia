@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -41,9 +43,9 @@ import omnimedia.shared.generated.resources.*
 
 data class MediaListScreen(
     val type: MediaType? = null,
-    val genreId: Int? = null,
-    val genreNameRes: StringResource? = null
+    val genreId: Int? = null
 ) : Screen {
+    override val key: ScreenKey = uniqueScreenKey
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -51,12 +53,13 @@ data class MediaListScreen(
         val state by screenModel.state.collectAsState()
 
         LaunchedEffect(Unit) {
-            screenModel.onEvent(MediaListEvent.OnInit(type, genreId, genreNameRes))
+            screenModel.onEvent(MediaListEvent.OnInit(type, genreId))
         }
 
         val bgColor = if (isSystemInDarkTheme()) Color(0xFF121212) else Color(0xFFFAFAFA)
         val gridState = rememberLazyGridState()
 
+        val genreNameRes = genreId?.let(::resolveGenreTitleResource)
         val screenTitle = when {
             genreNameRes != null -> stringResource(genreNameRes)
             type == MediaType.MOVIE -> stringResource(Res.string.all_movies)
@@ -124,4 +127,29 @@ data class MediaListScreen(
             }
         }
     }
+}
+
+private fun resolveGenreTitleResource(genreId: Int): StringResource? = when (genreId) {
+    28 -> Res.string.genre_action
+    12 -> Res.string.genre_adventure
+    16 -> Res.string.genre_animation
+    35 -> Res.string.genre_comedy
+    80 -> Res.string.genre_crime
+    99 -> Res.string.genre_documentary
+    18 -> Res.string.genre_drama
+    10751 -> Res.string.genre_family
+    14 -> Res.string.genre_fantasy
+    36 -> Res.string.genre_history
+    27 -> Res.string.genre_horror
+    10402 -> Res.string.genre_music
+    9648 -> Res.string.genre_mystery
+    10749 -> Res.string.genre_romance
+    878 -> Res.string.genre_scifi
+    53 -> Res.string.genre_thriller
+    10752 -> Res.string.genre_war
+    37 -> Res.string.genre_western
+    10762 -> Res.string.genre_kids
+    10764 -> Res.string.genre_reality
+    10767 -> Res.string.genre_talk
+    else -> null
 }

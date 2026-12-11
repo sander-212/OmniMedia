@@ -34,10 +34,10 @@ data class DiscoverState(
     val isLoadingMore: Boolean = false,
     val hasReachedEnd: Boolean = false,
     val error: String? = null,
-    val highlightedWinnerId: Int? = null,
+    val highlightedWinnerKey: String? = null,
     val surpriseScrollNonce: Int = 0,
-    val addedToPlanIds: Set<Int> = emptySet(),
-    val addingToPlanIds: Set<Int> = emptySet()
+    val addedToPlanKeys: Set<String> = emptySet(),
+    val addingToPlanKeys: Set<String> = emptySet()
 ) {
     val currentCard: DiscoverCardItem?
         get() = deck.getOrNull(currentIndex)

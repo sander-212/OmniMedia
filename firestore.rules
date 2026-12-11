@@ -1,0 +1,91 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isOnlyLikeMutation() {
+      return isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likesCount']);
+    }
+
+    // User public profiles (PII `email` is strictly prohibited from Firestore documents).
+    match /users/{uid} {
+      // Allow public single-doc read for share-link previews ONLY if the document does not contain `email`.
+      allow get: if isSignedIn() || !('email' in resource.data);
+      allow list: if isSignedIn();
+      allow create, update: if isOwner(uid) && !('email' in request.resource.data);
+      allow delete: if isOwner(uid);
+
+      match /library/{itemId} {
+        allow read: if isSignedIn();
+        allow write: if isOwner(uid);
+      }
+
+      match /reviews/{mediaKey} {
+        allow read: if isSignedIn();
+        allow create, delete: if isOwner(uid);
+        allow update: if isOwner(uid) || isOnlyLikeMutation();
+      }
+
+      match /friends/{friendUid} {
+        allow read: if isSignedIn();
+        allow create, update, delete: if isOwner(uid) || isOwner(friendUid);
+      }
+
+      match /sent_requests/{targetUid} {
+        allow read, write: if isOwner(uid) || isOwner(targetUid);
+      }
+
+      match /notifications/{notificationId} {
+        allow read: if isOwner(uid) || (isSignedIn() && resource.data.senderId == request.auth.uid);
+        allow create: if isSignedIn() && request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if isOwner(uid) || (isSignedIn() && resource.data.senderId == request.auth.uid);
+      }
+    }
+
+    // Aggregated media ratings and community reviews.
+    match /media_stats/{mediaKey} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && request.resource.data.voteCount is int
+        && request.resource.data.voteCount >= 0
+        && request.resource.data.ratingSum is int
+        && request.resource.data.ratingSum >= 0
+        && request.resource.data.averageRating is number
+        && request.resource.data.averageRating >= 0
+        && request.resource.data.averageRating <= 10;
+      allow delete: if isSignedIn();
+
+      match /reviews/{authorUid} {
+        allow read: if isSignedIn();
+        allow create, delete: if isOwner(authorUid);
+        allow update: if isOwner(authorUid) || isOnlyLikeMutation();
+      }
+    }
+
+    // Collaborative Party Mode rooms.
+    match /party_rooms/{roomCode} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.hostId == request.auth.uid;
+      allow update, delete: if isSignedIn();
+
+      match /members/{memberUid} {
+        allow read: if isSignedIn();
+        allow create, update: if isOwner(memberUid);
+        allow delete: if isSignedIn();
+      }
+    }
+
+    // Deny everything else by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

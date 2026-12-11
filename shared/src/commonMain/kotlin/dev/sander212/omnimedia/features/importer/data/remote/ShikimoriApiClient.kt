@@ -15,6 +15,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -64,11 +65,9 @@ class ShikimoriApiClient(
     suspend fun fetchUserAnimeList(rawUsername: String): ParsedSourceBatch {
         val cleanUsername = rawUsername.trim()
             .removePrefix("@")
-            .removePrefix("https://shikimori.one/")
-            .removePrefix("http://shikimori.one/")
-            .removePrefix("https://shikimori.io/")
-            .removePrefix("http://shikimori.io/")
-            .removePrefix("https://shiki.one/")
+            .replace(Regex("""^https?://""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^www\.""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:shikimori\.one|shikimori\.io|shiki\.one)/""", RegexOption.IGNORE_CASE), "")
             .substringBefore("/")
             .substringBefore("?")
             .trim()
@@ -79,9 +78,9 @@ class ShikimoriApiClient(
 
         val (activeHost, user) = resolveUserAcrossHosts(cleanUsername)
 
-        // Best-effort fetch of user's favourite anime IDs.
-        val favouriteIds = runCatching {
-            val favResponse = httpClient.get("$activeHost/api/users/${user.id}/favourites") {
+        // Best-effort fetch of user's favourite anime IDs (with 429 retry).
+        val favouriteIds = try {
+            val favResponse = requestWithRetry("$activeHost/api/users/${user.id}/favourites") {
                 header(HttpHeaders.Accept, "application/json")
             }
             if (favResponse.status.value in 200..299) {
@@ -89,7 +88,11 @@ class ShikimoriApiClient(
             } else {
                 emptySet()
             }
-        }.getOrDefault(emptySet())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptySet()
+        }
 
         val entries = mutableListOf<ParsedImportEntry>()
 
@@ -104,6 +107,12 @@ class ShikimoriApiClient(
                 if (response.status == HttpStatusCode.Forbidden) {
                     throw ImportSourceException(ImportErrorCode.PRIVATE_OR_UNAVAILABLE, "Shikimori list is private")
                 }
+                if (response.status == HttpStatusCode.TooManyRequests || response.status.value >= 500) {
+                    throw ImportSourceException(
+                        ImportErrorCode.NETWORK_ERROR,
+                        "Shikimori temporarily unavailable (HTTP ${response.status.value})"
+                    )
+                }
                 if (response.status.value !in 200..299) {
                     throw ImportSourceException(
                         ImportErrorCode.PRIVATE_OR_UNAVAILABLE,
@@ -111,10 +120,23 @@ class ShikimoriApiClient(
                     )
                 }
             } else if (response.status.value !in 200..299) {
-                break
+                throw ImportSourceException(
+                    ImportErrorCode.NETWORK_ERROR,
+                    "Shikimori failed on page $page (HTTP ${response.status.value})"
+                )
             }
 
-            val pageItems = runCatching { response.body<List<ShikimoriAnimeRateDto>>() }.getOrDefault(emptyList())
+            val pageItems = try {
+                response.body<List<ShikimoriAnimeRateDto>>()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (page == 1) {
+                    throw ImportSourceException(ImportErrorCode.PRIVATE_OR_UNAVAILABLE, e.message ?: "Invalid Shikimori response")
+                } else {
+                    throw ImportSourceException(ImportErrorCode.NETWORK_ERROR, "Shikimori returned invalid data on page $page")
+                }
+            }
             if (pageItems.isEmpty()) break
 
             pageItems.forEach { rate ->
@@ -193,6 +215,8 @@ class ShikimoriApiClient(
                     val user = response.body<ShikimoriUserDto>()
                     return host to user
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: ImportSourceException) {
                 throw e
             } catch (e: Exception) {
@@ -207,11 +231,15 @@ class ShikimoriApiClient(
         url: String,
         block: io.ktor.client.request.HttpRequestBuilder.() -> Unit
     ): HttpResponse {
-        val first = httpClient.get(url, block)
-        if (first.status == HttpStatusCode.TooManyRequests) {
-            delay(1_200L)
-            return httpClient.get(url, block)
+        var response = httpClient.get(url, block)
+        var retryAttempt = 0
+        while (response.status == HttpStatusCode.TooManyRequests && retryAttempt < 2) {
+            retryAttempt++
+            val waitSeconds = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()
+                ?: (retryAttempt * 2L)
+            delay(waitSeconds.coerceIn(1L, 8L) * 1_000L)
+            response = httpClient.get(url, block)
         }
-        return first
+        return response
     }
 }

@@ -2,7 +2,6 @@ package dev.sander212.omnimedia.features.media.presentation.list
 
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
-import org.jetbrains.compose.resources.StringResource
 
 data class MediaListState(
     val title: String = "",
@@ -18,8 +17,7 @@ data class MediaListState(
 sealed interface MediaListEvent {
     data class OnInit(
         val type: MediaType? = null,
-        val genreId: Int? = null,
-        val genreNameRes: StringResource? = null
+        val genreId: Int? = null
     ) : MediaListEvent
 
     data object LoadMore : MediaListEvent

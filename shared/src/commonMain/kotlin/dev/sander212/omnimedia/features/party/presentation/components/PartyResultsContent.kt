@@ -281,8 +281,8 @@ internal fun PartyResultsContent(
                     PartyRankedResultCard(
                         ranked = ranked,
                         isHighlighted = isHighlighted,
-                        isAddedToPlan = ranked.item.id in state.addedToPlanIds,
-                        isAddingToPlan = ranked.item.id in state.addingToPlanIds,
+                        isAddedToPlan = ranked.item.mediaKey in state.addedToPlanKeys,
+                        isAddingToPlan = ranked.item.mediaKey in state.addingToPlanKeys,
                         isDark = isDark,
                         cardBg = cardBg,
                         borderColor = borderColor,

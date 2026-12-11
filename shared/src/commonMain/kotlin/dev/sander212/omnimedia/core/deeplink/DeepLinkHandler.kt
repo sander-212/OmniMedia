@@ -88,10 +88,12 @@ object DeepLinkHandler {
     private fun resolvePosterUrl(rawPoster: String?): String {
         val clean = rawPoster?.trim().orEmpty()
         if (clean.isBlank()) return ""
-        return if (clean.startsWith("http://") || clean.startsWith("https://")) {
-            clean
-        } else {
-            TMDB_POSTER_BASE + clean.removePrefix("/")
+        return when {
+            clean.startsWith("https://image.tmdb.org/") -> clean
+            !clean.contains("://") && clean.all { ch ->
+                ch.isLetterOrDigit() || ch == '_' || ch == '.' || ch == '/' || ch == '-'
+            } -> TMDB_POSTER_BASE + clean.removePrefix("/")
+            else -> ""
         }
     }
 
@@ -198,12 +200,17 @@ object DeepLinkHandler {
             }
         }
 
-        // 4. OmniMedia web path links: /media/MOVIE/550 or /user/uid123
-        val firstSegment = segments.getOrNull(0)?.lowercase()
+        // 4. OmniMedia web path links: /media/MOVIE/550, /user/uid123, or GitHub Pages /OmniMedia/media/...
+        val normalizedSegments = if (segments.firstOrNull()?.equals("omnimedia", ignoreCase = true) == true) {
+            segments.drop(1)
+        } else {
+            segments
+        }
+        val firstSegment = normalizedSegments.getOrNull(0)?.lowercase()
         when (firstSegment) {
             "media" -> {
-                val typeStr = segments.getOrNull(1)?.uppercase() ?: "MOVIE"
-                val idStr = segments.getOrNull(2)?.substringBefore("-") ?: return false
+                val typeStr = normalizedSegments.getOrNull(1)?.uppercase() ?: "MOVIE"
+                val idStr = normalizedSegments.getOrNull(2)?.substringBefore("-") ?: return false
                 val mediaId = idStr.toIntOrNull() ?: return false
                 val mediaType = runCatching { MediaType.valueOf(typeStr) }.getOrDefault(MediaType.MOVIE)
                 val title = parsed.parameters["title"].orEmpty()
@@ -219,7 +226,7 @@ object DeepLinkHandler {
                 return true
             }
             "user", "profile" -> {
-                val uid = segments.getOrNull(1) ?: return false
+                val uid = normalizedSegments.getOrNull(1) ?: return false
                 if (uid.isBlank()) return false
                 val username = parsed.parameters["username"].orEmpty().replace("_", " ")
                 _pendingDestination.value = DeepLinkDestination.UserProfile(
@@ -229,7 +236,7 @@ object DeepLinkHandler {
                 return true
             }
             "party" -> {
-                val code = segments.getOrNull(1)?.uppercase()?.filter { it.isLetterOrDigit() }?.take(6)
+                val code = normalizedSegments.getOrNull(1)?.uppercase()?.filter { it.isLetterOrDigit() }?.take(6)
                     ?: return false
                 if (code.length != 6) return false
                 _pendingDestination.value = DeepLinkDestination.PartyRoom(roomCode = code)

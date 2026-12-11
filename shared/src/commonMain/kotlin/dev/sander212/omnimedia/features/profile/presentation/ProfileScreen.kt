@@ -56,7 +56,12 @@ import dev.sander212.omnimedia.features.review.presentation.WriteReviewScreen
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-class ProfileScreen : Screen {
+class ProfileScreen(
+    private val sessionKey: String = ""
+) : Screen {
+    override val key: cafe.adriel.voyager.core.screen.ScreenKey
+        get() = "tab_profile_$sessionKey"
+
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -384,7 +389,7 @@ class ProfileScreen : Screen {
                                     title = review.title,
                                     posterUrl = review.posterUrl,
                                     rating = review.rating.toString(),
-                                    isMovie = review.mediaType == MediaType.MOVIE,
+                                    isMovie = review.isMovie,
                                     mediaType = review.mediaType
                                 )
                                 navigator.push(

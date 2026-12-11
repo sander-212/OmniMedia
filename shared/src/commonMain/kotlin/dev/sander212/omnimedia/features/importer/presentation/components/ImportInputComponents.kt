@@ -39,6 +39,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +75,8 @@ import omnimedia.shared.generated.resources.import_error_commit_failed
 import omnimedia.shared.generated.resources.import_error_empty_input
 import omnimedia.shared.generated.resources.import_error_empty_list
 import omnimedia.shared.generated.resources.import_error_file_parse
+import omnimedia.shared.generated.resources.import_error_file_read_failed
+import omnimedia.shared.generated.resources.import_error_file_too_large
 import omnimedia.shared.generated.resources.import_error_network
 import omnimedia.shared.generated.resources.import_error_no_matches
 import omnimedia.shared.generated.resources.import_error_private
@@ -140,22 +144,51 @@ fun ImportInputContent(
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
-    val allowedExtensions = when (state.selectedSource) {
-        ImportSource.LETTERBOXD -> listOf("csv", "txt")
-        ImportSource.SHIKIMORI -> listOf("json", "xml", "txt")
-        ImportSource.MYANIMELIST -> listOf("xml", "csv", "txt")
-        else -> listOf("csv", "json", "xml", "txt")
-    }
+    // Pass extensions = null so Android SAF opens with */* instead of MimeTypeMap's narrow
+    // mappings (which grey out text/csv, application/xml, and application/octet-stream exports).
+    val unsupportedBinaryExtensions = setOf(
+        "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic",
+        "mp4", "mkv", "mov", "avi", "mp3", "wav", "flac",
+        "pdf", "zip", "rar", "7z", "gz", "apk", "ipa", "exe"
+    )
 
     val filePicker = rememberFilePickerLauncher(
-        type = PickerType.File(extensions = allowedExtensions),
+        type = PickerType.File(extensions = null),
         mode = PickerMode.Single,
         title = stringResource(Res.string.import_pick_file_title)
     ) { file ->
         file?.let { picked ->
             coroutineScope.launch {
-                val bytes = picked.readBytes()
-                onEvent(ImportEvent.OnFilePicked(picked.name, bytes))
+                val maxImportBytes = 15L * 1024L * 1024L
+                try {
+                    val fileName = runCatching { picked.name }.getOrDefault("export")
+                    val ext = fileName.substringAfterLast('.', "").lowercase()
+                    if (ext in unsupportedBinaryExtensions) {
+                        onEvent(ImportEvent.OnFilePickFailed(ImportUiError.FILE_PARSE_EMPTY, fileName))
+                        return@launch
+                    }
+                    val sizeBytes = runCatching { picked.getSize() }.getOrNull()
+                    if (sizeBytes != null && sizeBytes <= 0L) {
+                        onEvent(ImportEvent.OnFilePickFailed(ImportUiError.FILE_PARSE_EMPTY, fileName))
+                        return@launch
+                    }
+                    if (sizeBytes != null && sizeBytes > maxImportBytes) {
+                        onEvent(ImportEvent.OnFilePickFailed(ImportUiError.FILE_TOO_LARGE, fileName))
+                        return@launch
+                    }
+                    val bytes = withContext(Dispatchers.Default) {
+                        picked.readBytes()
+                    }
+                    if (bytes.isEmpty()) {
+                        onEvent(ImportEvent.OnFilePickFailed(ImportUiError.FILE_PARSE_EMPTY, fileName))
+                    } else if (bytes.size.toLong() > maxImportBytes) {
+                        onEvent(ImportEvent.OnFilePickFailed(ImportUiError.FILE_TOO_LARGE, fileName))
+                    } else {
+                        onEvent(ImportEvent.OnFilePicked(fileName, bytes))
+                    }
+                } catch (e: Exception) {
+                    onEvent(ImportEvent.OnFilePickFailed(ImportUiError.FILE_READ_FAILED, e.message))
+                }
             }
         }
     }
@@ -501,7 +534,11 @@ fun ImportInputContent(
 
                     val detectedLines = state.pastedTextInput
                         .lineSequence()
-                        .count { it.trim().isNotEmpty() && !it.trim().startsWith("#") }
+                        .count { raw ->
+                            val t = raw.trim()
+                            t.isNotEmpty() && !t.startsWith("//") &&
+                                (!t.startsWith("#") || Regex("""^#\d+\s+\S""").containsMatchIn(t))
+                        }
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OmniOutlinedTextField(
@@ -807,6 +844,8 @@ internal fun resolveImportErrorMessage(error: ImportUiError): String = when (err
     ImportUiError.EMPTY_LIST -> stringResource(Res.string.import_error_empty_list)
     ImportUiError.PRIVATE_OR_UNAVAILABLE -> stringResource(Res.string.import_error_private)
     ImportUiError.FILE_PARSE_EMPTY -> stringResource(Res.string.import_error_file_parse)
+    ImportUiError.FILE_TOO_LARGE -> stringResource(Res.string.import_error_file_too_large)
+    ImportUiError.FILE_READ_FAILED -> stringResource(Res.string.import_error_file_read_failed)
     ImportUiError.NO_MATCHES_FOUND -> stringResource(Res.string.import_error_no_matches)
     ImportUiError.COMMIT_FAILED -> stringResource(Res.string.import_error_commit_failed)
     ImportUiError.NETWORK_ERROR -> stringResource(Res.string.import_error_network)

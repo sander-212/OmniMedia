@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -83,8 +84,7 @@ private val LibraryListType?.canRateAndReview: Boolean
 
 data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
-    override val key: ScreenKey
-        get() = "media_detail_${initialItem.mediaType}_${initialItem.id}"
+    override val key: ScreenKey = uniqueScreenKey
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -96,7 +96,7 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
         val snackbarHostState = remember { SnackbarHostState() }
         val removedFromListText = stringResource(Res.string.removed_from_list_success)
 
-        LaunchedEffect(initialItem.id) {
+        LaunchedEffect(initialItem.canonicalKey) {
             screenModel.onEvent(MediaDetailEvent.OnInit(initialItem))
         }
 
@@ -174,6 +174,7 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
                     HeaderSection(
                         item = item,
                         detail = state.detail,
+                        isLoading = state.isLoading,
                         omniRating = state.omniRating,
                         bgColor = bgColor,
                         onBackClick = { navigator.pop() },
@@ -206,7 +207,11 @@ data class MediaDetailScreen(val initialItem: MediaPreview) : Screen {
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    SynopsisSection(overview = state.detail?.overview)
+                    SynopsisSection(
+                        overview = state.detail?.overview,
+                        isLoading = state.isLoading,
+                        onRetry = { screenModel.onEvent(MediaDetailEvent.OnRetryClicked) }
+                    )
 
                     Spacer(modifier = Modifier.height(24.dp))
 
@@ -805,6 +810,7 @@ fun LibraryListSelectionSheet(
 fun HeaderSection(
     item: MediaPreview,
     detail: MediaDetail?,
+    isLoading: Boolean,
     omniRating: OmniRatingSummary,
     bgColor: Color,
     onBackClick: () -> Unit,
@@ -892,7 +898,7 @@ fun HeaderSection(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                } else {
+                } else if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
 
@@ -1100,7 +1106,9 @@ fun ActionButtonsSection(
             Button(
                 onClick = {
                     if (trailerKey != null) {
-                        uriHandler.openUri("https://www.youtube.com/watch?v=$trailerKey")
+                        runCatching {
+                            uriHandler.openUri("https://www.youtube.com/watch?v=$trailerKey")
+                        }
                     }
                 },
                 modifier = Modifier.weight(1f).height(60.dp),
@@ -1160,7 +1168,11 @@ fun GenresSection(genres: List<String>) {
 }
 
 @Composable
-fun SynopsisSection(overview: String?) {
+fun SynopsisSection(
+    overview: String?,
+    isLoading: Boolean,
+    onRetry: () -> Unit
+) {
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
         Text(
             text = stringResource(Res.string.synopsis),
@@ -1170,21 +1182,41 @@ fun SynopsisSection(overview: String?) {
         )
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (overview == null) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-        } else {
-            val displaySynopsis = if (overview.isBlank() || overview.trim().equals("Synopsis is not available.", ignoreCase = true)) {
-                stringResource(Res.string.synopsis_empty)
-            } else {
-                overview
+        when {
+            isLoading -> {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
+            overview == null -> {
+                Text(
+                    text = stringResource(Res.string.error_loading),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                    fontSize = 14.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text(
+                        text = stringResource(Res.string.try_again),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            else -> {
+                val displaySynopsis = if (overview.isBlank() || overview.trim().equals("Synopsis is not available.", ignoreCase = true)) {
+                    stringResource(Res.string.synopsis_empty)
+                } else {
+                    overview
+                }
 
-            Text(
-                text = displaySynopsis,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                fontSize = 15.sp,
-                lineHeight = 22.sp
-            )
+                Text(
+                    text = displaySynopsis,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp
+                )
+            }
         }
     }
 }

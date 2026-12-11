@@ -64,7 +64,8 @@ class SignUpScreen : Screen {
 
         LaunchedEffect(state.isSignUpSuccessful) {
             if (state.isSignUpSuccessful) {
-                navigator.push(EmailVerificationScreen())
+                screenModel.onEvent(SignUpEvent.OnNavigationHandled)
+                navigator.replace(EmailVerificationScreen())
             }
         }
 

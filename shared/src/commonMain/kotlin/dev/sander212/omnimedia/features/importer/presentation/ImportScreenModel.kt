@@ -35,6 +35,7 @@ class ImportScreenModel(
     private val commitImportUseCase: CommitImportUseCase
 ) : StateScreenModel<ImportState>(ImportState()) {
 
+    private var fetchJob: Job? = null
     private var resolveJob: Job? = null
     private var latestPartialResolved: List<ResolvedImportItem> = emptyList()
     private var latestPartialUnmatched: List<UnmatchedImportEntry> = emptyList()
@@ -49,9 +50,11 @@ class ImportScreenModel(
         when (event) {
             is ImportEvent.OnSelectSource -> selectSource(event.source)
             is ImportEvent.OnSelectInputMode -> {
+                fetchJob?.cancel()
                 mutableState.update {
                     it.copy(
                         inputMode = event.mode,
+                        isFetchingSource = false,
                         error = ImportUiError.NONE,
                         errorDetail = null
                     )
@@ -86,6 +89,14 @@ class ImportScreenModel(
             }
             ImportEvent.OnFetchByUsername -> fetchByUsername()
             is ImportEvent.OnFilePicked -> handlePickedFile(event.fileName, event.bytes)
+            is ImportEvent.OnFilePickFailed -> {
+                mutableState.update {
+                    it.copy(
+                        error = event.error,
+                        errorDetail = event.detail
+                    )
+                }
+            }
             ImportEvent.OnSubmitPastedList -> handlePastedText()
             ImportEvent.OnStopResolving -> stopResolvingEarly()
             is ImportEvent.OnPreviewTabSelected -> {
@@ -119,12 +130,14 @@ class ImportScreenModel(
             }
             ImportEvent.OnConfirmImport -> confirmImport()
             ImportEvent.OnBackToSources -> {
+                fetchJob?.cancel()
                 resolveJob?.cancel()
                 mutableState.update {
                     ImportState(stage = ImportStage.SOURCE_SELECT)
                 }
             }
             ImportEvent.OnBackToInput -> {
+                fetchJob?.cancel()
                 resolveJob?.cancel()
                 mutableState.update {
                     it.copy(
@@ -142,6 +155,7 @@ class ImportScreenModel(
     }
 
     private fun selectSource(source: ImportSource) {
+        fetchJob?.cancel()
         val defaultMode = when (source) {
             ImportSource.ANILIST -> ImportInputMode.USERNAME
             ImportSource.LETTERBOXD -> ImportInputMode.FILE
@@ -188,7 +202,8 @@ class ImportScreenModel(
             )
         }
 
-        screenModelScope.launch {
+        fetchJob?.cancel()
+        fetchJob = screenModelScope.launch {
             val result = when (current.selectedSource) {
                 ImportSource.ANILIST -> fetchAniListByUsernameUseCase(trimmed)
                 ImportSource.LETTERBOXD -> fetchLetterboxdByUsernameUseCase(
@@ -204,6 +219,7 @@ class ImportScreenModel(
                 mutableState.update { it.copy(isFetchingSource = false) }
                 startResolving(batch)
             }.onFailure { throwable ->
+                if (throwable is CancellationException) throw throwable
                 val uiErr = when (throwable) {
                     is ImportSourceException -> throwable.code.toUiError()
                     else -> ImportUiError.NETWORK_ERROR
@@ -475,6 +491,7 @@ class ImportScreenModel(
     }
 
     override fun onDispose() {
+        fetchJob?.cancel()
         resolveJob?.cancel()
         super.onDispose()
     }

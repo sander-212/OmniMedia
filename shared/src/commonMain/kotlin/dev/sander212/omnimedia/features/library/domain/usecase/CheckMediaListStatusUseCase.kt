@@ -4,7 +4,7 @@ import dev.sander212.omnimedia.features.library.domain.repository.LibraryReposit
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 
 class CheckMediaListStatusUseCase(private val repository: LibraryRepository) {
-    suspend operator fun invoke(mediaId: Int): Result<LibraryListType?> {
-        return repository.getMediaListType(mediaId)
+    suspend operator fun invoke(mediaId: Int, isMovie: Boolean): Result<LibraryListType?> {
+        return repository.getMediaListType(mediaId, isMovie)
     }
 }

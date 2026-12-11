@@ -74,7 +74,11 @@ import omnimedia.shared.generated.resources.Res
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-class SearchScreen : Screen {
+class SearchScreen(
+    private val sessionKey: String = ""
+) : Screen {
+    override val key: cafe.adriel.voyager.core.screen.ScreenKey
+        get() = "tab_search_$sessionKey"
 
     @Composable
     override fun Content() {
@@ -268,8 +272,7 @@ class SearchScreen : Screen {
                                 onClick = {
                                     navigator.push(
                                         MediaListScreen(
-                                            genreId = genre.id,
-                                            genreNameRes = genre.nameRes
+                                            genreId = genre.id
                                         )
                                     )
                                 }

@@ -60,18 +60,24 @@ class UserProfileScreenModel(
             UserProfileEvent.OnSendFriendRequest -> {
                 val targetUid = state.value.userId
                 if (targetUid.isBlank()) return
+                val previousStatus = state.value.friendshipStatus
                 mutableState.update { it.copy(friendshipStatus = FriendshipStatus.REQUEST_SENT) }
                 screenModelScope.launch {
-                    sendFriendRequestUseCase(targetUid)
+                    sendFriendRequestUseCase(targetUid).onFailure {
+                        mutableState.update { it.copy(friendshipStatus = previousStatus) }
+                    }
                 }
             }
             UserProfileEvent.OnAcceptFriendRequest -> {
                 val targetUid = state.value.userId
                 if (targetUid.isBlank()) return
+                val previousStatus = state.value.friendshipStatus
                 val notifId = state.value.incomingNotificationId ?: "friend_req_$targetUid"
                 mutableState.update { it.copy(friendshipStatus = FriendshipStatus.FRIEND) }
                 screenModelScope.launch {
-                    acceptFriendRequestUseCase(notifId, targetUid)
+                    acceptFriendRequestUseCase(notifId, targetUid).onFailure {
+                        mutableState.update { it.copy(friendshipStatus = previousStatus) }
+                    }
                 }
             }
             UserProfileEvent.OnRequestRemoveFriend -> {
@@ -83,6 +89,8 @@ class UserProfileScreenModel(
             UserProfileEvent.OnConfirmRemoveFriend -> {
                 val targetUid = state.value.userId
                 val currentUid = Firebase.auth.currentUser?.uid
+                val previousStatus = state.value.friendshipStatus
+                val previousFriends = state.value.friends
                 mutableState.update { state ->
                     val updatedFriends = if (currentUid != null) {
                         state.friends.filterNot { it.uid == currentUid }
@@ -96,7 +104,15 @@ class UserProfileScreenModel(
                 }
                 if (targetUid.isNotBlank()) {
                     screenModelScope.launch {
-                        removeFriendUseCase(targetUid)
+                        removeFriendUseCase(targetUid).onFailure {
+                            mutableState.update { state ->
+                                state.copy(
+                                    friendshipStatus = previousStatus,
+                                    friends = previousFriends,
+                                    friendsAvatars = previousFriends.map { it.avatarUrl }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -118,6 +134,17 @@ class UserProfileScreenModel(
         val hasWarmProfile = cachedProfile != null ||
             (mutableState.value.userId == userId && mutableState.value.username.isNotBlank())
 
+        val cachedStats = cachedProfile?.moviesCount?.let { movies ->
+            val series = cachedProfile.seriesCount ?: 0
+            val anime = cachedProfile.animeCount ?: 0
+            UserStats(
+                movies = movies,
+                series = series,
+                anime = anime,
+                totalWatched = movies + series + anime
+            )
+        }
+
         mutableState.update { state ->
             state.copy(
                 isLoading = !hasWarmProfile,
@@ -131,12 +158,12 @@ class UserProfileScreenModel(
                     ?.distinct()
                     ?.take(5)
                     ?: if (state.userId == userId) state.favoriteGenreIds else emptyList(),
+                stats = cachedStats ?: if (state.userId == userId) state.stats else UserStats(),
                 availableGenres = ProfileGenreOptions.ALL
             )
         }
 
         observeUserProfile(userId, fallbackName, initialAvatarUrl)
-        observeUserLibraryStats(userId)
         observeUserFriends(userId)
 
         screenModelScope.launch {
@@ -175,7 +202,8 @@ class UserProfileScreenModel(
                     containsSpoilers = rev.containsSpoilers,
                     likes = rev.likesCount,
                     isLikedByCurrentUser = rev.isLikedByCurrentUser,
-                    isOwnReview = rev.isOwnReview
+                    isOwnReview = rev.isOwnReview,
+                    isMovie = rev.isMovie
                 )
             }
 
@@ -209,12 +237,30 @@ class UserProfileScreenModel(
                         val resolvedAvatar = profile.avatarUrl?.takeIf { it.isNotBlank() }
                             ?: initialAvatarUrl?.takeIf { it.isNotBlank() }
                             ?: AvatarUrlUtils.buildFallbackAvatarUrl(resolvedName)
+                        val denormalizedStats = profile.moviesCount?.let { movies ->
+                            val series = profile.seriesCount ?: 0
+                            val anime = profile.animeCount ?: 0
+                            UserStats(
+                                movies = movies,
+                                series = series,
+                                anime = anime,
+                                totalWatched = movies + series + anime
+                            )
+                        }
+                        if (denormalizedStats != null) {
+                            libraryStatsJob?.cancel()
+                            libraryStatsJob = null
+                            observingLibraryUid = null
+                        } else {
+                            observeUserLibraryStats(userId)
+                        }
                         mutableState.update { state ->
                             state.copy(
                                 isLoading = false,
                                 username = resolvedName,
                                 bio = profile.bio.orEmpty(),
                                 avatarUrl = resolvedAvatar,
+                                stats = denormalizedStats ?: state.stats,
                                 favoriteGenreIds = profile.favoriteGenres
                                     .filter { it in ProfileGenreOptions.VALID_IDS }
                                     .distinct()
@@ -299,7 +345,7 @@ class UserProfileScreenModel(
         mutableState.update { state ->
             state.copy(
                 reviews = state.reviews.map { rev ->
-                    if (rev.mediaId == target.mediaId && rev.mediaType == target.mediaType) {
+                    if (rev.mediaId == target.mediaId && rev.mediaType == target.mediaType && rev.isMovie == target.isMovie) {
                         rev.copy(
                             isLikedByCurrentUser = optimisticLiked,
                             likes = optimisticCount
@@ -313,12 +359,13 @@ class UserProfileScreenModel(
             toggleReviewLikeUseCase(
                 mediaId = target.mediaId,
                 mediaType = target.mediaType,
-                reviewAuthorId = authorId
+                reviewAuthorId = authorId,
+                isMovie = target.isMovie
             ).onSuccess { updated ->
                 mutableState.update { state ->
                     state.copy(
                         reviews = state.reviews.map { rev ->
-                            if (rev.mediaId == updated.mediaId && rev.mediaType == updated.mediaType) {
+                            if (rev.mediaId == updated.mediaId && rev.mediaType == updated.mediaType && rev.isMovie == updated.isMovie) {
                                 rev.copy(
                                     isLikedByCurrentUser = updated.isLikedByCurrentUser,
                                     likes = updated.likesCount

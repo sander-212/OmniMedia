@@ -379,4 +379,58 @@ class ExternalListParsersTest {
         assertEquals(LibraryListType.DROPPED, ExternalListParsers.mapExternalStatus("DROPPED", LibraryListType.WATCHED))
         assertEquals(LibraryListType.DROPPED, ExternalListParsers.mapExternalStatus("notinteresting", LibraryListType.WATCHED))
     }
+
+    @Test
+    fun handlesParserEdgeCasesFromProductionAudit() {
+        // 1 & 6: #1 numbered list entries and 1-char valid titles (M, X, 9) are preserved while # comments are skipped
+        val plain = """
+            # Watchlist comment
+            #1 Inception (2010)
+            M (1931)
+            X (2022)
+            9 (2009)
+            -
+        """.trimIndent()
+        val plainEntries = ExternalListParsers.parsePlainTextList(plain)
+        assertEquals(listOf("Inception", "M", "X", "9"), plainEntries.map { it.title })
+
+        // 2 & 3: Mid-field quote in unquoted CSV doesn't corrupt subsequent rows; 1-10 CSV integer ratings <= 5 aren't doubled
+        val csv = """
+            Title,Year,Rating
+            12" Remix Doc,2021,4
+            Low Rated Film,2022,5
+        """.trimIndent()
+        val csvEntries = ExternalListParsers.parseCsvExport(csv, fileName = "custom.csv", sourceHint = ImportSource.IMDB_FILE)
+        assertEquals(2, csvEntries.size)
+        assertEquals("12\" Remix Doc", csvEntries[0].title)
+        assertEquals(4, csvEntries[0].userRating)
+        assertEquals(5, csvEntries[1].userRating)
+
+        // 4: Simkl JSON anime array with nested "show" object keeps ANIME_SERIES hint
+        val simklAnimeJson = """
+            {
+              "anime": [
+                {
+                  "status": "completed",
+                  "show": { "title": "Steins;Gate", "year": 2011, "ids": { "tmdb": 42509 } }
+                }
+              ]
+            }
+        """.trimIndent()
+        val simklEntries = ExternalListParsers.parseJsonExport(simklAnimeJson)
+        assertEquals(1, simklEntries.size)
+        assertEquals("Steins;Gate", simklEntries[0].title)
+        assertEquals(ImportMediaTypeHint.ANIME_SERIES, simklEntries[0].mediaTypeHint)
+
+        // 5: XML hex entities and &amp;lt; (double-escaped) decode properly without double-unescaping
+        val rssXml = """
+            <rss><channel><item>
+              <letterboxd:filmTitle>It&#x2019;s A &amp;lt;Test&amp;gt;</letterboxd:filmTitle>
+              <letterboxd:filmYear>2023</letterboxd:filmYear>
+            </item></channel></rss>
+        """.trimIndent()
+        val rssEntries = ExternalListParsers.parseLetterboxdRss(rssXml)
+        assertEquals(1, rssEntries.size)
+        assertEquals("It\u2019s A &lt;Test&gt;", rssEntries[0].title)
+    }
 }

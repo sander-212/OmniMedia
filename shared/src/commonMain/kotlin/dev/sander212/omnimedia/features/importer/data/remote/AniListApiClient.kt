@@ -15,6 +15,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
@@ -160,16 +161,18 @@ class AniListApiClient(
     suspend fun fetchUserAnimeList(rawUsername: String): ParsedSourceBatch {
         val cleanUsername = rawUsername.trim()
             .removePrefix("@")
-            .removePrefix("https://anilist.co/user/")
-            .removePrefix("http://anilist.co/user/")
+            .replace(Regex("""^https?://""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^www\.""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^anilist\.co/user/""", RegexOption.IGNORE_CASE), "")
             .substringBefore("/")
+            .substringBefore("?")
             .trim()
 
         if (cleanUsername.isBlank()) {
             throw ImportSourceException(ImportErrorCode.USER_NOT_FOUND, "Empty username")
         }
 
-        val response = httpClient.post(ENDPOINT) {
+        suspend fun executeQuery() = httpClient.post(ENDPOINT) {
             contentType(ContentType.Application.Json)
             header(HttpHeaders.Accept, "application/json")
             setBody(
@@ -180,11 +183,31 @@ class AniListApiClient(
             )
         }
 
+        var response = executeQuery()
+        var retryAttempt = 0
+        while (response.status == HttpStatusCode.TooManyRequests && retryAttempt < 2) {
+            retryAttempt++
+            val waitSeconds = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()
+                ?: (retryAttempt * 2L)
+            delay(waitSeconds.coerceIn(1L, 8L) * 1_000L)
+            response = executeQuery()
+        }
+
         if (response.status == HttpStatusCode.NotFound) {
             throw ImportSourceException(ImportErrorCode.USER_NOT_FOUND, "AniList user not found")
         }
+        if (response.status == HttpStatusCode.TooManyRequests || response.status.value >= 500) {
+            throw ImportSourceException(
+                ImportErrorCode.NETWORK_ERROR,
+                "AniList temporarily unavailable (HTTP ${response.status.value})"
+            )
+        }
 
-        val payload = response.body<AniListGraphQlResponse>()
+        val payload = runCatching { response.body<AniListGraphQlResponse>() }.getOrNull()
+            ?: throw ImportSourceException(
+                code = if (response.status.value in 200..299) ImportErrorCode.PRIVATE_OR_UNAVAILABLE else ImportErrorCode.NETWORK_ERROR,
+                message = "AniList returned HTTP ${response.status.value}"
+            )
         val firstError = payload.errors?.firstOrNull()
         if (payload.data?.MediaListCollection == null) {
             val isNotFound = firstError?.status == 404 ||

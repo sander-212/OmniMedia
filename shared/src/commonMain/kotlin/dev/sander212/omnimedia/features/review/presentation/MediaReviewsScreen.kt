@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
@@ -55,10 +57,12 @@ import omnimedia.shared.generated.resources.review_spoiler_warning
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
-data class MediaReviewsScreen(
+class MediaReviewsScreen(
     val mediaPreview: MediaPreview,
-    val initialReviews: List<MediaReview> = emptyList()
+    initialReviews: List<MediaReview> = emptyList()
 ) : Screen {
+    override val key: ScreenKey = uniqueScreenKey
+    val initialReviews: ArrayList<MediaReview> = ArrayList(initialReviews)
 
     @Composable
     override fun Content() {
@@ -68,11 +72,11 @@ data class MediaReviewsScreen(
         val removeUserReviewUseCase = koinInject<RemoveUserReviewUseCase>()
         val coroutineScope = rememberCoroutineScope()
 
-        var reviews by remember { mutableStateOf(initialReviews) }
+        var reviews by remember { mutableStateOf<List<MediaReview>>(initialReviews) }
         var isLoading by remember { mutableStateOf(initialReviews.isEmpty()) }
 
-        LaunchedEffect(mediaPreview.id, mediaPreview.mediaType) {
-            getMediaReviewsUseCase(mediaPreview.id, mediaPreview.mediaType)
+        LaunchedEffect(mediaPreview.reviewKey) {
+            getMediaReviewsUseCase(mediaPreview.id, mediaPreview.mediaType, mediaPreview.isMovie)
                 .onSuccess { (_, loadedReviews) ->
                     reviews = loadedReviews
                 }
@@ -99,10 +103,15 @@ data class MediaReviewsScreen(
                     toggleReviewLikeUseCase(
                         mediaId = target.mediaId,
                         mediaType = target.mediaType,
-                        reviewAuthorId = target.userId
+                        reviewAuthorId = target.userId,
+                        isMovie = target.isMovie
                     ).onSuccess { updated ->
                         reviews = reviews.map { item ->
                             if (item.userId == updated.userId) updated else item
+                        }
+                    }.onFailure {
+                        reviews = reviews.map { item ->
+                            if (item.userId == target.userId) target else item
                         }
                     }
                 }
@@ -113,7 +122,11 @@ data class MediaReviewsScreen(
             if (target.isOwnReview) {
                 reviews = reviews.filterNot { it.userId == target.userId }
                 coroutineScope.launch {
-                    removeUserReviewUseCase.deleteReviewTextOnly(target.mediaId, target.mediaType)
+                    removeUserReviewUseCase.deleteReviewTextOnly(
+                        mediaId = target.mediaId,
+                        mediaType = target.mediaType,
+                        isMovie = target.isMovie
+                    )
                 }
             }
         }

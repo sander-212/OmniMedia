@@ -1,10 +1,12 @@
 package dev.sander212.omnimedia.features.auth.data.repository
 
+import com.mmk.kmpauth.google.GoogleAuthProvider as KmpGoogleAuthProvider
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.EmailAuthProvider
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.sander212.omnimedia.features.auth.domain.repository.AuthRepository
+import kotlinx.coroutines.CancellationException
 
 class AuthRepositoryImpl : AuthRepository {
     override suspend fun signUpWithEmail(email: String, password: String): Result<String> {
@@ -38,12 +40,16 @@ class AuthRepositoryImpl : AuthRepository {
 
     override suspend fun signInWithEmail(email: String, password: String): Result<Unit> {
         return try {
-            val authResult = Firebase.auth.signInWithEmailAndPassword(email, password)
+            val authResult = Firebase.auth.signInWithEmailAndPassword(email.trim(), password)
             if (authResult.user?.isEmailVerified == true) {
                 Result.success(Unit)
             } else {
+                // Do not leave an unverified user silently signed in on login failure.
+                runCatching { Firebase.auth.signOut() }
                 Result.failure(Exception("Please verify your email address first."))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -70,6 +76,7 @@ class AuthRepositoryImpl : AuthRepository {
     }
 
     override suspend fun signOut() {
+        runCatching { KmpGoogleAuthProvider.get().signOut() }
         Firebase.auth.signOut()
     }
 
@@ -78,16 +85,23 @@ class AuthRepositoryImpl : AuthRepository {
             val user = Firebase.auth.currentUser ?: throw Exception("User not logged in")
             val email = user.email ?: throw Exception("Email not found")
             val credential = EmailAuthProvider.credential(email, currentPassword)
-            user.reauthenticate(credential)
+            try {
+                user.reauthenticate(credential)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.lowercase() ?: ""
+                if (msg.contains("invalid") || msg.contains("wrong") || msg.contains("credential")) {
+                    return Result.failure(IllegalArgumentException("Current password is incorrect"))
+                }
+                return Result.failure(e)
+            }
             user.updatePassword(newPassword)
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            val msg = e.message?.lowercase() ?: ""
-            if (msg.contains("invalid") || msg.contains("wrong") || msg.contains("credential")) {
-                Result.failure(IllegalArgumentException("Current password is incorrect"))
-            } else {
-                Result.failure(e)
-            }
+            Result.failure(e)
         }
     }
 

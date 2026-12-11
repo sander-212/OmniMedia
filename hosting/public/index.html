@@ -192,12 +192,17 @@
         subtitleEl.textContent = metaParts.join(' • ');
 
         if (posterParam) {
-          const fullPosterUrl = posterParam.startsWith('http')
-            ? posterParam
-            : 'https://image.tmdb.org/t/p/w500/' + posterParam.replace(/^\//, '');
-          posterImg.src = fullPosterUrl;
-          posterImg.style.display = 'inline-block';
-          logoBox.style.display = 'none';
+          let fullPosterUrl = '';
+          if (posterParam.startsWith('https://image.tmdb.org/')) {
+            fullPosterUrl = posterParam;
+          } else if (!posterParam.includes('://') && /^[A-Za-z0-9_./-]+$/.test(posterParam)) {
+            fullPosterUrl = 'https://image.tmdb.org/t/p/w500/' + posterParam.replace(/^\//, '');
+          }
+          if (fullPosterUrl) {
+            posterImg.src = fullPosterUrl;
+            posterImg.style.display = 'inline-block';
+            logoBox.style.display = 'none';
+          }
         }
 
         fallbackBtn.style.display = 'block';

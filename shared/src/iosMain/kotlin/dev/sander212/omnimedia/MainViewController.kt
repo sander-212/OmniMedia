@@ -6,11 +6,21 @@ import dev.gitlive.firebase.apps
 import dev.gitlive.firebase.initialize
 import dev.sander212.omnimedia.core.deeplink.DeepLinkHandler
 
-fun MainViewController() = ComposeUIViewController {
+private var isFirebaseInitialized = false
+
+fun initializeFirebaseIfNeeded() {
+    if (isFirebaseInitialized) return
     if (Firebase.apps().isEmpty()) {
-        runCatching { Firebase.initialize() }
+        Firebase.initialize()
     }
-    App()
+    isFirebaseInitialized = true
+}
+
+fun MainViewController() = run {
+    initializeFirebaseIfNeeded()
+    ComposeUIViewController {
+        App()
+    }
 }
 
 fun handleDeepLink(url: String) {

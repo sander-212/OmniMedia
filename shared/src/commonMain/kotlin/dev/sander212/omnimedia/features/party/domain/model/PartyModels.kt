@@ -2,6 +2,7 @@ package dev.sander212.omnimedia.features.party.domain.model
 
 import androidx.compose.runtime.Immutable
 import dev.sander212.omnimedia.features.discover.domain.model.DiscoverCardItem
+import dev.sander212.omnimedia.features.media.domain.model.MediaKey
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import kotlin.random.Random
@@ -87,7 +88,7 @@ data class PartyDeckItem(
     val mediaType: MediaType
 ) {
     val mediaKey: String
-        get() = "${mediaType.name}_$id"
+        get() = MediaKey.canonical(id, isMovie)
 
     fun toMediaPreview(): MediaPreview {
         return MediaPreview(

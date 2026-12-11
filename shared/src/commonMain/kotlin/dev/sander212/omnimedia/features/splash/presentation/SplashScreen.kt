@@ -46,12 +46,14 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.features.auth.domain.usecase.SignOutUseCase
 import dev.sander212.omnimedia.features.auth.presentation.verification.EmailVerificationScreen
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
 import dev.sander212.omnimedia.features.home.presentation.HomeScreen
 import dev.sander212.omnimedia.features.media.domain.repository.MediaRepository
 import dev.sander212.omnimedia.features.review.domain.repository.ReviewRepository
 import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -68,6 +70,7 @@ class SplashScreen : Screen {
         val mediaRepository = koinInject<MediaRepository>()
         val userRepository = koinInject<UserRepository>()
         val reviewRepository = koinInject<ReviewRepository>()
+        val signOutUseCase = koinInject<SignOutUseCase>()
         var startAnimation by remember { mutableStateOf(false) }
 
         val entryScale by animateFloatAsState(
@@ -108,9 +111,20 @@ class SplashScreen : Screen {
                         } else {
                             EmailVerificationScreen()
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
-                        Firebase.auth.signOut()
-                        WelcomeScreen()
+                        if (isPermanentAuthInvalidation(e)) {
+                            runCatching { signOutUseCase() }
+                            WelcomeScreen()
+                        } else {
+                            // Offline / transient network error: keep the authenticated session intact.
+                            if (user.isEmailVerified) {
+                                HomeScreen()
+                            } else {
+                                EmailVerificationScreen()
+                            }
+                        }
                     }
                 } else {
                     WelcomeScreen()
@@ -221,4 +235,25 @@ class SplashScreen : Screen {
             }
         }
     }
+}
+
+private fun isPermanentAuthInvalidation(e: Throwable): Boolean {
+    val msg = buildString {
+        append(e::class.simpleName.orEmpty())
+        append(' ')
+        append(e.message.orEmpty())
+        append(' ')
+        append(e.cause?.message.orEmpty())
+    }.lowercase()
+
+    return msg.contains("user-not-found") ||
+        msg.contains("user_not_found") ||
+        msg.contains("no user record") ||
+        msg.contains("user-disabled") ||
+        msg.contains("user_disabled") ||
+        msg.contains("account has been disabled") ||
+        msg.contains("user-token-expired") ||
+        msg.contains("invalid-user-token") ||
+        msg.contains("token has expired") ||
+        msg.contains("credential is no longer valid")
 }

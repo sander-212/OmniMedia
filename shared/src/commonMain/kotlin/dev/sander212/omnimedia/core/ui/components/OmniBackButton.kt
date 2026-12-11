@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -22,16 +23,29 @@ fun OmniBackButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    containerColor: Color = if (isSystemInDarkTheme()) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        Color.White
+    },
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
-    borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
+    borderColor: Color = if (isSystemInDarkTheme()) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
+    } else {
+        Color(0xFFE2E5EC)
+    }
 ) {
+    val isDark = isSystemInDarkTheme()
+    val elevation = if (!isDark && containerColor == Color.White) 1.dp else 0.dp
+
     Surface(
         onClick = onClick,
         modifier = modifier.size(size),
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
+        tonalElevation = 0.dp,
+        shadowElevation = elevation,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Box(

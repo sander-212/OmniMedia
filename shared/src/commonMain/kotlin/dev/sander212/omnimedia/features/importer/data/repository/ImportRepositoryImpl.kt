@@ -23,6 +23,7 @@ import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaDetailDto
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponse
 import dev.sander212.omnimedia.features.media.data.remote.dto.MediaListResponseDto
+import dev.sander212.omnimedia.features.media.domain.model.MediaKey
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.review.domain.repository.ReviewRepository
@@ -34,6 +35,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -80,6 +82,9 @@ private data class MatchedMedia(
     val releaseYear: String
 )
 
+private class ImportNetworkFailureException(cause: Throwable) :
+    Exception(cause.message ?: "Network error", cause)
+
 class ImportRepositoryImpl(
     private val tmdbHttpClient: HttpClient,
     private val aniListApiClient: AniListApiClient,
@@ -100,19 +105,43 @@ class ImportRepositoryImpl(
     }
 
     override suspend fun fetchAniListByUsername(username: String): Result<ParsedSourceBatch> =
-        runCatching { aniListApiClient.fetchUserAnimeList(username) }
+        try {
+            Result.success(aniListApiClient.fetchUserAnimeList(username))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     override suspend fun fetchLetterboxdByUsername(
         username: String,
         treatFiveStarsAsFavorite: Boolean
     ): Result<ParsedSourceBatch> =
-        runCatching { letterboxdRssClient.fetchUserRss(username, treatFiveStarsAsFavorite) }
+        try {
+            Result.success(letterboxdRssClient.fetchUserRss(username, treatFiveStarsAsFavorite))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     override suspend fun fetchShikimoriByUsername(username: String): Result<ParsedSourceBatch> =
-        runCatching { shikimoriApiClient.fetchUserAnimeList(username) }
+        try {
+            Result.success(shikimoriApiClient.fetchUserAnimeList(username))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     override suspend fun fetchMyAnimeListByUsername(username: String): Result<ParsedSourceBatch> =
-        runCatching { malListApiClient.fetchUserAnimeList(username) }
+        try {
+            Result.success(malListApiClient.fetchUserAnimeList(username))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     override fun parseImportedFile(
         fileName: String,
@@ -153,9 +182,9 @@ class ImportRepositoryImpl(
         }
 
         val existingLibrary = libraryRepository.getLibraryItemsSnapshot()
-        val existingById = existingLibrary.associateBy { it.mediaId }
+        val existingByKey = existingLibrary.associateBy { it.canonicalKey }
 
-        val resolvedByMediaId = linkedMapOf<Int, ResolvedImportItem>()
+        val resolvedByKey = linkedMapOf<String, ResolvedImportItem>()
         val unmatched = mutableListOf<UnmatchedImportEntry>()
         val lookupCache = mutableMapOf<String, MatchedMedia?>()
         var processed = 0
@@ -171,31 +200,54 @@ class ImportRepositoryImpl(
         )
 
         val chunks = entries.chunked(RESOLVE_CHUNK_SIZE)
+        var consecutiveNetworkErrorChunks = 0
         for ((chunkIdx, chunk) in chunks.withIndex()) {
+            data class ChunkEntryResult(
+                val entry: ParsedImportEntry,
+                val cacheKey: String,
+                val matched: MatchedMedia?,
+                val networkError: ImportNetworkFailureException?
+            )
             val chunkResults = coroutineScope {
                 chunk.map { entry ->
                     async {
                         val cacheKey = buildLookupCacheKey(entry)
-                        val matched = if (lookupCache.containsKey(cacheKey)) {
-                            lookupCache[cacheKey]
+                        if (lookupCache.containsKey(cacheKey)) {
+                            ChunkEntryResult(entry, cacheKey, lookupCache[cacheKey], null)
                         } else {
-                            resolveSingleEntry(entry, existingById)
+                            try {
+                                ChunkEntryResult(entry, cacheKey, resolveSingleEntry(entry, existingByKey), null)
+                            } catch (netErr: ImportNetworkFailureException) {
+                                ChunkEntryResult(entry, cacheKey, null, netErr)
+                            }
                         }
-                        Triple(entry, cacheKey, matched)
                     }
                 }.awaitAll()
             }
 
-            for ((entry, cacheKey, matched) in chunkResults) {
-                lookupCache[cacheKey] = matched
+            val networkErrors = chunkResults.mapNotNull { it.networkError }
+            if (networkErrors.size == chunk.size && networkErrors.isNotEmpty()) {
+                consecutiveNetworkErrorChunks++
+                if (consecutiveNetworkErrorChunks >= 2 || chunkIdx == chunks.lastIndex) {
+                    throw networkErrors.last()
+                }
+            } else {
+                consecutiveNetworkErrorChunks = 0
+            }
+
+            for ((entry, cacheKey, matched, netErr) in chunkResults) {
+                if (netErr == null) {
+                    lookupCache[cacheKey] = matched
+                }
                 processed++
                 if (matched == null) {
                     unmatched.add(UnmatchedImportEntry(entry = entry))
                 } else {
-                    val existingLibItem = existingById[matched.preview.id]
+                    val canonicalKey = matched.preview.canonicalKey
+                    val existingLibItem = existingByKey[canonicalKey]
                     val alreadyInLibrary = existingLibItem != null
                     val candidate = ResolvedImportItem(
-                        id = "${matched.preview.mediaType.name}_${matched.preview.id}",
+                        id = canonicalKey,
                         entry = entry,
                         media = matched.preview,
                         releaseYear = matched.releaseYear,
@@ -205,9 +257,9 @@ class ImportRepositoryImpl(
                         existingListType = existingLibItem?.listType,
                         isSelected = !alreadyInLibrary
                     )
-                    val prev = resolvedByMediaId[matched.preview.id]
+                    val prev = resolvedByKey[canonicalKey]
                     if (prev == null) {
-                        resolvedByMediaId[matched.preview.id] = candidate
+                        resolvedByKey[canonicalKey] = candidate
                     } else {
                         // Multiple seasons/anthology chapters mapping to the same TMDb show merge cleanly.
                         val bestList = if (candidate.targetList.importPriority() > prev.targetList.importPriority()) {
@@ -216,7 +268,7 @@ class ImportRepositoryImpl(
                             prev.targetList
                         }
                         val bestRating = listOfNotNull(prev.userRating, candidate.userRating).maxOrNull()
-                        resolvedByMediaId[matched.preview.id] = prev.copy(
+                        resolvedByKey[canonicalKey] = prev.copy(
                             targetList = bestList,
                             userRating = bestRating
                         )
@@ -228,9 +280,9 @@ class ImportRepositoryImpl(
                 ImportResolveUpdate.Progress(
                     processed = processed,
                     total = total,
-                    matchedSoFar = resolvedByMediaId.size,
+                    matchedSoFar = resolvedByKey.size,
                     currentTitle = chunk.last().title,
-                    partialResolved = resolvedByMediaId.values.toList(),
+                    partialResolved = resolvedByKey.values.toList(),
                     partialUnmatched = unmatched.toList()
                 )
             )
@@ -243,7 +295,7 @@ class ImportRepositoryImpl(
 
         emit(
             ImportResolveUpdate.Completed(
-                resolved = resolvedByMediaId.values.toList(),
+                resolved = resolvedByKey.values.toList(),
                 unmatched = unmatched
             )
         )
@@ -257,8 +309,8 @@ class ImportRepositoryImpl(
     ): Result<ImportCommitSummary> {
         return try {
             val selected = items.filter { it.isSelected }
-            val skippedExisting = selected.count { it.alreadyInLibrary && !overwriteExisting }
             val toSave = selected.filter { !it.alreadyInLibrary || overwriteExisting }
+            val skippedExisting = items.count { it.alreadyInLibrary && (!it.isSelected || !overwriteExisting) }
 
             val newlyAdded = toSave.count { !it.alreadyInLibrary }
             val updatedExisting = toSave.count { it.alreadyInLibrary }
@@ -336,6 +388,8 @@ class ImportRepositoryImpl(
                     failedCount = failedRatings
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -353,22 +407,37 @@ class ImportRepositoryImpl(
         endpoint: String,
         block: HttpRequestBuilder.() -> Unit = {}
     ): HttpResponse {
-        val response = tmdbHttpClient.get(endpoint, block)
-        if (response.status == HttpStatusCode.TooManyRequests) {
-            val retryAfterSeconds = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull() ?: 2L
-            delay((retryAfterSeconds.coerceIn(1L, 6L)) * 1_000L)
-            return tmdbHttpClient.get(endpoint, block)
+        try {
+            var response = tmdbHttpClient.get(endpoint, block)
+            var attempt = 0
+            while (response.status == HttpStatusCode.TooManyRequests && attempt < 2) {
+                attempt++
+                val fallbackWait = if (attempt == 1) 2L else 4L
+                val retryAfterSeconds = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull() ?: fallbackWait
+                delay(retryAfterSeconds.coerceIn(1L, 8L) * 1_000L)
+                response = tmdbHttpClient.get(endpoint, block)
+            }
+            return response
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw ImportNetworkFailureException(e)
         }
-        return response
     }
 
     private suspend fun resolveSingleEntry(
         entry: ParsedImportEntry,
-        existingById: Map<Int, LibraryItem>
+        existingByKey: Map<String, LibraryItem>
     ): MatchedMedia? {
-        // Fast-path 0: Already in library with known TMDb ID -> zero network calls!
-        entry.tmdbId?.let { id ->
-            existingById[id]?.let { existing ->
+        // Fast-path 0: Already in library with known TMDb ID and unambiguous Movie/TV type -> zero network calls!
+        val expectedIsMovie: Boolean? = when (entry.mediaTypeHint) {
+            ImportMediaTypeHint.MOVIE, ImportMediaTypeHint.ANIME_MOVIE -> true
+            ImportMediaTypeHint.SERIES, ImportMediaTypeHint.ANIME_SERIES -> false
+            ImportMediaTypeHint.AUTO -> null
+        }
+        if (entry.tmdbId != null && expectedIsMovie != null) {
+            val existingKey = MediaKey.canonical(entry.tmdbId, expectedIsMovie)
+            existingByKey[existingKey]?.let { existing ->
                 val mediaType = runCatching { MediaType.valueOf(existing.mediaType) }.getOrDefault(MediaType.MOVIE)
                 return MatchedMedia(
                     preview = MediaPreview(
@@ -376,7 +445,7 @@ class ImportRepositoryImpl(
                         title = existing.title,
                         posterUrl = existing.posterUrl,
                         rating = existing.rating,
-                        isMovie = existing.isMovie ?: (mediaType == MediaType.MOVIE),
+                        isMovie = existing.resolvedIsMovie,
                         mediaType = mediaType
                     ),
                     releaseYear = entry.year?.toString().orEmpty()
@@ -420,7 +489,7 @@ class ImportRepositoryImpl(
         isMovie: Boolean,
         hint: ImportMediaTypeHint
     ): MatchedMedia? {
-        return runCatching {
+        return try {
             val response = tmdbGetSafe(endpoint)
             if (response.status.value !in 200..299) return null
             val dto = response.body<MediaDetailDto>()
@@ -443,14 +512,20 @@ class ImportRepositoryImpl(
                 ),
                 releaseYear = releaseYear
             )
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ImportNetworkFailureException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun fetchByImdbId(
         imdbId: String,
         hint: ImportMediaTypeHint
     ): MatchedMedia? {
-        return runCatching {
+        return try {
             val response = tmdbGetSafe("find/$imdbId") {
                 parameter("external_source", "imdb_id")
             }
@@ -466,7 +541,13 @@ class ImportRepositoryImpl(
             } ?: return null
 
             dtoToMatchedMedia(chosen, isMovie = chosen === movie, hint = hint)
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ImportNetworkFailureException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun searchByTitleAndYear(entry: ParsedImportEntry): MatchedMedia? {
@@ -626,7 +707,7 @@ class ImportRepositoryImpl(
         hint: ImportMediaTypeHint,
         year: Int?
     ): List<CandidateSearchItem> {
-        return runCatching {
+        return try {
             when (hint) {
                 ImportMediaTypeHint.MOVIE, ImportMediaTypeHint.ANIME_MOVIE -> {
                     val response = tmdbGetSafe("search/movie") {
@@ -707,7 +788,13 @@ class ImportRepositoryImpl(
                     }
                 }
             }
-        }.getOrElse { emptyList() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ImportNetworkFailureException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private fun pickBestCandidate(

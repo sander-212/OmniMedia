@@ -40,6 +40,7 @@ class SettingsScreenModel(
 
     private var profileJob: Job? = null
     private var avatarProcessingJob: Job? = null
+    private var isSigningOut: Boolean = false
 
     private var pendingCropSourceBytes: ByteArray? = null
     private var confirmedRawAvatarBytes: ByteArray? = null
@@ -335,12 +336,18 @@ class SettingsScreenModel(
             }
 
             is SettingsEvent.OnSignOutClicked -> {
+                if (isSigningOut) return
+                isSigningOut = true
                 screenModelScope.launch {
-                    profileJob?.cancel()
-                    avatarProcessingJob?.cancel()
-                    clearAvatarDrafts()
-                    signOutUseCase()
-                    mutableState.update { it.copy(isLoggedOut = true) }
+                    try {
+                        profileJob?.cancel()
+                        avatarProcessingJob?.cancel()
+                        clearAvatarDrafts()
+                        runCatching { signOutUseCase() }
+                        mutableState.update { it.copy(isLoggedOut = true) }
+                    } finally {
+                        isSigningOut = false
+                    }
                 }
             }
 

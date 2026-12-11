@@ -8,10 +8,10 @@ import kotlinx.coroutines.flow.Flow
 interface LibraryRepository {
     suspend fun addMediaToList(item: MediaPreview, listType: LibraryListType): Result<Unit>
     suspend fun addMediaBatchToList(items: List<Pair<MediaPreview, LibraryListType>>): Result<Int>
-    suspend fun getMediaListType(mediaId: Int): Result<LibraryListType?>
+    suspend fun getMediaListType(mediaId: Int, isMovie: Boolean): Result<LibraryListType?>
     suspend fun getLibraryItemsSnapshot(): List<LibraryItem>
     fun getLibraryItemsFlow(): Flow<List<LibraryItem>>
     fun getUserLibraryItemsFlow(userId: String): Flow<List<LibraryItem>>
-    suspend fun removeMediaFromList(mediaId: Int): Result<Unit>
+    suspend fun removeMediaFromList(mediaId: Int, isMovie: Boolean): Result<Unit>
     fun clearLocalCacheForUser(userId: String)
 }

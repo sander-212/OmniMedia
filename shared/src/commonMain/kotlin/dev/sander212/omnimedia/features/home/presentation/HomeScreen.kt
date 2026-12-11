@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -71,6 +73,8 @@ import org.koin.compose.koinInject
 import kotlinx.coroutines.launch
 
 class HomeScreen : Screen {
+    override val key: ScreenKey = uniqueScreenKey
+
     @OptIn(InternalVoyagerApi::class)
     @Composable
     override fun Content() {
@@ -87,10 +91,16 @@ class HomeScreen : Screen {
 
         val pagerState = rememberPagerState(initialPage = 0, pageCount = { 5 })
         val coroutineScope = rememberCoroutineScope()
-        val searchScreen = remember { SearchScreen() }
-        val discoverScreen = remember { DiscoverScreen() }
-        val libraryScreen = remember { LibraryScreen() }
-        val profileScreen = remember { ProfileScreen() }
+        val tabSessionKey = "${this@HomeScreen.key}_${currentUid ?: "anon"}"
+        val searchScreen = remember(tabSessionKey) { SearchScreen(tabSessionKey) }
+        val discoverScreen = remember(tabSessionKey) { DiscoverScreen(tabSessionKey) }
+        val libraryScreen = remember(tabSessionKey) { LibraryScreen(tabSessionKey) }
+        val profileScreen = remember(tabSessionKey) { ProfileScreen(tabSessionKey) }
+        LaunchedEffect(tabSessionKey) {
+            screenModel.registerChildTabScreens(
+                listOf(searchScreen, discoverScreen, libraryScreen, profileScreen)
+            )
+        }
         val pendingHomeTab by DeepLinkHandler.pendingHomeTab.collectAsState()
 
         LaunchedEffect(pendingHomeTab) {
@@ -149,13 +159,32 @@ class HomeScreen : Screen {
                                 }
                             } else if (state.error != null) {
                                 Column(
-                                    modifier = Modifier.align(Alignment.Center),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .statusBarsPadding()
                                 ) {
-                                    Text(stringResource(Res.string.error_loading), color = MaterialTheme.colorScheme.onBackground)
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
-                                        Text(stringResource(Res.string.try_again))
+                                    HomeTopBar(
+                                        hasBadge = hasUnreadOrPendingMail,
+                                        onMailClick = { navigator.push(MailScreen()) }
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 24.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = stringResource(Res.string.error_loading),
+                                                color = MaterialTheme.colorScheme.onBackground
+                                            )
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                            Button(onClick = { screenModel.onEvent(HomeEvent.OnRetryClicked) }) {
+                                                Text(stringResource(Res.string.try_again))
+                                            }
+                                        }
                                     }
                                 }
                             } else {

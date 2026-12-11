@@ -108,11 +108,11 @@ class PartyScreenModel(
             getLibraryItemsUseCase(uid)
                 .catch { /* ignore on sign out */ }
                 .collectLatest { items ->
-                    val planIds = items
+                    val planKeys = items
                         .filter { it.listType == LibraryListType.PLAN_TO_WATCH }
-                        .map { it.mediaId }
+                        .map { it.canonicalKey }
                         .toSet()
-                    mutableState.update { it.copy(addedToPlanIds = planIds) }
+                    mutableState.update { it.copy(addedToPlanKeys = planKeys) }
                 }
         }
     }
@@ -286,30 +286,56 @@ class PartyScreenModel(
                 observePartyParticipantsUseCase(roomCode)
             ) { room, participants ->
                 room to participants
-            }.collectLatest { (room, participants) ->
-                if (hasExplicitlyLeftRoom) return@collectLatest
-
-                if (room == null || room.status == PartyRoomStatus.CLOSED) {
-                    roomObserveJob?.cancel()
-                    activeRoomCode = null
-                    mutableState.update {
-                        it.copy(
-                            stage = PartyStage.ENTRY,
-                            room = null,
-                            participants = emptyList(),
-                            isStartingRound = false,
-                            isInviteSheetOpen = false,
-                            isGenrePickerOpen = false,
-                            isLeaveConfirmVisible = false,
-                            roomClosedNotice = true
-                        )
+            }
+                .catch { err ->
+                    if (!hasExplicitlyLeftRoom) {
+                        mutableState.update {
+                            it.copy(
+                                isStartingRound = false,
+                                errorCode = resolveErrorCode(err)
+                            )
+                        }
                     }
-                    return@collectLatest
                 }
+                .collectLatest { (rawRoom, participants) ->
+                    if (hasExplicitlyLeftRoom) return@collectLatest
 
-                val currentState = state.value
-                val myUid = currentState.currentUserId
-                val myRemoteMember = participants.firstOrNull { it.uid == myUid }
+                    if (rawRoom == null || rawRoom.status == PartyRoomStatus.CLOSED) {
+                        roomObserveJob?.cancel()
+                        activeRoomCode = null
+                        mutableState.update {
+                            it.copy(
+                                stage = PartyStage.ENTRY,
+                                room = null,
+                                participants = emptyList(),
+                                isStartingRound = false,
+                                isInviteSheetOpen = false,
+                                isGenrePickerOpen = false,
+                                isLeaveConfirmVisible = false,
+                                roomClosedNotice = true
+                            )
+                        }
+                        return@collectLatest
+                    }
+
+                    val currentState = state.value
+                    val myUid = currentState.currentUserId
+                    // Preserve in-flight local host preference edits while debounce sync is pending
+                    val room = if (
+                        prefsSyncJob?.isActive == true &&
+                        rawRoom.status == PartyRoomStatus.LOBBY &&
+                        rawRoom.hostId == myUid &&
+                        currentState.room != null
+                    ) {
+                        rawRoom.copy(
+                            mediaTypeIndex = currentState.room.mediaTypeIndex,
+                            genreIds = currentState.room.genreIds,
+                            deckSize = currentState.room.deckSize
+                        )
+                    } else {
+                        rawRoom
+                    }
+                    val myRemoteMember = participants.firstOrNull { it.uid == myUid }
 
                 // Detect a brand-new round transition and reset local swipe progress
                 var nextLocalIndex = currentState.localCardIndex
@@ -368,10 +394,7 @@ class PartyScreenModel(
                 if (room.status == PartyRoomStatus.SWIPING) {
                     val detectedWinner = evaluation.unanimousWinner
                     if (detectedWinner != null && lastLockedWinnerRound != room.roundNumber) {
-                        lastLockedWinnerRound = room.roundNumber
-                        screenModelScope.launch {
-                            lockPartyWinnerUseCase(room.roomCode, detectedWinner.mediaKey)
-                        }
+                        lockWinnerWithRetry(room.roomCode, room.roundNumber, detectedWinner.mediaKey)
                     } else if (
                         detectedWinner == null &&
                         evaluation.allParticipantsFinished &&
@@ -379,10 +402,7 @@ class PartyScreenModel(
                         lastFinalizedResultsRound != room.roundNumber
                     ) {
                         if (room.hostId == myUid || nextLocalFinished) {
-                            lastFinalizedResultsRound = room.roundNumber
-                            screenModelScope.launch {
-                                finalizePartyResultsUseCase(room.roomCode)
-                            }
+                            finalizeResultsWithRetry(room.roomCode, room.roundNumber)
                         }
                     }
                 }
@@ -510,7 +530,14 @@ class PartyScreenModel(
                 roomCode = room.roomCode,
                 mediaTypeIndex = room.mediaTypeIndex,
                 genreIds = room.genreIds
-            )
+            ).onFailure { err ->
+                mutableState.update {
+                    it.copy(
+                        invitedUserIds = it.invitedUserIds - friendUid,
+                        errorCode = resolveErrorCode(err)
+                    )
+                }
+            }
         }
     }
 
@@ -556,7 +583,10 @@ class PartyScreenModel(
             startPartySwipingUseCase(
                 roomCode = room.roomCode,
                 roundNumber = nextRound,
-                deck = deckItems
+                deck = deckItems,
+                mediaTypeIndex = room.mediaTypeIndex,
+                genreIds = room.genreIds,
+                deckSize = room.deckSize
             ).onFailure { err ->
                 mutableState.update {
                     it.copy(
@@ -674,16 +704,18 @@ class PartyScreenModel(
                 voteSyncJob?.cancel()
                 val roundToLock = room.roundNumber
                 screenModelScope.launch {
-                    syncPartyVoteStateUseCase(
+                    val syncOk = syncVoteWithRetry(
                         roomCode = room.roomCode,
                         roundNumber = roundToLock,
                         likedMediaKeys = nextLikes.toList(),
                         swipedCount = nextIndex,
                         isFinished = nextFinished
                     )
+                    if (!syncOk) {
+                        mutableState.update { it.copy(errorCode = PartyErrorCode.NETWORK_ERROR) }
+                    }
                     if (lastLockedWinnerRound != roundToLock) {
-                        lastLockedWinnerRound = roundToLock
-                        lockPartyWinnerUseCase(room.roomCode, instantWinner.mediaKey)
+                        lockWinnerWithRetry(room.roomCode, roundToLock, instantWinner.mediaKey)
                     }
                 }
             }
@@ -693,16 +725,17 @@ class PartyScreenModel(
                 val roundNum = room.roundNumber
                 val shouldFinalize = evaluation.allParticipantsFinished && lastFinalizedResultsRound != roundNum
                 screenModelScope.launch {
-                    syncPartyVoteStateUseCase(
+                    val syncOk = syncVoteWithRetry(
                         roomCode = room.roomCode,
                         roundNumber = roundNum,
                         likedMediaKeys = nextLikes.toList(),
                         swipedCount = nextIndex,
                         isFinished = true
                     )
-                    if (shouldFinalize) {
-                        lastFinalizedResultsRound = roundNum
-                        finalizePartyResultsUseCase(room.roomCode)
+                    if (!syncOk) {
+                        mutableState.update { it.copy(errorCode = PartyErrorCode.NETWORK_ERROR) }
+                    } else if (shouldFinalize) {
+                        finalizeResultsWithRetry(room.roomCode, roundNum)
                     }
                 }
             }
@@ -712,7 +745,7 @@ class PartyScreenModel(
                 val roundNum = room.roundNumber
                 voteSyncJob = screenModelScope.launch {
                     delay(220L)
-                    syncPartyVoteStateUseCase(
+                    syncVoteWithRetry(
                         roomCode = room.roomCode,
                         roundNumber = roundNum,
                         likedMediaKeys = nextLikes.toList(),
@@ -724,12 +757,78 @@ class PartyScreenModel(
         }
     }
 
+    private suspend fun syncVoteWithRetry(
+        roomCode: String,
+        roundNumber: Int,
+        likedMediaKeys: List<String>,
+        swipedCount: Int,
+        isFinished: Boolean
+    ): Boolean {
+        val backoffDelays = listOf(0L, 400L, 1_000L)
+        for (waitMs in backoffDelays) {
+            if (waitMs > 0L) delay(waitMs)
+            val result = syncPartyVoteStateUseCase(
+                roomCode = roomCode,
+                roundNumber = roundNumber,
+                likedMediaKeys = likedMediaKeys,
+                swipedCount = swipedCount,
+                isFinished = isFinished
+            )
+            if (result.isSuccess) return true
+        }
+        return false
+    }
+
+    private fun lockWinnerWithRetry(roomCode: String, roundNumber: Int, winnerMediaKey: String) {
+        if (lastLockedWinnerRound == roundNumber) return
+        lastLockedWinnerRound = roundNumber
+        screenModelScope.launch {
+            val backoffDelays = listOf(0L, 400L, 1_000L)
+            var lastError: Throwable? = null
+            for (waitMs in backoffDelays) {
+                if (waitMs > 0L) delay(waitMs)
+                val result = lockPartyWinnerUseCase(roomCode, winnerMediaKey)
+                if (result.isSuccess) return@launch
+                lastError = result.exceptionOrNull()
+            }
+            if (lastLockedWinnerRound == roundNumber) {
+                lastLockedWinnerRound = 0
+            }
+            lastError?.let { err ->
+                mutableState.update { it.copy(errorCode = resolveErrorCode(err)) }
+            }
+        }
+    }
+
+    private fun finalizeResultsWithRetry(roomCode: String, roundNumber: Int) {
+        if (lastFinalizedResultsRound == roundNumber) return
+        lastFinalizedResultsRound = roundNumber
+        screenModelScope.launch {
+            val backoffDelays = listOf(0L, 400L, 1_000L)
+            var lastError: Throwable? = null
+            for (waitMs in backoffDelays) {
+                if (waitMs > 0L) delay(waitMs)
+                val result = finalizePartyResultsUseCase(roomCode)
+                if (result.isSuccess) return@launch
+                lastError = result.exceptionOrNull()
+            }
+            if (lastFinalizedResultsRound == roundNumber) {
+                lastFinalizedResultsRound = 0
+            }
+            lastError?.let { err ->
+                mutableState.update { it.copy(errorCode = resolveErrorCode(err)) }
+            }
+        }
+    }
+
     private fun finishEarlyAsHost() {
         val current = state.value
         val room = current.room ?: return
         if (!current.isHost) return
         screenModelScope.launch {
-            finalizePartyResultsUseCase(room.roomCode)
+            finalizePartyResultsUseCase(room.roomCode).onFailure { err ->
+                mutableState.update { it.copy(errorCode = resolveErrorCode(err)) }
+            }
         }
     }
 
@@ -738,7 +837,9 @@ class PartyScreenModel(
         val room = current.room ?: return
         if (!current.isHost) return
         screenModelScope.launch {
-            returnPartyToLobbyUseCase(room.roomCode)
+            returnPartyToLobbyUseCase(room.roomCode).onFailure { err ->
+                mutableState.update { it.copy(errorCode = resolveErrorCode(err)) }
+            }
         }
     }
 
@@ -762,22 +863,23 @@ class PartyScreenModel(
 
     private fun addToPlanToWatch(item: PartyDeckItem) {
         val current = state.value
-        if (item.id in current.addedToPlanIds || item.id in current.addingToPlanIds) return
+        val itemKey = item.mediaKey
+        if (itemKey in current.addedToPlanKeys || itemKey in current.addingToPlanKeys) return
 
-        mutableState.update { it.copy(addingToPlanIds = it.addingToPlanIds + item.id) }
+        mutableState.update { it.copy(addingToPlanKeys = it.addingToPlanKeys + itemKey) }
         screenModelScope.launch {
             addMediaToListUseCase(item.toMediaPreview(), LibraryListType.PLAN_TO_WATCH)
                 .onSuccess {
                     mutableState.update {
                         it.copy(
-                            addingToPlanIds = it.addingToPlanIds - item.id,
-                            addedToPlanIds = it.addedToPlanIds + item.id
+                            addingToPlanKeys = it.addingToPlanKeys - itemKey,
+                            addedToPlanKeys = it.addedToPlanKeys + itemKey
                         )
                     }
                 }
                 .onFailure {
                     mutableState.update {
-                        it.copy(addingToPlanIds = it.addingToPlanIds - item.id)
+                        it.copy(addingToPlanKeys = it.addingToPlanKeys - itemKey)
                     }
                 }
         }

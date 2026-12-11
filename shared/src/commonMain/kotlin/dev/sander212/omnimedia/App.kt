@@ -8,12 +8,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.navigator.Navigator
@@ -44,6 +44,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import dev.sander212.omnimedia.core.ui.theme.OmniMediaTheme
+import dev.sander212.omnimedia.core.ui.utils.NavigationBackGuard
 import dev.sander212.omnimedia.features.auth.di.authModule
 import dev.sander212.omnimedia.features.discover.di.discoverModule
 import dev.sander212.omnimedia.features.friends.di.friendsModule
@@ -64,8 +65,30 @@ import dev.sander212.omnimedia.features.search.di.searchModule
 import dev.sander212.omnimedia.features.splash.presentation.SplashScreen
 import dev.sander212.omnimedia.features.user.di.userModule
 import org.koin.compose.KoinApplication
-import org.koin.core.KoinApplication
+import org.koin.core.logger.Level
 import org.koin.dsl.koinConfiguration
+
+private val appKoinConfiguration = koinConfiguration {
+    modules(
+        appModule,
+        authModule,
+        mediaModule,
+        homeModule,
+        searchModule,
+        libraryModule,
+        profileModule,
+        userModule,
+        reviewModule,
+        friendsModule,
+        discoverModule,
+        partyModule,
+        importModule
+    )
+}
+
+private class SwipePopClockHolder {
+    var lastMark: TimeMark? = null
+}
 
 @OptIn(InternalVoyagerApi::class, ExperimentalCoilApi::class)
 @Composable
@@ -108,148 +131,152 @@ fun App() {
             .build()
     }
 
-    KoinApplication(configuration = koinConfiguration(declaration = {
-        modules(
-            appModule,
-            authModule,
-            mediaModule,
-            homeModule,
-            searchModule,
-            libraryModule,
-            profileModule,
-            userModule,
-            reviewModule,
-            friendsModule,
-            discoverModule,
-            partyModule,
-            importModule
-        )
-    }), content = {
-        OmniMediaTheme {
+    KoinApplication(
+        configuration = appKoinConfiguration,
+        logLevel = Level.NONE,
+        content = {
+            OmniMediaTheme {
 
-            remember {
-                GoogleAuthProvider.create(
-                    credentials = GoogleAuthCredentials(serverId = "739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com")
-                )
-                true
-            }
+                remember {
+                    GoogleAuthProvider.create(
+                        credentials = GoogleAuthCredentials(serverId = "739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com")
+                    )
+                    true
+                }
 
-            Navigator(SplashScreen()) { navigator ->
-                var lastSwipePopMark by remember { mutableStateOf<TimeMark?>(null) }
-                val pendingDeepLink by DeepLinkHandler.pendingDestination.collectAsState()
-                val hasHomeInStack = navigator.items.any { it is HomeScreen }
+                val layoutDirection = LocalLayoutDirection.current
+                val isRtl = layoutDirection == LayoutDirection.Rtl
 
-                LaunchedEffect(pendingDeepLink, hasHomeInStack) {
-                    if (!hasHomeInStack) return@LaunchedEffect
-                    val dest = pendingDeepLink ?: return@LaunchedEffect
-                    DeepLinkHandler.consumeDestination()
-                    when (dest) {
-                        is DeepLinkDestination.Media -> {
-                            navigator.push(
-                                MediaDetailScreen(
-                                    MediaPreview(
-                                        id = dest.mediaId,
-                                        title = dest.title,
-                                        posterUrl = dest.posterUrl,
-                                        rating = dest.rating,
-                                        isMovie = dest.mediaType == MediaType.MOVIE,
-                                        mediaType = dest.mediaType
+                Navigator(SplashScreen()) { navigator ->
+                    val swipePopClock = remember { SwipePopClockHolder() }
+                    val pendingDeepLink by DeepLinkHandler.pendingDestination.collectAsState()
+                    val hasHomeInStack = navigator.items.any { it is HomeScreen }
+
+                    LaunchedEffect(pendingDeepLink, hasHomeInStack) {
+                        if (!hasHomeInStack) return@LaunchedEffect
+                        val dest = pendingDeepLink ?: return@LaunchedEffect
+                        DeepLinkHandler.consumeDestination()
+                        when (dest) {
+                            is DeepLinkDestination.Media -> {
+                                navigator.push(
+                                    MediaDetailScreen(
+                                        MediaPreview(
+                                            id = dest.mediaId,
+                                            title = dest.title,
+                                            posterUrl = dest.posterUrl,
+                                            rating = dest.rating,
+                                            isMovie = dest.mediaType == MediaType.MOVIE,
+                                            mediaType = dest.mediaType
+                                        )
                                     )
                                 )
-                            )
-                        }
-                        is DeepLinkDestination.UserProfile -> {
-                            val currentUid = Firebase.auth.currentUser?.uid
-                            if (currentUid != null && dest.userId == currentUid) {
-                                navigator.popUntil { it is HomeScreen }
-                                DeepLinkHandler.requestHomeTab(4)
-                            } else {
-                                navigator.navigateToUserProfile(
-                                    userId = dest.userId,
-                                    initialUsername = dest.username,
-                                    initialAvatarUrl = null
-                                )
                             }
-                        }
-                        is DeepLinkDestination.PartyRoom -> {
-                            if (navigator.lastItemOrNull is PartyModeScreen) {
-                                navigator.replace(PartyModeScreen(initialRoomCode = dest.roomCode))
-                            } else {
-                                navigator.push(PartyModeScreen(initialRoomCode = dest.roomCode))
+                            is DeepLinkDestination.UserProfile -> {
+                                val currentUid = Firebase.auth.currentUser?.uid
+                                if (currentUid != null && dest.userId == currentUid) {
+                                    navigator.popUntil { it is HomeScreen }
+                                    DeepLinkHandler.requestHomeTab(4)
+                                } else {
+                                    navigator.navigateToUserProfile(
+                                        userId = dest.userId,
+                                        initialUsername = dest.username,
+                                        initialAvatarUrl = null
+                                    )
+                                }
                             }
-                        }
-                    }
-                }
-
-                fun tryPopNavigator() {
-                    val recentlySwiped =
-                        lastSwipePopMark?.let { it.elapsedNow() < 350.milliseconds } == true
-                    if (!recentlySwiped && navigator.canPop) {
-                        lastSwipePopMark = TimeSource.Monotonic.markNow()
-                        navigator.pop()
-                    }
-                }
-
-                BackHandler(enabled = navigator.canPop) {
-                    tryPopNavigator()
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(navigator.canPop) {
-                            if (!navigator.canPop) return@pointerInput
-                            val edgeThresholdPx = 44.dp.toPx()
-                            val popThresholdPx = 56.dp.toPx()
-                            val touchSlop = viewConfiguration.touchSlop
-                            awaitEachGesture {
-                                val down = awaitFirstDown(
-                                    requireUnconsumed = false,
-                                    pass = PointerEventPass.Initial
-                                )
-                                if (down.position.x > edgeThresholdPx) return@awaitEachGesture
-
-                                val itemKeyAtDown = navigator.lastItemOrNull?.key
-                                val stackSizeAtDown = navigator.size
-                                var totalDx = 0f
-                                var totalDy = 0f
-                                var isBackSwipeLocked = false
-
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    val change =
-                                        event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) {
-                                        val isSameScreen = navigator.canPop &&
-                                                navigator.size == stackSizeAtDown &&
-                                                navigator.lastItemOrNull?.key == itemKeyAtDown
-                                        if (isBackSwipeLocked && isSameScreen && totalDx >= popThresholdPx) {
-                                            tryPopNavigator()
-                                        }
-                                        break
-                                    }
-                                    val delta = change.position - change.previousPosition
-                                    totalDx += delta.x
-                                    totalDy += delta.y
-
-                                    if (!isBackSwipeLocked) {
-                                        if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx)) {
-                                            return@awaitEachGesture
-                                        }
-                                        if (totalDx > touchSlop && totalDx > abs(totalDy) * 1.15f) {
-                                            isBackSwipeLocked = true
-                                            change.consume()
-                                        }
-                                    } else {
-                                        change.consume()
-                                    }
+                            is DeepLinkDestination.PartyRoom -> {
+                                if (navigator.lastItemOrNull is PartyModeScreen) {
+                                    navigator.replace(PartyModeScreen(initialRoomCode = dest.roomCode))
+                                } else {
+                                    navigator.push(PartyModeScreen(initialRoomCode = dest.roomCode))
                                 }
                             }
                         }
-                ) {
-                    SlideTransition(navigator)
+                    }
+
+                    fun tryPopNavigator() {
+                        val recentlySwiped =
+                            swipePopClock.lastMark?.let { it.elapsedNow() < 350.milliseconds } == true
+                        if (!recentlySwiped && navigator.canPop) {
+                            swipePopClock.lastMark = TimeSource.Monotonic.markNow()
+                            navigator.pop()
+                        }
+                    }
+
+                    BackHandler(enabled = navigator.canPop) {
+                        tryPopNavigator()
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(navigator.canPop, isRtl) {
+                                if (!navigator.canPop) return@pointerInput
+                                val edgeThresholdPx = 44.dp.toPx()
+                                val popThresholdPx = 56.dp.toPx()
+                                val touchSlop = viewConfiguration.touchSlop
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(
+                                        requireUnconsumed = false,
+                                        pass = PointerEventPass.Initial
+                                    )
+                                    val isWithinStartEdge = if (isRtl) {
+                                        down.position.x >= (size.width - edgeThresholdPx)
+                                    } else {
+                                        down.position.x <= edgeThresholdPx
+                                    }
+                                    if (!isWithinStartEdge || NavigationBackGuard.isEdgeSwipePopBlocked) {
+                                        return@awaitEachGesture
+                                    }
+
+                                    val itemKeyAtDown = navigator.lastItemOrNull?.key
+                                    val stackSizeAtDown = navigator.size
+                                    var totalDx = 0f
+                                    var totalDy = 0f
+                                    var isBackSwipeLocked = false
+
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change =
+                                            event.changes.firstOrNull { it.id == down.id } ?: break
+                                        val inwardDx = if (isRtl) -totalDx else totalDx
+                                        if (!change.pressed) {
+                                            val isSameScreen = navigator.canPop &&
+                                                    navigator.size == stackSizeAtDown &&
+                                                    navigator.lastItemOrNull?.key == itemKeyAtDown
+                                            if (isBackSwipeLocked &&
+                                                isSameScreen &&
+                                                inwardDx >= popThresholdPx &&
+                                                !NavigationBackGuard.isEdgeSwipePopBlocked
+                                            ) {
+                                                tryPopNavigator()
+                                            }
+                                            break
+                                        }
+                                        val delta = change.position - change.previousPosition
+                                        totalDx += delta.x
+                                        totalDy += delta.y
+                                        val nextInwardDx = if (isRtl) -totalDx else totalDx
+
+                                        if (!isBackSwipeLocked) {
+                                            if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx)) {
+                                                return@awaitEachGesture
+                                            }
+                                            if (nextInwardDx > touchSlop && nextInwardDx > abs(totalDy) * 1.15f) {
+                                                isBackSwipeLocked = true
+                                                change.consume()
+                                            }
+                                        } else {
+                                            change.consume()
+                                        }
+                                    }
+                                }
+                            }
+                    ) {
+                        SlideTransition(navigator)
+                    }
                 }
             }
         }
-    })
+    )
 }

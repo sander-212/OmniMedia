@@ -48,7 +48,9 @@ class MailScreenModel(
                     )
                 }
                 screenModelScope.launch {
-                    acceptFriendRequestUseCase(target.id, target.senderId)
+                    acceptFriendRequestUseCase(target.id, target.senderId).onFailure {
+                        restoreNotification(target)
+                    }
                 }
             }
             is MailEvent.OnIgnoreFriendRequest -> {
@@ -59,7 +61,9 @@ class MailScreenModel(
                     )
                 }
                 screenModelScope.launch {
-                    ignoreFriendRequestUseCase(target.id, target.senderId)
+                    ignoreFriendRequestUseCase(target.id, target.senderId).onFailure {
+                        restoreNotification(target)
+                    }
                 }
             }
             is MailEvent.OnAcceptPartyInvite -> {
@@ -81,7 +85,9 @@ class MailScreenModel(
                     )
                 }
                 screenModelScope.launch {
-                    deleteMailNotificationUseCase(target.id)
+                    deleteMailNotificationUseCase(target.id).onFailure {
+                        restoreNotification(target)
+                    }
                 }
             }
             is MailEvent.OnDeleteNotification -> {
@@ -92,8 +98,22 @@ class MailScreenModel(
                     )
                 }
                 screenModelScope.launch {
-                    deleteMailNotificationUseCase(target.id)
+                    deleteMailNotificationUseCase(target.id).onFailure {
+                        restoreNotification(target)
+                    }
                 }
+            }
+        }
+    }
+
+    private fun restoreNotification(notification: dev.sander212.omnimedia.features.friends.domain.model.MailNotification) {
+        mutableState.update { state ->
+            if (state.notifications.any { it.id == notification.id }) {
+                state
+            } else {
+                state.copy(
+                    notifications = (state.notifications + notification).sortedByDescending { it.createdAt }
+                )
             }
         }
     }

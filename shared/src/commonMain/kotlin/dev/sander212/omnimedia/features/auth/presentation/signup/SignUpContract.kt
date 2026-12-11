@@ -21,6 +21,6 @@ sealed interface SignUpEvent {
     data object OnToggleCompletePasswordVisibility : SignUpEvent
     data object OnSignUpClicked : SignUpEvent
     data object OnSignInClicked : SignUpEvent
-
+    data object OnNavigationHandled : SignUpEvent
     data object OnClearError : SignUpEvent
 }

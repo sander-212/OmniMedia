@@ -2,6 +2,7 @@ package dev.sander212.omnimedia.features.friends.data.repository
 
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import dev.gitlive.firebase.firestore.Direction
 import dev.gitlive.firebase.firestore.DocumentSnapshot
 import dev.gitlive.firebase.firestore.firestore
 import dev.sander212.omnimedia.core.utils.AvatarUrlUtils
@@ -18,6 +19,7 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.user.data.repository.UserProfileNotFoundException
 import dev.sander212.omnimedia.features.user.domain.model.UserProfile
 import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,7 +27,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -35,7 +39,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
@@ -111,44 +117,44 @@ class FriendsRepositoryImpl(
     private val auth = Firebase.auth
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private val sharedFriendsFlows = mutableMapOf<String, Flow<List<FriendUser>>>()
-    private val sharedMailFlows = mutableMapOf<String, Flow<List<MailNotification>>>()
-    private val activeMailCache = mutableMapOf<String, List<MailNotification>>()
+    private val _sharedFriendsFlows = MutableStateFlow<Map<String, Flow<List<FriendUser>>>>(emptyMap())
+    private val _sharedMailFlows = MutableStateFlow<Map<String, Flow<List<MailNotification>>>>(emptyMap())
+    private val _activeMailCache = MutableStateFlow<Map<String, List<MailNotification>>>(emptyMap())
 
-    private val watchedCountsCache = mutableMapOf<String, CachedWatchedCounts>()
-    private val relationSetsCache = mutableMapOf<String, CachedRelationSets>()
-    private var fallbackUserDirectory: List<CachedSearchDirectoryEntry>? = null
-    private var fallbackUserDirectoryAtMs: Long = 0L
+    private val _watchedCountsCache = MutableStateFlow<Map<String, CachedWatchedCounts>>(emptyMap())
+    private val _relationSetsCache = MutableStateFlow<Map<String, CachedRelationSets>>(emptyMap())
+    private val _fallbackUserDirectory = MutableStateFlow<Pair<Long, List<CachedSearchDirectoryEntry>>?>(null)
 
     companion object {
         private const val COUNTS_TTL_MS = 60_000L
         private const val RELATIONS_TTL_MS = 30_000L
-        private const val DIRECTORY_TTL_MS = 30_000L
+        private const val DIRECTORY_TTL_MS = 300_000L
         private const val SEARCH_LIMIT = 25
-        private const val FALLBACK_DIRECTORY_LIMIT = 200
+        private const val FALLBACK_DIRECTORY_LIMIT = 100
         private const val MAX_LIVE_FRIEND_PROFILES = 30
+        private const val MAIL_NOTIFICATIONS_LIMIT = 50
+        private const val MAX_LISTENER_RETRIES = 5L
     }
 
     override fun clearLocalCache() {
-        sharedFriendsFlows.clear()
-        sharedMailFlows.clear()
-        activeMailCache.clear()
-        watchedCountsCache.clear()
-        relationSetsCache.clear()
-        fallbackUserDirectory = null
-        fallbackUserDirectoryAtMs = 0L
+        _sharedFriendsFlows.value = emptyMap()
+        _sharedMailFlows.value = emptyMap()
+        _activeMailCache.value = emptyMap()
+        _watchedCountsCache.value = emptyMap()
+        _relationSetsCache.value = emptyMap()
+        _fallbackUserDirectory.value = null
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeFriends(userId: String?): Flow<List<FriendUser>> {
         val targetUid = userId?.takeIf { it.isNotBlank() } ?: auth.currentUser?.uid ?: return flowOf(emptyList())
 
-        return sharedFriendsFlows.getOrPut(targetUid) {
-            firestore.collection("users")
-                .document(targetUid)
-                .collection("friends")
-                .snapshots()
-                .flatMapLatest { snapshot ->
+        _sharedFriendsFlows.value[targetUid]?.let { return it }
+        val created = firestore.collection("users")
+            .document(targetUid)
+            .collection("friends")
+            .snapshots()
+            .flatMapLatest { snapshot ->
                     val friendDocs = snapshot.documents.mapNotNull { doc ->
                         val parsed = parseFriendDoc(doc)
                         val friendUid = parsed.uid.ifBlank { doc.id }
@@ -210,6 +216,14 @@ class FriendsRepositoryImpl(
                         }
                     }
                 }
+                .retryWhen { cause, attempt ->
+                    if (cause is CancellationException || attempt >= MAX_LISTENER_RETRIES) {
+                        false
+                    } else {
+                        delay(1_000L * (1L shl attempt.toInt().coerceAtMost(4)))
+                        true
+                    }
+                }
                 .catch { emit(emptyList<FriendUser>()) }
                 .shareIn(
                     scope = scope,
@@ -219,7 +233,10 @@ class FriendsRepositoryImpl(
                     ),
                     replay = 1
                 )
+        _sharedFriendsFlows.update { current ->
+            if (targetUid in current) current else current + (targetUid to created)
         }
+        return _sharedFriendsFlows.value[targetUid] ?: created
     }
 
     override suspend fun getUserFriends(userId: String): Result<List<FriendUser>> {
@@ -274,7 +291,7 @@ class FriendsRepositoryImpl(
                 }
 
                 val incomingDeferred = async {
-                    val cachedMail = activeMailCache[currentUid]
+                    val cachedMail = _activeMailCache.value[currentUid]
                     if (cachedMail != null) {
                         cachedMail.firstOrNull {
                             it.type == MailNotificationType.FRIEND_REQUEST &&
@@ -411,7 +428,7 @@ class FriendsRepositoryImpl(
 
     private suspend fun getRelationSetsCached(currentUid: String): CachedRelationSets {
         val now = Clock.System.now().toEpochMilliseconds()
-        relationSetsCache[currentUid]?.let { cached ->
+        _relationSetsCache.value[currentUid]?.let { cached ->
             if ((now - cached.cachedAtMs) < RELATIONS_TTL_MS) return cached
         }
         val (friendIds, sentRequestIds) = coroutineScope {
@@ -440,12 +457,12 @@ class FriendsRepositoryImpl(
             friendsDef.await() to sentDef.await()
         }
         val fresh = CachedRelationSets(friendIds, sentRequestIds, now)
-        relationSetsCache[currentUid] = fresh
+        _relationSetsCache.update { it + (currentUid to fresh) }
         return fresh
     }
 
     private suspend fun getPendingIncomingRequestsMap(currentUid: String): Map<String, String> {
-        activeMailCache[currentUid]?.let { cachedMail ->
+        _activeMailCache.value[currentUid]?.let { cachedMail ->
             return cachedMail
                 .filter {
                     it.type == MailNotificationType.FRIEND_REQUEST &&
@@ -474,9 +491,10 @@ class FriendsRepositoryImpl(
 
     private suspend fun getFallbackDirectoryCached(): List<CachedSearchDirectoryEntry> {
         val now = Clock.System.now().toEpochMilliseconds()
-        val cached = fallbackUserDirectory
-        if (cached != null && (now - fallbackUserDirectoryAtMs) < DIRECTORY_TTL_MS) {
-            return cached
+        _fallbackUserDirectory.value?.let { (cachedAtMs, cachedList) ->
+            if ((now - cachedAtMs) < DIRECTORY_TTL_MS) {
+                return cachedList
+            }
         }
         val fresh = runCatching {
             firestore.collection("users")
@@ -485,8 +503,7 @@ class FriendsRepositoryImpl(
                 .documents
                 .mapNotNull { doc -> parseDirectoryEntry(doc) }
         }.getOrDefault(emptyList())
-        fallbackUserDirectory = fresh
-        fallbackUserDirectoryAtMs = now
+        _fallbackUserDirectory.value = now to fresh
         return fresh
     }
 
@@ -563,7 +580,7 @@ class FriendsRepositoryImpl(
                 .document(targetUserId)
                 .set(SentRequestDto(targetUid = targetUserId, createdAt = now))
 
-            relationSetsCache.remove(currentUid)
+            _relationSetsCache.update { it - currentUid }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -657,7 +674,7 @@ class FriendsRepositoryImpl(
                     .set(acceptedNotif)
             }
 
-            relationSetsCache.remove(currentUid)
+            _relationSetsCache.update { it - currentUid }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -666,16 +683,14 @@ class FriendsRepositoryImpl(
 
     override suspend fun ignoreFriendRequest(notificationId: String, senderUserId: String): Result<Unit> {
         return try {
-            val currentUid = auth.currentUser?.uid ?: return Result.success(Unit)
+            val currentUid = auth.currentUser?.uid ?: throw Exception("User is not authenticated")
             val resolvedNotifId = notificationId.ifBlank { "friend_req_$senderUserId" }
 
-            runCatching {
-                firestore.collection("users")
-                    .document(currentUid)
-                    .collection("notifications")
-                    .document(resolvedNotifId)
-                    .delete()
-            }
+            firestore.collection("users")
+                .document(currentUid)
+                .collection("notifications")
+                .document(resolvedNotifId)
+                .delete()
 
             if (senderUserId.isNotBlank()) {
                 runCatching {
@@ -687,8 +702,10 @@ class FriendsRepositoryImpl(
                 }
             }
 
-            relationSetsCache.remove(currentUid)
+            _relationSetsCache.update { it - currentUid }
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -696,16 +713,15 @@ class FriendsRepositoryImpl(
 
     override suspend fun removeFriend(friendUserId: String): Result<Unit> {
         return try {
-            val currentUid = auth.currentUser?.uid ?: return Result.success(Unit)
+            val currentUid = auth.currentUser?.uid ?: throw Exception("User is not authenticated")
             if (friendUserId.isBlank()) return Result.success(Unit)
 
-            runCatching {
-                firestore.collection("users")
-                    .document(currentUid)
-                    .collection("friends")
-                    .document(friendUserId)
-                    .delete()
-            }
+            firestore.collection("users")
+                .document(currentUid)
+                .collection("friends")
+                .document(friendUserId)
+                .delete()
+
             runCatching {
                 firestore.collection("users")
                     .document(friendUserId)
@@ -714,8 +730,10 @@ class FriendsRepositoryImpl(
                     .delete()
             }
 
-            relationSetsCache.remove(currentUid)
+            _relationSetsCache.update { it - currentUid }
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -851,12 +869,14 @@ class FriendsRepositoryImpl(
     override fun observeMailNotifications(): Flow<List<MailNotification>> {
         val currentUid = auth.currentUser?.uid ?: return flowOf(emptyList())
 
-        return sharedMailFlows.getOrPut(currentUid) {
-            firestore.collection("users")
-                .document(currentUid)
-                .collection("notifications")
-                .snapshots()
-                .map { snapshot ->
+        _sharedMailFlows.value[currentUid]?.let { return it }
+        val created = firestore.collection("users")
+            .document(currentUid)
+            .collection("notifications")
+            .orderBy("createdAt", Direction.DESCENDING)
+            .limit(MAIL_NOTIFICATIONS_LIMIT)
+            .snapshots()
+            .map { snapshot ->
                     val rawDtos = snapshot.documents.mapNotNull { doc -> parseNotificationDoc(doc) }
                     val userIdsToResolve = buildSet {
                         rawDtos.forEach { dto ->
@@ -933,11 +953,19 @@ class FriendsRepositoryImpl(
                     notifications.sortedByDescending { it.createdAt }
                 }
                 .onEach { list ->
-                    activeMailCache[currentUid] = list
+                    _activeMailCache.update { it + (currentUid to list) }
                 }
-                .catch { emit(emptyList<MailNotification>()) }
+                .retryWhen { cause, attempt ->
+                    if (cause is CancellationException || attempt >= MAX_LISTENER_RETRIES) {
+                        false
+                    } else {
+                        delay(1_000L * (1L shl attempt.toInt().coerceAtMost(4)))
+                        true
+                    }
+                }
+                .catch { emit(_activeMailCache.value[currentUid] ?: emptyList()) }
                 .onCompletion {
-                    activeMailCache.remove(currentUid)
+                    _activeMailCache.update { it - currentUid }
                 }
                 .shareIn(
                     scope = scope,
@@ -947,7 +975,10 @@ class FriendsRepositoryImpl(
                     ),
                     replay = 1
                 )
+        _sharedMailFlows.update { current ->
+            if (currentUid in current) current else current + (currentUid to created)
         }
+        return _sharedMailFlows.value[currentUid] ?: created
     }
 
     override suspend fun markAllNotificationsRead(): Result<Unit> {
@@ -957,20 +988,21 @@ class FriendsRepositoryImpl(
                 .document(currentUid)
                 .collection("notifications")
                 .where { "isRead" equalTo false }
+                .limit(MAIL_NOTIFICATIONS_LIMIT)
                 .get()
 
             if (snap.documents.isNotEmpty()) {
-                coroutineScope {
-                    snap.documents.forEach { doc ->
-                        launch {
-                            runCatching {
-                                doc.reference.set(mapOf("isRead" to true), merge = true)
-                            }
-                        }
+                snap.documents.chunked(400).forEach { chunk ->
+                    val batch = firestore.batch()
+                    chunk.forEach { doc ->
+                        batch.set(doc.reference, mapOf("isRead" to true), merge = true)
                     }
+                    batch.commit()
                 }
             }
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -1089,7 +1121,7 @@ class FriendsRepositoryImpl(
         val (moviesCount, seriesCount, animeCount) = if (profile?.moviesCount != null) {
             Triple(profile.moviesCount, profile.seriesCount ?: 0, profile.animeCount ?: 0)
         } else if (emission is FriendProfileEmission.Loading) {
-            watchedCountsCache[uid]?.counts ?: Triple(0, 0, 0)
+            _watchedCountsCache.value[uid]?.counts ?: Triple(0, 0, 0)
         } else {
             fetchWatchedCountsCached(uid)
         }
@@ -1142,7 +1174,7 @@ class FriendsRepositoryImpl(
 
     private suspend fun fetchWatchedCountsCached(uid: String): Triple<Int, Int, Int> {
         val now = Clock.System.now().toEpochMilliseconds()
-        watchedCountsCache[uid]?.let { cached ->
+        _watchedCountsCache.value[uid]?.let { cached ->
             if ((now - cached.cachedAtMs) < COUNTS_TTL_MS) return cached.counts
         }
 
@@ -1176,7 +1208,7 @@ class FriendsRepositoryImpl(
             Triple(movies, series, anime)
         }.getOrDefault(Triple(0, 0, 0))
 
-        watchedCountsCache[uid] = CachedWatchedCounts(counts, now)
+        _watchedCountsCache.update { it + (uid to CachedWatchedCounts(counts, now)) }
         return counts
     }
 

@@ -18,7 +18,8 @@ data class UserProfileReviewItem(
     val containsSpoilers: Boolean,
     val likes: Int,
     val isLikedByCurrentUser: Boolean,
-    val isOwnReview: Boolean
+    val isOwnReview: Boolean,
+    val isMovie: Boolean = (mediaType == MediaType.MOVIE)
 )
 
 @Immutable

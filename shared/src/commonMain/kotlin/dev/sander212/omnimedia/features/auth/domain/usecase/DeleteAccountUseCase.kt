@@ -42,7 +42,10 @@ class DeleteAccountUseCase(
             ?: return Result.failure(Exception("User not logged in"))
 
         // 1. Delete all reviews & ratings and recalculate OmniRatings in media_stats.
-        reviewRepository.deleteAllUserReviewsAndRatings(uid)
+        val reviewsResult = reviewRepository.deleteAllUserReviewsAndRatings(uid)
+        if (reviewsResult.isFailure) {
+            return reviewsResult
+        }
 
         // 2. Delete avatar in Storage, library, friends (+ reverse links), requests, notifications, and profile doc.
         val dataResult = userRepository.deleteUserAccountData(uid)
@@ -50,13 +53,18 @@ class DeleteAccountUseCase(
             return dataResult
         }
 
-        // 3. Clear local repository caches.
+        // 3. Delete Firebase Auth account permanently (retry once on transient error).
+        var authDeleteResult = authRepository.deleteCurrentUser()
+        if (authDeleteResult.isFailure) {
+            authDeleteResult = authRepository.deleteCurrentUser()
+        }
+
+        // 4. Clear local repository caches regardless so wiped data is never served from memory.
         libraryRepository.clearLocalCacheForUser(uid)
         friendsRepository.clearLocalCache()
         reviewRepository.clearLocalCache()
         userRepository.clearLocalCache()
 
-        // 4. Delete Firebase Auth account permanently.
-        return authRepository.deleteCurrentUser()
+        return authDeleteResult
     }
 }

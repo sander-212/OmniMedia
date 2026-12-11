@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -52,8 +53,7 @@ data class UserLibraryScreen(
     val initialCategoryIndex: Int = 0
 ) : Screen {
 
-    override val key: ScreenKey
-        get() = "user_library_${userId}_$initialCategoryIndex"
+    override val key: ScreenKey = uniqueScreenKey
 
     @Composable
     override fun Content() {
