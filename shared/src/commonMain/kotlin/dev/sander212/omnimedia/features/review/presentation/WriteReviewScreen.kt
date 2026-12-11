@@ -175,6 +175,7 @@ data class WriteReviewScreen(
             OmniOutlinedTextField(
                 value = state.reviewText,
                 onValueChange = { screenModel.onEvent(WriteReviewEvent.OnReviewTextChanged(it)) },
+                valueFilter = { it.take(1500) },
                 placeholder = {
                     Text(
                         text = stringResource(Res.string.review_hint),

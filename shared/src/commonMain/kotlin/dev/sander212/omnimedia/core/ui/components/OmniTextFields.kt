@@ -14,6 +14,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -28,12 +29,100 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 
+internal class TextFieldSyncState(initialValue: String) {
+    var lastExternalValue: String = initialValue
+        private set
+    private val pendingValues: ArrayDeque<String> = ArrayDeque()
+
+    /**
+     * Pure derivation during composition (zero mutations).
+     *
+     * Prevents the classic Compose + async StateFlow cursor-jump bug (especially noticeable on
+     * iOS UIKitTextInput): when the user types, [localTfv] updates immediately before StateFlow
+     * emits the new [externalValue]. Ignoring the stale [externalValue] (and recognizing matching
+     * pending echoes when they arrive) keeps text, cursor selection, and IME composition intact.
+     */
+    fun resolveForComposition(
+        externalValue: String,
+        localTfv: TextFieldValue
+    ): TextFieldValue {
+        if (externalValue == lastExternalValue) {
+            return localTfv
+        }
+        val matchIdx = pendingValues.indexOfFirst { it == externalValue }
+        return if (matchIdx >= 0) {
+            localTfv
+        } else {
+            TextFieldValue(
+                text = externalValue,
+                selection = TextRange(externalValue.length)
+            )
+        }
+    }
+
+    /**
+     * Commits external value sync inside [SideEffect] after composition succeeds.
+     * Returns true when [externalValue] was a genuine external change (e.g., Clear button or
+     * async initial load) that replaced the local state.
+     */
+    fun commitComposition(externalValue: String): Boolean {
+        if (externalValue == lastExternalValue) return false
+        lastExternalValue = externalValue
+        val matchIdx = pendingValues.indexOfFirst { it == externalValue }
+        return if (matchIdx >= 0) {
+            repeat(matchIdx + 1) { pendingValues.removeFirst() }
+            false
+        } else {
+            pendingValues.clear()
+            true
+        }
+    }
+
+    fun recordLocalEdit(newText: String) {
+        if (pendingValues.size >= MAX_PENDING_EDITS) {
+            pendingValues.removeFirst()
+        }
+        pendingValues.addLast(newText)
+    }
+
+    companion object {
+        private const val MAX_PENDING_EDITS = 32
+    }
+}
+
+internal fun applyValueFilter(
+    incoming: TextFieldValue,
+    valueFilter: (String) -> String
+): TextFieldValue {
+    val filteredText = valueFilter(incoming.text)
+    if (filteredText == incoming.text) return incoming
+
+    val rawStart = incoming.selection.start.coerceIn(0, incoming.text.length)
+    val rawEnd = incoming.selection.end.coerceIn(0, incoming.text.length)
+    val mappedStart = valueFilter(incoming.text.substring(0, rawStart)).length
+        .coerceIn(0, filteredText.length)
+    val mappedEnd = if (rawEnd == rawStart) {
+        mappedStart
+    } else {
+        valueFilter(incoming.text.substring(0, rawEnd)).length
+            .coerceIn(0, filteredText.length)
+    }
+    return TextFieldValue(
+        text = filteredText,
+        selection = TextRange(mappedStart, mappedEnd),
+        composition = null
+    )
+}
+
 @Composable
 private fun rememberTextFieldValueBridge(
     value: String,
     onValueChange: (String) -> Unit,
     valueFilter: (String) -> String
 ): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentValueFilter by rememberUpdatedState(valueFilter)
+    val syncState = remember { TextFieldSyncState(initialValue = value) }
     var textFieldValueState by remember {
         mutableStateOf(
             TextFieldValue(
@@ -43,53 +132,31 @@ private fun rememberTextFieldValueBridge(
         )
     }
 
-    // Pure derived TextFieldValue with zero mutations during composition.
-    // Preserves local selection/composition when external `value` matches, and snaps
-    // cleanly back if `value` was reset externally or an edit was rejected by the caller.
-    val textFieldValue = if (textFieldValueState.text == value) {
-        textFieldValueState
-    } else {
-        textFieldValueState.copy(
-            text = value,
-            selection = TextRange(
-                start = textFieldValueState.selection.start.coerceIn(0, value.length),
-                end = textFieldValueState.selection.end.coerceIn(0, value.length)
-            ),
-            composition = null
-        )
-    }
-
-    var lastReportedText by remember { mutableStateOf(value) }
+    val effectiveTfv = syncState.resolveForComposition(
+        externalValue = value,
+        localTfv = textFieldValueState
+    )
 
     SideEffect {
-        if (textFieldValueState.text != value) {
-            textFieldValueState = textFieldValue
-        }
-        lastReportedText = value
-    }
-
-    val onTfvChange: (TextFieldValue) -> Unit = { incoming ->
-        val filteredText = valueFilter(incoming.text)
-        val nextTfv = if (filteredText == incoming.text) {
-            incoming
-        } else {
-            val clampedStart = incoming.selection.start.coerceIn(0, filteredText.length)
-            val clampedEnd = incoming.selection.end.coerceIn(0, filteredText.length)
-            TextFieldValue(
-                text = filteredText,
-                selection = TextRange(clampedStart, clampedEnd),
-                composition = null
-            )
-        }
-        val textChanged = lastReportedText != filteredText
-        textFieldValueState = nextTfv
-        lastReportedText = filteredText
-        if (textChanged) {
-            onValueChange(filteredText)
+        val externalOverride = syncState.commitComposition(value)
+        if (externalOverride && textFieldValueState != effectiveTfv) {
+            textFieldValueState = effectiveTfv
         }
     }
 
-    return textFieldValue to onTfvChange
+    val onTfvChange: (TextFieldValue) -> Unit = remember {
+        { incoming ->
+            val nextTfv = applyValueFilter(incoming, currentValueFilter)
+            val previousText = textFieldValueState.text
+            textFieldValueState = nextTfv
+            if (nextTfv.text != previousText) {
+                syncState.recordLocalEdit(nextTfv.text)
+                currentOnValueChange(nextTfv.text)
+            }
+        }
+    }
+
+    return effectiveTfv to onTfvChange
 }
 
 @Composable

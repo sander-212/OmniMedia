@@ -563,6 +563,19 @@
       color: #F6E6C2;
     }
 
+    .notice ul {
+      margin: 8px 0 0 18px;
+      padding: 0;
+    }
+
+    .notice li {
+      margin-bottom: 6px;
+    }
+
+    .notice li:last-child {
+      margin-bottom: 0;
+    }
+
     .notice a {
       color: #F6E6C2;
       text-decoration: underline;
@@ -1036,43 +1049,61 @@
               </div>
 
               <div class="notice">
-                <strong>Для користувачів Windows:</strong> потрібні класичні версії <strong>iTunes</strong> та <strong>iCloud із сайту Apple</strong> — <strong>не</strong> з Microsoft Store. Якщо у вас встановлені версії з Microsoft Store, видаліть їх і скачайте звичайні <code>.exe</code>-інсталятори (прямі посилання є на сторінці <a href="https://sideloadly.io/#download" target="_blank" rel="noopener">sideloadly.io</a> під кнопкою завантаження).
+                <strong>Важливо для новачків — прочитайте перед стартом:</strong>
+                <ul>
+                  <li><strong>AirDrop і пряме встановлення на iPhone не працюють.</strong> На відміну від Android, файл <code>.ipa</code> не можна відкрити на телефоні чи скинути через AirDrop — його потрібно завантажити на комп’ютер і встановити через Sideloadly (перший раз обов’язково по USB-кабелю).</li>
+                  <li><strong>На Windows спершу обов’язково встановіть класичний iTunes із сайту Apple</strong> (зазвичай одного iTunes повністю вистачає; iCloud потрібен лише рідко, якщо Sideloadly сам попросить). <strong>Без iTunes програма Sideloadly на Windows не працюватиме</strong>, а без служби <strong>Bonjour</strong> не працюватиме Wi-Fi. На сайті Sideloadly завантажити iTunes чи iCloud не можна — прямі офіційні посилання Apple є нижче у Кроці 01. <em>(На macOS додаткових програм не потрібно.)</em></li>
+                </ul>
               </div>
 
               <ol class="steps">
                 <li class="step">
                   <span class="step-index">01</span>
-                  <h3>Завантажте OmniMedia-iOS.ipa на комп’ютер</h3>
-                  <p>Натисніть <strong>«Завантажити IPA»</strong> у верхній частині сторінки та збережіть файл <code>OmniMedia-iOS.ipa</code> на ПК або Mac.</p>
-                </li>
-
-                <li class="step">
-                  <span class="step-index">02</span>
-                  <h3>Встановіть Sideloadly і підключіть iPhone</h3>
-                  <p>Завантажте й встановіть <a href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>. Під’єднайте iPhone кабелем, розблокуйте телефон і в запиті <em>«Довіряти цьому комп’ютеру?»</em> натисніть <strong>«Довіряти»</strong>.</p>
-                </li>
-
-                <li class="step">
-                  <span class="step-index">03</span>
-                  <h3>Встановіть додаток через Sideloadly</h3>
-                  <p>Відкрийте Sideloadly та зробіть кілька кроків:</p>
+                  <h3>(Тільки для Windows) Встановіть iTunes та Bonjour із сайту Apple</h3>
+                  <p><em>Якщо у вас Mac (macOS) — одразу переходьте до Кроку 02.</em></p>
+                  <p style="margin-top:6px;">Перед запуском Sideloadly на Windows обов’язково поставте драйвери Apple — без них Sideloadly взагалі не побачить телефон:</p>
                   <ul>
-                    <li>Перевірте, що ваш iPhone з’явився у полі <strong>iDevice</strong>.</li>
-                    <li>Перетягніть <code>OmniMedia-iOS.ipa</code> на іконку <strong>IPA</strong> ліворуч.</li>
-                    <li>Введіть ваш <strong>Apple ID</strong> та увімкніть галочку <strong>Wi-Fi Refresh</strong> (щоб додаток автоматично продовжувався).</li>
-                    <li>Натисніть <strong>Start</strong>, введіть пароль Apple ID та 6-значний код підтвердження. Через 30–60 секунд з’явиться статус <strong>Done</strong>.</li>
+                    <li>Завантажте та встановіть класичний <code>.exe</code>-інсталятор <a href="https://www.apple.com/itunes/download/win64" target="_blank" rel="noopener">iTunes для Windows (64-bit) із сайту Apple</a>. У більшості випадків <strong>одного iTunes повністю вистачає</strong>.</li>
+                    <li>Якщо у вас уже стояли iTunes, iCloud або «Пристрої Apple» (Apple Devices) із <strong>Microsoft Store</strong> — спочатку видаліть їх у параметрах Windows, інакше буде конфлікт.</li>
+                    <li>Окремо <a href="https://support.apple.com/HT204283" target="_blank" rel="noopener">iCloud для Windows</a> (теж класичну версію, не зі Store) доставляйте лише в тому разі, якщо Sideloadly покаже помилку входу (Anisette).</li>
+                    <li>Для майбутньої роботи <strong>по Wi-Fi обов’язково потрібна служба Bonjour</strong>. Зазвичай вона ставиться автоматично разом із класичним iTunes. Якщо її немає (перевірте у «Встановлених програмах» Windows) — встановіть <a href="https://support.apple.com/en-us/106380" target="_blank" rel="noopener">Bonjour для Windows із сайту Apple</a>.</li>
+                    <li>Після встановлення <strong>перезавантажте комп’ютер</strong>.</li>
                   </ul>
                 </li>
 
                 <li class="step">
+                  <span class="step-index">02</span>
+                  <h3>Завантажте OmniMedia-iOS.ipa на комп’ютер</h3>
+                  <p>Натисніть <strong>«Завантажити IPA»</strong> у верхній частині цієї сторінки та збережіть файл <code>OmniMedia-iOS.ipa</code> саме на ПК або Mac. Не качайте його на iPhone і не намагайтеся передати через <strong>AirDrop</strong> — на iOS так встановити додаток неможливо.</p>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">03</span>
+                  <h3>Встановіть Sideloadly і підключіть iPhone кабелем</h3>
+                  <p>Завантажте й встановіть <a href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>. Під’єднайте iPhone до комп’ютера <strong>USB-кабелем</strong> (перший раз — лише кабелем), розблокуйте телефон і у вікні <em>«Довіряти цьому комп’ютеру?»</em> натисніть <strong>«Довіряти»</strong> та введіть пароль екрана.</p>
+                </li>
+
+                <li class="step">
                   <span class="step-index">04</span>
-                  <h3>Дозвольте профіль розробника на iPhone</h3>
-                  <p>Іконка OmniMedia з’явиться на екрані «Додому», але перед першим запуском потрібно підтвердити сертифікат:</p>
-                  <div class="ios-path">Налаштування › Загальні › VPN і керування пристроєм › [ваш Apple ID] › Довіряти</div>
+                  <h3>Встановіть додаток через Sideloadly</h3>
+                  <p>Відкрийте Sideloadly та виконайте 4 прості дії:</p>
+                  <ul>
+                    <li>Переконайтеся, що ваш iPhone з’явився у полі <strong>iDevice</strong> (якщо порожньо — перевірте Крок 01: на Windows без класичного iTunes телефон не визначиться).</li>
+                    <li>Перетягніть <code>OmniMedia-iOS.ipa</code> на іконку <strong>IPA</strong> ліворуч (або натисніть на неї та оберіть файл).</li>
+                    <li>Введіть ваш <strong>Apple ID</strong> (електронну пошту Apple) та увімкніть галочку <strong>Wi-Fi Refresh</strong> (щоб додаток автоматично продовжувався).</li>
+                    <li>Натисніть <strong>Start</strong>, введіть пароль Apple ID та 6-значний код підтвердження з iPhone. Через 30–60 секунд з’явиться статус <strong>Done</strong>.</li>
+                  </ul>
                 </li>
 
                 <li class="step">
                   <span class="step-index">05</span>
+                  <h3>Дозвольте профіль розробника на iPhone</h3>
+                  <p>Іконка OmniMedia з’явиться на екрані «Додому», але при першому натисканні iPhone напише «Ненадійний розробник». Це нормально — підтвердьте сертифікат один раз:</p>
+                  <div class="ios-path">Налаштування › Загальні › VPN і керування пристроєм › [ваш Apple ID] › Довіряти</div>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">06</span>
                   <h3>Увімкніть «Режим розробника» (iOS 16 і новіше)</h3>
                   <p>Якщо iOS попросить увімкнути режим розробника, це робиться один раз:</p>
                   <div class="ios-path">Налаштування › Приватність і безпека › Режим розробника › Увімкнути</div>
@@ -1093,9 +1124,9 @@
                       <span class="tag-quiet">Рекомендовано</span>
                     </div>
                     <ol>
-                      <li>Один раз увімкніть Wi-Fi синхронізацію iPhone: в <strong>iTunes на Windows</strong> поставте <em>«Синхронізувати з цим iPhone по Wi-Fi»</em> → Застосувати; у <strong>Finder на macOS</strong> — <em>«Показувати цей iPhone, коли він під’єднаний до Wi-Fi»</em> → Застосувати.</li>
-                      <li>Під час встановлення в Sideloadly має стояти галочка <strong>Wi-Fi Refresh</strong> (у треї працюватиме Sideloadly Daemon).</li>
-                      <li>Коли комп’ютер увімкнений і iPhone в тій самій Wi-Fi мережі, Sideloadly <strong>сам автоматично продовжуватиме підпис</strong> без підключення кабелю.</li>
+                      <li><strong>На Windows обов’язково має бути встановлений Bonjour</strong> — без нього Sideloadly взагалі не зможе бачити та продовжувати додаток по Wi-Fi. Якщо він не встановився разом із iTunes, завантажте <a href="https://support.apple.com/en-us/106380" target="_blank" rel="noopener">Bonjour для Windows із сайту Apple</a>, перезавантажте ПК і дозвольте йому доступ у брандмауері Windows. <em>(AirDrop для цього не працює — усе йде лише через локальний Wi-Fi та Bonjour.)</em></li>
+                      <li>Один раз по кабелю увімкніть Wi-Fi синхронізацію: в <strong>iTunes на Windows</strong> відкрийте свій iPhone → поставте галочку <em>«Синхронізувати з цим iPhone по Wi-Fi»</em> → <strong>Застосувати</strong>; у <strong>Finder на macOS</strong> — <em>«Показувати цей iPhone, коли він під’єднаний до Wi-Fi»</em> → <strong>Застосувати</strong>.</li>
+                      <li>У Sideloadly має стояти галочка <strong>Wi-Fi Refresh</strong> (у треї працюватиме Sideloadly Daemon). Коли комп’ютер увімкнений і iPhone в тій самій Wi-Fi мережі, Sideloadly <strong>сам автоматично продовжуватиме підпис</strong> без кабелю.</li>
                     </ol>
                   </div>
 
@@ -1105,7 +1136,7 @@
                     </div>
                     <ol>
                       <li><strong>Не видаляйте OmniMedia з iPhone.</strong></li>
-                      <li>Підключіть телефон кабелем (або оберіть по Wi-Fi у Sideloadly).</li>
+                      <li>Підключіть телефон кабелем (або оберіть його по Wi-Fi у Sideloadly, якщо на ПК стоїть Bonjour і ви в одній мережі).</li>
                       <li>Перетягніть той самий (або новіший) <code>OmniMedia-iOS.ipa</code>, введіть <strong>той самий Apple ID</strong> і натисніть <strong>Start</strong>.</li>
                       <li>Додаток оновиться поверх: таймер скинеться на нові 7 днів, а вхід і всі дані залишаться на місці.</li>
                     </ol>
@@ -1126,7 +1157,14 @@
                 <details>
                   <summary>На Windows Sideloadly не бачить iPhone або показує помилку Anisette / Guru Meditation</summary>
                   <div class="faq-body">
-                    Майже завжди проблема в iTunes або iCloud з <strong>Microsoft Store</strong>. Видаліть їх, встановіть класичні версії <code>.exe</code> з сайту Apple (посилання є на <a href="https://sideloadly.io/#download" target="_blank" rel="noopener">sideloadly.io</a>), увійдіть в iTunes і перезавантажте комп’ютер.
+                    На сайті Sideloadly немає вбудованих драйверів Apple, тому без класичного <strong>iTunes із сайту Apple</strong> програма на Windows не працює. Якщо ви ставили iTunes, iCloud або Apple Devices із <strong>Microsoft Store</strong> — видаліть їх, встановіть звичайний <code>.exe</code> <a href="https://www.apple.com/itunes/download/win64" target="_blank" rel="noopener">iTunes із сайту Apple</a> (зазвичай одного iTunes вистачає; якщо лишиться помилка Anisette — доставите класичний <a href="https://support.apple.com/HT204283" target="_blank" rel="noopener">iCloud для Windows</a>), відкрийте iTunes і перезавантажте комп’ютер.
+                  </div>
+                </details>
+
+                <details>
+                  <summary>Чому Sideloadly не працює по Wi-Fi? Чи можна скинути IPA через AirDrop?</summary>
+                  <div class="faq-body">
+                    <strong>AirDrop для встановлення чи продовження <code>.ipa</code> не працює</strong> (і на Windows AirDrop узагалі немає) — iOS не дає встановлювати IPA-файли напряму на телефоні. Щоб працювало бездротове підключення по Wi-Fi у Sideloadly, потрібні 3 речі: (1) на Windows обов’язково має бути встановлений <a href="https://support.apple.com/en-us/106380" target="_blank" rel="noopener">Bonjour</a> (і не заблокований брандмауером); (2) ПК та iPhone мають бути в одній Wi-Fi мережі; (3) один раз по кабелю потрібно увімкнути <em>«Синхронізувати з цим iPhone по Wi-Fi»</em> в iTunes (або в Finder на Mac).
                   </div>
                 </details>
 
@@ -1175,43 +1213,61 @@
               </div>
 
               <div class="notice">
-                <strong>Windows users:</strong> You need Apple’s standalone <strong>iTunes</strong> and <strong>iCloud</strong> installers — <strong>not</strong> the Microsoft Store versions. If you have Store versions installed, uninstall them first and use the direct Apple links listed on <a href="https://sideloadly.io/#download" target="_blank" rel="noopener">sideloadly.io</a>.
+                <strong>Important for beginners — read before starting:</strong>
+                <ul>
+                  <li><strong>AirDrop and direct install on iPhone do not work.</strong> Unlike Android APK files, you cannot open an <code>.ipa</code> directly on iPhone or send it via AirDrop — download it onto a computer and install it via Sideloadly (using a USB cable the first time).</li>
+                  <li><strong>Windows users must install Apple’s standalone iTunes first</strong> (usually iTunes alone is enough; iCloud is only needed if Sideloadly asks for it). <strong>Without iTunes, Sideloadly on Windows won’t work</strong>, and without <strong>Bonjour</strong>, Wi-Fi won’t work. Sideloadly’s website does not host iTunes or iCloud — use Apple’s direct official links in Step 01 below. <em>(macOS users don’t need extra drivers.)</em></li>
+                </ul>
               </div>
 
               <ol class="steps">
                 <li class="step">
                   <span class="step-index">01</span>
-                  <h3>Download OmniMedia-iOS.ipa to your computer</h3>
-                  <p>Click <strong>Download IPA</strong> at the top of this page and save <code>OmniMedia-iOS.ipa</code> on your PC or Mac.</p>
+                  <h3>(Windows only) Install Apple’s iTunes &amp; Bonjour first</h3>
+                  <p><em>On macOS? Skip straight to Step 02.</em></p>
+                  <p style="margin-top:6px;">Sideloadly on Windows depends on Apple’s desktop drivers — without them it will not see your iPhone:</p>
+                  <ul>
+                    <li>Download and install Apple’s standalone <code>.exe</code> installer for <a href="https://www.apple.com/itunes/download/win64" target="_blank" rel="noopener">iTunes for Windows (64-bit)</a>. Usually <strong>iTunes alone is completely enough</strong>.</li>
+                    <li>If you previously installed iTunes, iCloud, or Apple Devices from the <strong>Microsoft Store</strong>, uninstall them first to avoid conflicts.</li>
+                    <li>Only install Apple’s non-Store <a href="https://support.apple.com/HT204283" target="_blank" rel="noopener">iCloud for Windows</a> if Sideloadly later shows a login/Anisette error.</li>
+                    <li><strong>Bonjour is required for Wi-Fi sideloading/refresh on Windows.</strong> Classic iTunes normally installs it automatically. If it’s missing in Windows Installed Apps, install <a href="https://support.apple.com/en-us/106380" target="_blank" rel="noopener">Bonjour for Windows from Apple</a>.</li>
+                    <li><strong>Restart your PC</strong> after installing.</li>
+                  </ul>
                 </li>
 
                 <li class="step">
                   <span class="step-index">02</span>
-                  <h3>Install Sideloadly and connect your iPhone</h3>
-                  <p>Download and install <a href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>. Connect your iPhone over USB, unlock it, and tap <strong>Trust</strong> when asked <em>“Trust This Computer?”</em>.</p>
+                  <h3>Download OmniMedia-iOS.ipa to your computer</h3>
+                  <p>Click <strong>Download IPA</strong> at the top of this page and save <code>OmniMedia-iOS.ipa</code> on your PC or Mac. Do not download it on your iPhone or try to send it via <strong>AirDrop</strong> — iOS cannot install <code>.ipa</code> files directly or through AirDrop.</p>
                 </li>
 
                 <li class="step">
                   <span class="step-index">03</span>
+                  <h3>Install Sideloadly and connect your iPhone via USB</h3>
+                  <p>Download and install <a href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>. Connect your iPhone with a <strong>USB cable</strong> (required for the first install), unlock it, tap <strong>Trust</strong> when asked <em>“Trust This Computer?”</em>, and enter your passcode.</p>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">04</span>
                   <h3>Sideload OmniMedia</h3>
-                  <p>Open Sideloadly and complete these steps:</p>
+                  <p>Open Sideloadly and complete these 4 steps:</p>
                   <ul>
-                    <li>Confirm your iPhone shows up in the <strong>iDevice</strong> dropdown.</li>
-                    <li>Drag <code>OmniMedia-iOS.ipa</code> onto the <strong>IPA</strong> icon on the left.</li>
-                    <li>Enter your <strong>Apple ID</strong> and check <strong>Wi-Fi Refresh</strong> for automatic renewals.</li>
+                    <li>Confirm your iPhone appears in the <strong>iDevice</strong> dropdown (if empty on Windows, revisit Step 01 and make sure Apple’s standalone iTunes is installed).</li>
+                    <li>Drag <code>OmniMedia-iOS.ipa</code> onto the <strong>IPA</strong> icon on the left (or click it to pick the file).</li>
+                    <li>Enter your <strong>Apple ID</strong> email and check <strong>Wi-Fi Refresh</strong> for automatic renewals.</li>
                     <li>Click <strong>Start</strong>, enter your Apple ID password and 6-digit 2FA code, and wait ~30–60 seconds until status shows <strong>Done</strong>.</li>
                   </ul>
                 </li>
 
                 <li class="step">
-                  <span class="step-index">04</span>
+                  <span class="step-index">05</span>
                   <h3>Trust your developer profile on iPhone</h3>
-                  <p>Before opening OmniMedia for the first time, trust the signing certificate on your iPhone:</p>
+                  <p>The OmniMedia icon will appear on your Home Screen, but tapping it first shows “Untrusted Developer”. Trust your certificate once:</p>
                   <div class="ios-path">Settings › General › VPN &amp; Device Management › [Your Apple ID] › Trust</div>
                 </li>
 
                 <li class="step">
-                  <span class="step-index">05</span>
+                  <span class="step-index">06</span>
                   <h3>Enable Developer Mode (iOS 16+)</h3>
                   <p>If iOS asks for Developer Mode, turn it on once:</p>
                   <div class="ios-path">Settings › Privacy &amp; Security › Developer Mode › On</div>
@@ -1232,9 +1288,9 @@
                       <span class="tag-quiet">Recommended</span>
                     </div>
                     <ol>
-                      <li>Enable Wi-Fi sync once while connected by USB: in <strong>iTunes (Windows)</strong> check <em>“Sync with this iPhone over Wi-Fi”</em> → Apply; in <strong>Finder (macOS)</strong> check <em>“Show this iPhone when on Wi-Fi”</em> → Apply.</li>
-                      <li>Keep <strong>Wi-Fi Refresh</strong> enabled in Sideloadly (Sideloadly Daemon runs quietly in your tray/menu bar).</li>
-                      <li>Whenever your computer and iPhone are on the same Wi-Fi network, Sideloadly <strong>automatically refreshes OmniMedia</strong> in the background before the 7 days end.</li>
+                      <li><strong>Windows requires Bonjour to be installed</strong> — without Bonjour, Sideloadly cannot see your iPhone over Wi-Fi at all. If it wasn’t installed with iTunes, install <a href="https://support.apple.com/en-us/106380" target="_blank" rel="noopener">Bonjour for Windows from Apple</a>, reboot, and allow it through Windows Firewall. <em>(AirDrop does not work for this — wireless refresh works over local Wi-Fi + Bonjour only.)</em></li>
+                      <li>Enable Wi-Fi sync once while connected by USB: in <strong>iTunes (Windows)</strong> open your device → check <em>“Sync with this iPhone over Wi-Fi”</em> → <strong>Apply</strong>; in <strong>Finder (macOS)</strong> check <em>“Show this iPhone when on Wi-Fi”</em> → <strong>Apply</strong>.</li>
+                      <li>Keep <strong>Wi-Fi Refresh</strong> enabled in Sideloadly (Sideloadly Daemon runs quietly in your tray/menu bar). Whenever your computer and iPhone are on the same Wi-Fi network, Sideloadly <strong>automatically refreshes OmniMedia</strong> in the background before the 7 days end.</li>
                     </ol>
                   </div>
 
@@ -1244,7 +1300,7 @@
                     </div>
                     <ol>
                       <li><strong>Do not delete OmniMedia</strong> from your iPhone.</li>
-                      <li>Connect your iPhone via USB (or pick it over Wi-Fi in Sideloadly).</li>
+                      <li>Connect your iPhone via USB (or pick it over Wi-Fi in Sideloadly once Bonjour &amp; Wi-Fi sync are set up).</li>
                       <li>Drop <code>OmniMedia-iOS.ipa</code> (or a newer version) with the <strong>same Apple ID</strong> and click <strong>Start</strong>.</li>
                       <li>The 7-day timer resets immediately while keeping your session and data intact.</li>
                     </ol>
@@ -1265,7 +1321,14 @@
                 <details>
                   <summary>Sideloadly on Windows doesn’t detect my iPhone or shows Anisette / Guru Meditation errors</summary>
                   <div class="faq-body">
-                    Almost always caused by Microsoft Store versions of iTunes or iCloud. Uninstall them, install Apple’s standalone <code>.exe</code> installers from <a href="https://sideloadly.io/#download" target="_blank" rel="noopener">sideloadly.io</a>, sign into iTunes, and reboot.
+                    Sideloadly’s site does not include Apple’s drivers, so Sideloadly won’t work on Windows without Apple’s standalone <strong>iTunes</strong>. Uninstall any Microsoft Store versions of iTunes, iCloud, or Apple Devices, install Apple’s standalone <code>.exe</code> <a href="https://www.apple.com/itunes/download/win64" target="_blank" rel="noopener">iTunes for Windows</a> (usually iTunes alone is enough; only add standalone <a href="https://support.apple.com/HT204283" target="_blank" rel="noopener">iCloud for Windows</a> if Anisette errors persist), open iTunes, and reboot.
+                  </div>
+                </details>
+
+                <details>
+                  <summary>Why doesn’t Wi-Fi sideloading/refresh work? Can I use AirDrop?</summary>
+                  <div class="faq-body">
+                    <strong>No — AirDrop cannot install or refresh <code>.ipa</code> files</strong> (and Windows has no AirDrop). For wireless Wi-Fi refresh in Sideloadly, you need 3 things: (1) <a href="https://support.apple.com/en-us/106380" target="_blank" rel="noopener">Bonjour</a> installed on Windows and allowed through Windows Firewall; (2) both PC and iPhone on the same Wi-Fi network; (3) <em>“Sync with this iPhone over Wi-Fi”</em> enabled once over USB in iTunes (or Finder on macOS).
                   </div>
                 </details>
 
