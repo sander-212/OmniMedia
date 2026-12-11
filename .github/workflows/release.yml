@@ -1,0 +1,268 @@
+name: Build & Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Zulu)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Configure local.properties, google-services.json & signing
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TMDB_API_KEY" ]; then
+            echo "ERROR: TMDB_API_KEY secret is missing!"
+            exit 1
+          fi
+          echo "TMDB_API_KEY=${TMDB_API_KEY}" > local.properties
+
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > androidApp/google-services.json
+          elif [ ! -f "androidApp/google-services.json" ]; then
+            echo "ERROR: GOOGLE_SERVICES_JSON secret is missing!"
+            exit 1
+          fi
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > androidApp/release-keystore.jks
+            echo "RELEASE_STORE_FILE=androidApp/release-keystore.jks" >> local.properties
+            echo "RELEASE_STORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}" >> local.properties
+            echo "RELEASE_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> local.properties
+            echo "RELEASE_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}" >> local.properties
+            echo "HAS_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
+          else
+            echo "Notice: Android release keystore secrets not set — falling back to installable debug-signed APK."
+            echo "HAS_RELEASE_KEYSTORE=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run unit tests
+        run: ./gradlew :shared:testAndroidHostTest --console=plain
+
+      - name: Build Android APK
+        run: |
+          if [ "$HAS_RELEASE_KEYSTORE" = "true" ]; then
+            ./gradlew :androidApp:assembleRelease --console=plain
+            APK_PATH=$(find androidApp/build/outputs/apk/release -name "*.apk" ! -name "*unsigned*" | head -n 1)
+          else
+            ./gradlew :androidApp:assembleDebug --console=plain
+            APK_PATH=$(find androidApp/build/outputs/apk/debug androidApp/build/intermediates/apk/debug -name "*debug.apk" ! -name "*androidTest*" 2>/dev/null | head -n 1)
+          fi
+
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: Built APK not found!"
+            exit 1
+          fi
+
+          cp "$APK_PATH" OmniMedia-Android.apk
+          ls -lh OmniMedia-Android.apk
+
+      - name: Upload OmniMedia-Android.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniMedia-Android-APK
+          path: OmniMedia-Android.apk
+          retention-days: 7
+
+  build-ios:
+    name: Build Unsigned iOS IPA (Sideloadly / AltStore)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Zulu)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Configure local.properties & GoogleService-Info.plist
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          if [ -z "$TMDB_API_KEY" ]; then
+            echo "ERROR: TMDB_API_KEY secret is missing!"
+            exit 1
+          fi
+          echo "TMDB_API_KEY=${TMDB_API_KEY}" > local.properties
+
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST" ]; then
+            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" > iosApp/iosApp/GoogleService-Info.plist
+          elif [ ! -f "iosApp/iosApp/GoogleService-Info.plist" ]; then
+            echo "ERROR: GOOGLE_SERVICE_INFO_PLIST secret is missing!"
+            exit 1
+          fi
+
+          PLIST_PATH="iosApp/iosApp/GoogleService-Info.plist"
+          INFO_PLIST="iosApp/iosApp/Info.plist"
+          DEFAULT_IOS_CLIENT_ID="739436355210-tj394d97hqtpm9b9s7bikndtit22luu2.apps.googleusercontent.com"
+          DEFAULT_REVERSED_ID="com.googleusercontent.apps.739436355210-tj394d97hqtpm9b9s7bikndtit22luu2"
+          WEB_CLIENT_ID="739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com"
+
+          IOS_CLIENT_ID=$(/usr/libexec/PlistBuddy -c "Print :CLIENT_ID" "$PLIST_PATH" 2>/dev/null || true)
+          REVERSED_ID=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" "$PLIST_PATH" 2>/dev/null || true)
+
+          if [ -z "$IOS_CLIENT_ID" ] || [ "$IOS_CLIENT_ID" = "$WEB_CLIENT_ID" ]; then
+            IOS_CLIENT_ID="$DEFAULT_IOS_CLIENT_ID"
+            REVERSED_ID="$DEFAULT_REVERSED_ID"
+            /usr/libexec/PlistBuddy -c "Set :CLIENT_ID $IOS_CLIENT_ID" "$PLIST_PATH" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :CLIENT_ID string $IOS_CLIENT_ID" "$PLIST_PATH"
+            /usr/libexec/PlistBuddy -c "Set :REVERSED_CLIENT_ID $REVERSED_ID" "$PLIST_PATH" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :REVERSED_CLIENT_ID string $REVERSED_ID" "$PLIST_PATH"
+          fi
+
+          /usr/libexec/PlistBuddy -c "Set :GIDClientID $IOS_CLIENT_ID" "$INFO_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :GIDClientID string $IOS_CLIENT_ID" "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c "Set :GIDServerClientID $WEB_CLIENT_ID" "$INFO_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :GIDServerClientID string $WEB_CLIENT_ID" "$INFO_PLIST"
+
+          if [ -n "$REVERSED_ID" ]; then
+            IDX=0
+            while /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:$IDX" "$INFO_PLIST" >/dev/null 2>&1; do
+              URL_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:$IDX:CFBundleURLName" "$INFO_PLIST" 2>/dev/null || true)
+              if [ "$URL_NAME" = "GoogleSignIn" ]; then
+                /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:$IDX:CFBundleURLSchemes:0 $REVERSED_ID" "$INFO_PLIST"
+                break
+              fi
+              IDX=$((IDX + 1))
+            done
+          fi
+
+      - name: Generate Xcode Project with XcodeGen
+        run: |
+          if ! command -v xcodegen &> /dev/null; then
+            brew install xcodegen
+          fi
+          cd iosApp
+          xcodegen generate
+
+      - name: Integrate Kotlin SwiftPM Linkage Package
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          XCODEPROJ_PATH: ${{ github.workspace }}/iosApp/iosApp.xcodeproj
+        run: ./gradlew :shared:integrateLinkagePackage -i
+
+      - name: Resolve Swift Package Dependencies
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp
+
+      - name: Build Unsigned Release iOS App
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package .ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/OmniMedia.app Payload/
+          zip -r OmniMedia-iOS.ipa Payload
+          ls -lh OmniMedia-iOS.ipa
+
+      - name: Upload OmniMedia-iOS.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniMedia-iOS-IPA
+          path: OmniMedia-iOS.ipa
+          retention-days: 7
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-android, build-ios]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: OmniMedia-Android-APK
+          path: release-assets
+
+      - name: Download iOS IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: OmniMedia-iOS-IPA
+          path: release-assets
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-assets
+          sha256sum OmniMedia-Android.apk OmniMedia-iOS.ipa > checksums.txt
+          cat checksums.txt
+
+      - name: Determine Release Tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "name=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: OmniMedia ${{ steps.tag.outputs.name }}
+          generate_release_notes: true
+          body: |
+            ### 📲 Download OmniMedia ${{ steps.tag.outputs.name }}
+
+            - **Android:** Download `OmniMedia-Android.apk` (Android 7.0+ / API 24+)
+            - **iOS:** Download `OmniMedia-iOS.ipa` (iOS 16+ — install via Sideloadly / AltStore)
+
+            🌐 **Download Website & Step-by-Step iOS Sideloadly Guide:** https://omnimedia-8d0bf.web.app
+          files: |
+            release-assets/OmniMedia-Android.apk
+            release-assets/OmniMedia-iOS.ipa
+            release-assets/checksums.txt

@@ -280,8 +280,8 @@ class WelcomeScreen : Screen {
                         fontWeight = FontWeight.Medium
                     )
                 )
-                val termsUrl = "https://omnimedia-8d0bf.web.app/terms"
-                val privacyUrl = "https://omnimedia-8d0bf.web.app/privacy"
+                val termsUrl = "https://omnimedia-8d0bf.web.app/terms.html"
+                val privacyUrl = "https://omnimedia-8d0bf.web.app/privacy.html"
                 val termsText = buildAnnotatedString {
                     append(stringResource(Res.string.terms_prefix))
                     withLink(

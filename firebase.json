@@ -22,6 +22,50 @@
             "value": "application/json"
           }
         ]
+      },
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/icon.png",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=604800"
+          }
+        ]
+      },
+      {
+        "source": "/downloads/**/*.apk",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/vnd.android.package-archive"
+          },
+          {
+            "key": "Content-Disposition",
+            "value": "attachment"
+          }
+        ]
+      },
+      {
+        "source": "/downloads/**/*.ipa",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/octet-stream"
+          },
+          {
+            "key": "Content-Disposition",
+            "value": "attachment"
+          }
+        ]
       }
     ],
     "rewrites": [
@@ -30,7 +74,15 @@
         "destination": "/privacy.html"
       },
       {
+        "source": "/privacy/**",
+        "destination": "/privacy.html"
+      },
+      {
         "source": "/terms",
+        "destination": "/terms.html"
+      },
+      {
+        "source": "/terms/**",
         "destination": "/terms.html"
       },
       {

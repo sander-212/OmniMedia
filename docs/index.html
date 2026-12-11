@@ -3,122 +3,1406 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OmniMedia</title>
+  <title>OmniMedia — Android &amp; iOS</title>
+  <meta name="description" content="Open-source додаток для обліку й пошуку фільмів, серіалів та аніме на Android та iOS. Завантаження APK, IPA та інструкція Sideloadly." />
+  <meta name="theme-color" content="#0E0F12" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="OmniMedia — Фільми, серіали та аніме" />
+  <meta property="og:description" content="Особиста бібліотека, свайп-підбір, Кіновечірка з друзями та імпорт з AniList, MAL, Shikimori, Letterboxd і IMDb." />
+  <meta property="og:image" content="https://omnimedia-8d0bf.web.app/icon.png" />
+  <meta property="og:url" content="https://omnimedia-8d0bf.web.app/" />
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="apple-touch-icon" href="/icon.png" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    :root {
+      --bg: #0E0F12;
+      --surface: #15171C;
+      --surface-2: #1B1E25;
+      --border: #242731;
+      --border-hover: #353A48;
+      --text: #ECEEF2;
+      --muted: #969CA9;
+      --dim: #6B7280;
+      --accent: #5A75B3;
+      --accent-text: #8FA8E0;
+      --warn-bg: #1B1812;
+      --warn-border: #6B5326;
+      --warn-text: #E5C88B;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
     body {
-      background: #101014;
-      color: #ffffff;
       min-height: 100vh;
-      display: flex;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 15px;
+    }
+
+    a {
+      color: var(--accent-text);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: #DCE2F0;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ================= DEEP LINK VIEW ================= */
+    #deepLinkView {
+      display: none;
+      min-height: 100vh;
       align-items: center;
       justify-content: center;
       padding: 24px;
     }
-    .card {
-      background: #1C1C22;
-      border: 1px solid #2A2A34;
-      border-radius: 24px;
+
+    .dl-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
       padding: 32px 24px;
-      max-width: 400px;
+      max-width: 390px;
       width: 100%;
       text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
     }
-    .logo {
-      width: 64px;
+
+    .dl-logo {
+      width: 60px;
+      height: 60px;
+      border-radius: 14px;
+      margin: 0 auto 16px;
+      display: block;
+    }
+
+    .dl-avatar {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .dl-poster {
+      width: 124px;
+      height: 186px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .dl-card h1 {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .dl-card p {
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 22px;
+    }
+
+    .dl-btn {
+      display: block;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: var(--text);
+      color: var(--bg);
+      font-weight: 600;
+      font-size: 14.5px;
+      text-decoration: none !important;
+      margin-bottom: 8px;
+    }
+
+    .dl-btn:hover {
+      opacity: 0.9;
+    }
+
+    .dl-btn-secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .dl-btn-secondary:hover {
+      background: var(--surface-2);
+      opacity: 1;
+    }
+
+    /* ================= HEADER ================= */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
       height: 64px;
-      border-radius: 18px;
-      background: #5A75B3;
-      color: #fff;
-      font-weight: 800;
-      font-size: 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+      text-decoration: none !important;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .nav a {
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    .nav a:hover {
+      color: var(--text);
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 12.5px;
+      font-family: var(--mono);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+    }
+
+    .lang-toggle button {
+      border: none;
+      background: transparent;
+      color: var(--dim);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .lang-toggle button.active {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    /* ================= HERO ================= */
+    .hero {
+      padding: 56px 0 48px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 44px;
+      align-items: start;
+    }
+
+    .hero-brand-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .hero-brand-row img {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .hero-meta-line {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .hero h1 {
+      font-size: clamp(28px, 4vw, 38px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.18;
+      color: #FFFFFF;
+      margin-bottom: 16px;
+    }
+
+    .hero-lead {
+      font-size: 15.5px;
+      color: var(--muted);
+      line-height: 1.65;
+      margin-bottom: 24px;
+      max-width: 500px;
+    }
+
+    .hero-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .hero-links a {
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1px;
+    }
+
+    .hero-links a:hover {
+      color: var(--text);
+      border-bottom-color: var(--muted);
+      text-decoration: none;
+    }
+
+    /* Download panel (right side of hero) */
+    .download-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .download-panel-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .release-tag {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .dl-row {
+      padding: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dl-row:last-of-type {
+      border-bottom: none;
+    }
+
+    .dl-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .dl-platform {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dl-platform svg {
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .dl-platform-name {
+      font-size: 15.5px;
+      font-weight: 650;
+      color: #FFFFFF;
+      line-height: 1.25;
+    }
+
+    .dl-platform-sub {
+      font-size: 12.5px;
+      color: var(--dim);
+      font-family: var(--mono);
+    }
+
+    .dl-action-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 18px;
-    }
-    .avatar {
-      width: 96px;
-      height: 96px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 2px solid #5A75B3;
-      margin-bottom: 16px;
-      display: none;
-    }
-    .poster {
-      width: 130px;
-      height: 195px;
-      border-radius: 16px;
-      object-fit: cover;
-      border: 1.5px solid rgba(90, 117, 179, 0.5);
-      margin-bottom: 16px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-      display: none;
-    }
-    h1 { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
-    p { color: #9A9AA6; font-size: 14px; line-height: 1.5; margin-bottom: 24px; }
-    .btn {
-      display: block;
+      gap: 8px;
       width: 100%;
-      padding: 15px 20px;
-      border-radius: 999px;
-      background: #5A75B3;
-      color: #ffffff;
+      padding: 11px 14px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none !important;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .dl-action-btn.primary {
+      background: #ECEEF2;
+      color: #0E0F12;
+    }
+
+    .dl-action-btn.primary:hover {
+      background: #FFFFFF;
+    }
+
+    .dl-action-btn.accent {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .dl-action-btn.accent:hover {
+      background: #6782C0;
+    }
+
+    .dl-row-foot {
+      margin-top: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--dim);
+    }
+
+    .dl-row-foot a {
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    /* ================= SECTIONS ================= */
+    .section {
+      padding: 52px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section:last-of-type {
+      border-bottom: none;
+    }
+
+    .section-header {
+      margin-bottom: 28px;
+      max-width: 660px;
+    }
+
+    .section-header h2 {
+      font-size: 23px;
       font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+      margin-bottom: 6px;
+    }
+
+    .section-header p {
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    /* ================= TABS (CLEAN UNDERLINE) ================= */
+    .tabs {
+      display: flex;
+      gap: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+
+    .tab-btn {
+      position: relative;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14.5px;
+      font-weight: 600;
+      padding: 10px 2px 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      color: #FFFFFF;
+    }
+
+    .tab-btn.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      background: var(--accent-text);
+    }
+
+    .panel {
+      display: none;
+    }
+
+    .panel.active {
+      display: block;
+    }
+
+    /* Requirements strip */
+    .req-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+
+    .req-cell {
+      background: var(--surface);
+      padding: 13px 15px;
+    }
+
+    .req-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--dim);
+      margin-bottom: 3px;
+    }
+
+    .req-val {
+      font-size: 13.5px;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* Notice callout */
+    .notice {
+      background: var(--warn-bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--warn-border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 28px;
+      font-size: 14px;
+      color: var(--warn-text);
+    }
+
+    .notice strong {
+      color: #F6E6C2;
+    }
+
+    .notice a {
+      color: #F6E6C2;
+      text-decoration: underline;
+    }
+
+    /* Timeline steps */
+    .steps {
+      list-style: none;
+      border-left: 1px solid var(--border);
+      margin-left: 12px;
+      padding-left: 26px;
+    }
+
+    .step {
+      position: relative;
+      padding-bottom: 26px;
+    }
+
+    .step:last-child {
+      padding-bottom: 4px;
+    }
+
+    .step-index {
+      position: absolute;
+      left: -39px;
+      top: 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      border: 1px solid var(--border-hover);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .step h3 {
       font-size: 16px;
-      text-decoration: none;
+      font-weight: 650;
+      color: #FFFFFF;
+      margin-bottom: 6px;
+    }
+
+    .step p {
+      color: var(--muted);
+      font-size: 14.5px;
+      margin-bottom: 8px;
+      max-width: 720px;
+    }
+
+    .step p:last-child {
+      margin-bottom: 0;
+    }
+
+    .step ul {
+      margin: 6px 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 720px;
+    }
+
+    .step li {
+      margin-bottom: 5px;
+    }
+
+    .step strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .ios-path {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 6px 11px;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: #D9DFEC;
+      font-weight: 500;
+    }
+
+    /* 7-day renewal block */
+    .renewal {
+      margin-top: 34px;
+      padding-top: 28px;
+      border-top: 1px solid var(--border);
+    }
+
+    .renewal h3 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #FFFFFF;
+      margin-bottom: 8px;
+    }
+
+    .renewal-lead {
+      font-size: 14.5px;
+      color: var(--muted);
+      margin-bottom: 18px;
+      max-width: 740px;
+    }
+
+    .renewal-lead strong {
+      color: var(--text);
+    }
+
+    .renewal-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .renewal-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+
+    .renewal-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .renewal-box h4 {
+      font-size: 15px;
+      font-weight: 650;
+      color: #FFFFFF;
+    }
+
+    .tag-quiet {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent-text);
+      border: 1px solid rgba(90, 117, 179, 0.45);
+      border-radius: 5px;
+      padding: 2px 7px;
+    }
+
+    .renewal-box ol {
+      margin-left: 18px;
+      color: var(--muted);
+      font-size: 13.8px;
+    }
+
+    .renewal-box li {
+      margin-bottom: 7px;
+    }
+
+    .renewal-box li:last-child {
+      margin-bottom: 0;
+    }
+
+    .renewal-box strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* FAQ */
+    .faq {
+      margin-top: 32px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    .faq h3 {
+      font-size: 16px;
+      font-weight: 650;
+      color: #FFFFFF;
+      margin-bottom: 10px;
+    }
+
+    .faq details {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .faq summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 14px 0;
+      font-size: 14.5px;
+      font-weight: 550;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .faq summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .faq summary::after {
+      content: "+";
+      font-family: var(--mono);
+      font-size: 16px;
+      color: var(--dim);
+      flex-shrink: 0;
+    }
+
+    .faq details[open] summary::after {
+      content: "−";
+      color: var(--text);
+    }
+
+    .faq-body {
+      padding: 0 0 16px;
+      font-size: 14px;
+      color: var(--muted);
+      max-width: 740px;
+    }
+
+    .faq-body strong {
+      color: var(--text);
+    }
+
+    /* ================= FEATURES (EDITORIAL LIST) ================= */
+    .feature-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 40px;
+    }
+
+    .feature-item {
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .feature-item h3 {
+      font-size: 15.5px;
+      font-weight: 650;
+      color: #FFFFFF;
+      margin-bottom: 5px;
+    }
+
+    .feature-item p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* ================= FOOTER ================= */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 42px;
+      font-size: 13px;
+      color: var(--dim);
+    }
+
+    .footer-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
       margin-bottom: 12px;
     }
-    .btn-secondary {
-      background: transparent;
-      border: 1px solid #353542;
-      color: #C8C8D4;
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+
+    .footer-links a {
+      color: var(--muted);
+    }
+
+    .footer-links a:hover {
+      color: var(--text);
+    }
+
+    /* ================= RESPONSIVE ================= */
+    @media (max-width: 820px) {
+      .hero-grid,
+      .renewal-grid,
+      .feature-list {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-grid {
+        gap: 28px;
+      }
+
+      .req-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .nav {
+        display: none;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .wrap {
+        padding: 0 18px;
+      }
+
+      .hero {
+        padding: 36px 0 36px;
+      }
+
+      .section {
+        padding: 38px 0;
+      }
+
+      .req-strip {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div id="logoBox" class="logo">OM</div>
-    <img id="avatarImg" class="avatar" alt="Avatar" />
-    <img id="posterImg" class="poster" alt="Poster" />
-    <h1 id="title">OmniMedia</h1>
-    <p id="subtitle">Opening in OmniMedia...</p>
-    <a id="openAppBtn" class="btn" href="omnimedia://">Open in OmniMedia</a>
-    <a id="webFallbackBtn" class="btn btn-secondary" style="display:none;" href="#">Open in Browser (TMDb)</a>
+
+  <!-- ==================== 1. DEEP LINK HANDOFF VIEW ==================== -->
+  <div id="deepLinkView">
+    <div class="dl-card">
+      <img id="dlLogoBox" class="dl-logo" src="/icon.png" alt="OmniMedia" />
+      <img id="dlAvatarImg" class="dl-avatar" alt="Avatar" />
+      <img id="dlPosterImg" class="dl-poster" alt="Poster" />
+      <h1 id="dlTitle">OmniMedia</h1>
+      <p id="dlSubtitle">Opening in OmniMedia...</p>
+      <a id="dlOpenAppBtn" class="dl-btn" href="omnimedia://">Open in OmniMedia</a>
+      <a id="dlWebFallbackBtn" class="dl-btn dl-btn-secondary" style="display:none;" href="#">Open in Browser (TMDb)</a>
+      <a id="dlDownloadAppBtn" class="dl-btn dl-btn-secondary" href="/">Download OmniMedia</a>
+    </div>
+  </div>
+
+  <!-- ==================== 2. MAIN SITE ==================== -->
+  <div id="landingView">
+    <header class="topbar">
+      <div class="wrap topbar-inner">
+        <a class="brand" href="/">
+          <img src="/icon.png" alt="OmniMedia" />
+          <span>OmniMedia</span>
+        </a>
+        <div class="topbar-right">
+          <nav class="nav" aria-label="Navigation">
+            <a href="#install-ios" data-i18n="nav_guide">Встановлення</a>
+            <a href="#features" data-i18n="nav_features">Можливості</a>
+            <a href="https://github.com/sander-212/OmniMedia/releases" target="_blank" rel="noopener" data-i18n="nav_releases">Релізи</a>
+            <a href="https://github.com/sander-212/OmniMedia" target="_blank" rel="noopener">GitHub</a>
+          </nav>
+          <div class="lang-toggle" role="group" aria-label="Language">
+            <button id="btnLangUk" type="button" class="active">UA</button>
+            <button id="btnLangEn" type="button">EN</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- HERO + DOWNLOAD PANEL -->
+      <section class="hero" id="download">
+        <div class="wrap hero-grid">
+          <div>
+            <div class="hero-brand-row">
+              <img src="/icon.png" alt="OmniMedia Icon" />
+              <div class="hero-meta-line" id="heroMetaLine">Kotlin Multiplatform · MIT License</div>
+            </div>
+            <h1 data-i18n="hero_title">Трекер фільмів, серіалів та аніме для Android і iOS</h1>
+            <p class="hero-lead" data-i18n="hero_lead">
+              Безкоштовний open-source додаток без реклами. Зберігайте власну бібліотеку, обирайте кіно на вечір свайпами з друзями у Кіновечірці, читайте й пишіть відгуки та переносьте списки з AniList, MyAnimeList, Shikimori, Letterboxd або IMDb.
+            </p>
+            <div class="hero-links">
+              <a href="https://github.com/sander-212/OmniMedia" target="_blank" rel="noopener" data-i18n="link_repo">Код на GitHub ↗</a>
+              <a href="https://github.com/sander-212/OmniMedia/releases" target="_blank" rel="noopener" data-i18n="link_releases">Усі версії ↗</a>
+              <a href="#install-ios" data-open-tab="ios" data-i18n="link_ios_jump">Інструкція для iOS ↓</a>
+            </div>
+          </div>
+
+          <!-- CLEAN DOWNLOAD BOX -->
+          <div class="download-panel">
+            <div class="download-panel-head">
+              <span id="releaseStatusText" data-i18n="release_loading">Перевірка останнього релізу…</span>
+              <span class="release-tag" id="releaseTagBadge">latest</span>
+            </div>
+
+            <!-- Android row -->
+            <div class="dl-row">
+              <div class="dl-row-top">
+                <div class="dl-platform">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 00-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z"/>
+                  </svg>
+                  <div>
+                    <div class="dl-platform-name">Android</div>
+                    <div class="dl-platform-sub" id="apkMeta">Android 7.0+ · APK</div>
+                  </div>
+                </div>
+              </div>
+              <a id="apkDownloadBtn" class="dl-action-btn primary" href="https://github.com/sander-212/OmniMedia/releases/latest/download/OmniMedia-Android.apk">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span data-i18n="btn_apk">Завантажити APK</span>
+              </a>
+              <div class="dl-row-foot">
+                <span id="apkFileName">OmniMedia-Android.apk</span>
+                <a href="#install-guide" data-open-tab="android" data-i18n="row_android_guide">Як встановити</a>
+              </div>
+            </div>
+
+            <!-- iOS row -->
+            <div class="dl-row">
+              <div class="dl-row-top">
+                <div class="dl-platform">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.09-.52 2.72-1.3z"/>
+                  </svg>
+                  <div>
+                    <div class="dl-platform-name">iOS (iPhone / iPad)</div>
+                    <div class="dl-platform-sub" id="ipaMeta">iOS 16+ · IPA (Sideloadly)</div>
+                  </div>
+                </div>
+              </div>
+              <a id="ipaDownloadBtn" class="dl-action-btn accent" href="https://github.com/sander-212/OmniMedia/releases/latest/download/OmniMedia-iOS.ipa">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span data-i18n="btn_ipa">Завантажити IPA</span>
+              </a>
+              <div class="dl-row-foot">
+                <span id="ipaFileName">OmniMedia-iOS.ipa</span>
+                <a href="#install-ios" data-open-tab="ios" data-i18n="row_ios_guide">Інструкція Sideloadly</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INSTALLATION GUIDE -->
+      <section class="section" id="install-guide">
+        <div class="wrap">
+          <div id="install-ios" style="position:relative; top:-24px;"></div>
+          <div class="section-header">
+            <h2 data-i18n="guide_title">Встановлення</h2>
+            <p data-i18n="guide_sub">На Android достатньо відкрити APK. На iPhone додаток встановлюється безкоштовно через Sideloadly — без App Store і без джейлбрейку.</p>
+          </div>
+
+          <div class="tabs" role="tablist">
+            <button id="tabIos" type="button" class="tab-btn active" role="tab" aria-selected="true" data-i18n="tab_ios">iOS · Sideloadly</button>
+            <button id="tabAndroid" type="button" class="tab-btn" role="tab" aria-selected="false" data-i18n="tab_android">Android · APK</button>
+          </div>
+
+          <!-- ========== iOS PANEL ========== -->
+          <div id="panelIos" class="panel active" role="tabpanel">
+            <!-- UK -->
+            <div class="lang-block lang-uk">
+              <div class="req-strip">
+                <div class="req-cell">
+                  <div class="req-label">Комп’ютер</div>
+                  <div class="req-val">Windows 10/11 або macOS</div>
+                </div>
+                <div class="req-cell">
+                  <div class="req-label">Програма</div>
+                  <div class="req-val"><a href="https://sideloadly.io/" target="_blank" rel="noopener">sideloadly.io</a> (безкоштовно)</div>
+                </div>
+                <div class="req-cell">
+                  <div class="req-label">Підключення</div>
+                  <div class="req-val">USB-кабель (лише 1-й раз)</div>
+                </div>
+                <div class="req-cell">
+                  <div class="req-label">Акаунт</div>
+                  <div class="req-val">Будь-який Apple ID</div>
+                </div>
+              </div>
+
+              <div class="notice">
+                <strong>Для користувачів Windows:</strong> потрібні класичні версії <strong>iTunes</strong> та <strong>iCloud із сайту Apple</strong> — <strong>не</strong> з Microsoft Store. Якщо у вас встановлені версії з Microsoft Store, видаліть їх і скачайте звичайні <code>.exe</code>-інсталятори (прямі посилання є на сторінці <a href="https://sideloadly.io/#download" target="_blank" rel="noopener">sideloadly.io</a> під кнопкою завантаження).
+              </div>
+
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-index">01</span>
+                  <h3>Завантажте OmniMedia-iOS.ipa на комп’ютер</h3>
+                  <p>Натисніть <strong>«Завантажити IPA»</strong> у верхній частині сторінки та збережіть файл <code>OmniMedia-iOS.ipa</code> на ПК або Mac.</p>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">02</span>
+                  <h3>Встановіть Sideloadly і підключіть iPhone</h3>
+                  <p>Завантажте й встановіть <a href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>. Під’єднайте iPhone кабелем, розблокуйте телефон і в запиті <em>«Довіряти цьому комп’ютеру?»</em> натисніть <strong>«Довіряти»</strong>.</p>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">03</span>
+                  <h3>Встановіть додаток через Sideloadly</h3>
+                  <p>Відкрийте Sideloadly та зробіть кілька кроків:</p>
+                  <ul>
+                    <li>Перевірте, що ваш iPhone з’явився у полі <strong>iDevice</strong>.</li>
+                    <li>Перетягніть <code>OmniMedia-iOS.ipa</code> на іконку <strong>IPA</strong> ліворуч.</li>
+                    <li>Введіть ваш <strong>Apple ID</strong> та увімкніть галочку <strong>Wi-Fi Refresh</strong> (щоб додаток автоматично продовжувався).</li>
+                    <li>Натисніть <strong>Start</strong>, введіть пароль Apple ID та 6-значний код підтвердження. Через 30–60 секунд з’явиться статус <strong>Done</strong>.</li>
+                  </ul>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">04</span>
+                  <h3>Дозвольте профіль розробника на iPhone</h3>
+                  <p>Іконка OmniMedia з’явиться на екрані «Додому», але перед першим запуском потрібно підтвердити сертифікат:</p>
+                  <div class="ios-path">Налаштування › Загальні › VPN і керування пристроєм › [ваш Apple ID] › Довіряти</div>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">05</span>
+                  <h3>Увімкніть «Режим розробника» (iOS 16 і новіше)</h3>
+                  <p>Якщо iOS попросить увімкнути режим розробника, це робиться один раз:</p>
+                  <div class="ios-path">Налаштування › Приватність і безпека › Режим розробника › Увімкнути</div>
+                  <p style="margin-top:8px;">Телефон перезавантажиться і після старту попросить підтвердити ввімкнення кодом-паролем. Після цього можна запускати OmniMedia.</p>
+                </li>
+              </ol>
+
+              <div class="renewal">
+                <h3>Продовження кожні 7 днів (без втрати даних)</h3>
+                <p class="renewal-lead">
+                  Безкоштовний Apple ID підписує додатки рівно на <strong>7 днів</strong> (це правило Apple; також одночасно можна тримати до 3 сторонніх додатків). Коли термін минає, додаток просто перестає відкриватися, але <strong>ваші списки, оцінки та акаунт не зникають</strong>.
+                </p>
+
+                <div class="renewal-grid">
+                  <div class="renewal-box">
+                    <div class="renewal-box-head">
+                      <h4>Автоматично по Wi-Fi</h4>
+                      <span class="tag-quiet">Рекомендовано</span>
+                    </div>
+                    <ol>
+                      <li>Один раз увімкніть Wi-Fi синхронізацію iPhone: в <strong>iTunes на Windows</strong> поставте <em>«Синхронізувати з цим iPhone по Wi-Fi»</em> → Застосувати; у <strong>Finder на macOS</strong> — <em>«Показувати цей iPhone, коли він під’єднаний до Wi-Fi»</em> → Застосувати.</li>
+                      <li>Під час встановлення в Sideloadly має стояти галочка <strong>Wi-Fi Refresh</strong> (у треї працюватиме Sideloadly Daemon).</li>
+                      <li>Коли комп’ютер увімкнений і iPhone в тій самій Wi-Fi мережі, Sideloadly <strong>сам автоматично продовжуватиме підпис</strong> без підключення кабелю.</li>
+                    </ol>
+                  </div>
+
+                  <div class="renewal-box">
+                    <div class="renewal-box-head">
+                      <h4>Вручну (за 30 секунд)</h4>
+                    </div>
+                    <ol>
+                      <li><strong>Не видаляйте OmniMedia з iPhone.</strong></li>
+                      <li>Підключіть телефон кабелем (або оберіть по Wi-Fi у Sideloadly).</li>
+                      <li>Перетягніть той самий (або новіший) <code>OmniMedia-iOS.ipa</code>, введіть <strong>той самий Apple ID</strong> і натисніть <strong>Start</strong>.</li>
+                      <li>Додаток оновиться поверх: таймер скинеться на нові 7 днів, а вхід і всі дані залишаться на місці.</li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+
+              <div class="faq">
+                <h3>Часті питання</h3>
+
+                <details>
+                  <summary>Чи безпечно вводити Apple ID у Sideloadly?</summary>
+                  <div class="faq-body">
+                    Sideloadly звертається напряму до серверів Apple лише для генерації особистого сертифіката підпису (так само працює Xcode). OmniMedia не отримує ваш Apple ID. За бажанням ви можете створити окремий безкоштовний Apple ID суто для Sideloadly.
+                  </div>
+                </details>
+
+                <details>
+                  <summary>На Windows Sideloadly не бачить iPhone або показує помилку Anisette / Guru Meditation</summary>
+                  <div class="faq-body">
+                    Майже завжди проблема в iTunes або iCloud з <strong>Microsoft Store</strong>. Видаліть їх, встановіть класичні версії <code>.exe</code> з сайту Apple (посилання є на <a href="https://sideloadly.io/#download" target="_blank" rel="noopener">sideloadly.io</a>), увійдіть в iTunes і перезавантажте комп’ютер.
+                  </div>
+                </details>
+
+                <details>
+                  <summary>Помилка «Maximum number of apps for free development profiles has been reached»</summary>
+                  <div class="faq-body">
+                    На безкоштовному Apple ID одночасно може працювати не більше <strong>3 сторонніх додатків</strong>. Видаліть один із раніше встановлених через Sideloadly додатків і повторіть спробу.
+                  </div>
+                </details>
+
+                <details>
+                  <summary>Пройшло 7 днів і додаток одразу закривається — чи пропаде бібліотека?</summary>
+                  <div class="faq-body">
+                    <strong>Ні.</strong> Усі списки, оцінки, відгуки та друзі зберігаються у вашому акаунті в хмарі. Просто перепідпишіть <code>OmniMedia-iOS.ipa</code> поверх старого додатку (або встановіть наново й увійдіть у свій акаунт).
+                  </div>
+                </details>
+
+                <details>
+                  <summary>Чи працює файл з AltStore або SideStore?</summary>
+                  <div class="faq-body">
+                    Так, <code>OmniMedia-iOS.ipa</code> — стандартний непідписаний IPA, тому він сумісний із <strong>AltStore</strong> та <strong>SideStore</strong>.
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <!-- EN -->
+            <div class="lang-block lang-en" style="display:none;">
+              <div class="req-strip">
+                <div class="req-cell">
+                  <div class="req-label">Computer</div>
+                  <div class="req-val">Windows 10/11 or macOS</div>
+                </div>
+                <div class="req-cell">
+                  <div class="req-label">Tool</div>
+                  <div class="req-val"><a href="https://sideloadly.io/" target="_blank" rel="noopener">sideloadly.io</a> (free)</div>
+                </div>
+                <div class="req-cell">
+                  <div class="req-label">Connection</div>
+                  <div class="req-val">USB cable (first time only)</div>
+                </div>
+                <div class="req-cell">
+                  <div class="req-label">Account</div>
+                  <div class="req-val">Any free Apple ID</div>
+                </div>
+              </div>
+
+              <div class="notice">
+                <strong>Windows users:</strong> You need Apple’s standalone <strong>iTunes</strong> and <strong>iCloud</strong> installers — <strong>not</strong> the Microsoft Store versions. If you have Store versions installed, uninstall them first and use the direct Apple links listed on <a href="https://sideloadly.io/#download" target="_blank" rel="noopener">sideloadly.io</a>.
+              </div>
+
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-index">01</span>
+                  <h3>Download OmniMedia-iOS.ipa to your computer</h3>
+                  <p>Click <strong>Download IPA</strong> at the top of this page and save <code>OmniMedia-iOS.ipa</code> on your PC or Mac.</p>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">02</span>
+                  <h3>Install Sideloadly and connect your iPhone</h3>
+                  <p>Download and install <a href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>. Connect your iPhone over USB, unlock it, and tap <strong>Trust</strong> when asked <em>“Trust This Computer?”</em>.</p>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">03</span>
+                  <h3>Sideload OmniMedia</h3>
+                  <p>Open Sideloadly and complete these steps:</p>
+                  <ul>
+                    <li>Confirm your iPhone shows up in the <strong>iDevice</strong> dropdown.</li>
+                    <li>Drag <code>OmniMedia-iOS.ipa</code> onto the <strong>IPA</strong> icon on the left.</li>
+                    <li>Enter your <strong>Apple ID</strong> and check <strong>Wi-Fi Refresh</strong> for automatic renewals.</li>
+                    <li>Click <strong>Start</strong>, enter your Apple ID password and 6-digit 2FA code, and wait ~30–60 seconds until status shows <strong>Done</strong>.</li>
+                  </ul>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">04</span>
+                  <h3>Trust your developer profile on iPhone</h3>
+                  <p>Before opening OmniMedia for the first time, trust the signing certificate on your iPhone:</p>
+                  <div class="ios-path">Settings › General › VPN &amp; Device Management › [Your Apple ID] › Trust</div>
+                </li>
+
+                <li class="step">
+                  <span class="step-index">05</span>
+                  <h3>Enable Developer Mode (iOS 16+)</h3>
+                  <p>If iOS asks for Developer Mode, turn it on once:</p>
+                  <div class="ios-path">Settings › Privacy &amp; Security › Developer Mode › On</div>
+                  <p style="margin-top:8px;">Your iPhone will reboot and ask you to confirm with your passcode. After that, open OmniMedia.</p>
+                </li>
+              </ol>
+
+              <div class="renewal">
+                <h3>7-day renewal (no data loss)</h3>
+                <p class="renewal-lead">
+                  Free Apple IDs sign apps for <strong>7 days</strong> (Apple’s standard limit, with up to 3 active sideloaded apps at once). Once expired, the app won’t launch until refreshed — <strong>your account and lists are never deleted</strong>.
+                </p>
+
+                <div class="renewal-grid">
+                  <div class="renewal-box">
+                    <div class="renewal-box-head">
+                      <h4>Automatic over Wi-Fi</h4>
+                      <span class="tag-quiet">Recommended</span>
+                    </div>
+                    <ol>
+                      <li>Enable Wi-Fi sync once while connected by USB: in <strong>iTunes (Windows)</strong> check <em>“Sync with this iPhone over Wi-Fi”</em> → Apply; in <strong>Finder (macOS)</strong> check <em>“Show this iPhone when on Wi-Fi”</em> → Apply.</li>
+                      <li>Keep <strong>Wi-Fi Refresh</strong> enabled in Sideloadly (Sideloadly Daemon runs quietly in your tray/menu bar).</li>
+                      <li>Whenever your computer and iPhone are on the same Wi-Fi network, Sideloadly <strong>automatically refreshes OmniMedia</strong> in the background before the 7 days end.</li>
+                    </ol>
+                  </div>
+
+                  <div class="renewal-box">
+                    <div class="renewal-box-head">
+                      <h4>Manual (30 seconds)</h4>
+                    </div>
+                    <ol>
+                      <li><strong>Do not delete OmniMedia</strong> from your iPhone.</li>
+                      <li>Connect your iPhone via USB (or pick it over Wi-Fi in Sideloadly).</li>
+                      <li>Drop <code>OmniMedia-iOS.ipa</code> (or a newer version) with the <strong>same Apple ID</strong> and click <strong>Start</strong>.</li>
+                      <li>The 7-day timer resets immediately while keeping your session and data intact.</li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+
+              <div class="faq">
+                <h3>Troubleshooting</h3>
+
+                <details>
+                  <summary>Is it safe to enter my Apple ID in Sideloadly?</summary>
+                  <div class="faq-body">
+                    Sideloadly talks directly to Apple’s servers only to request a personal free signing certificate (just like Xcode). OmniMedia never sees your Apple ID. You can also create a separate free Apple ID just for sideloading if you prefer.
+                  </div>
+                </details>
+
+                <details>
+                  <summary>Sideloadly on Windows doesn’t detect my iPhone or shows Anisette / Guru Meditation errors</summary>
+                  <div class="faq-body">
+                    Almost always caused by Microsoft Store versions of iTunes or iCloud. Uninstall them, install Apple’s standalone <code>.exe</code> installers from <a href="https://sideloadly.io/#download" target="_blank" rel="noopener">sideloadly.io</a>, sign into iTunes, and reboot.
+                  </div>
+                </details>
+
+                <details>
+                  <summary>“Maximum number of apps for free development profiles has been reached”</summary>
+                  <div class="faq-body">
+                    Free Apple IDs allow at most <strong>3 active sideloaded apps</strong> at the same time. Remove one unused sideloaded app on your iPhone and retry.
+                  </div>
+                </details>
+
+                <details>
+                  <summary>7 days passed and OmniMedia closes immediately — did I lose my data?</summary>
+                  <div class="faq-body">
+                    <strong>No.</strong> Your library, ratings, reviews, and friends are synced to your cloud account. Re-sideload <code>OmniMedia-iOS.ipa</code> over the existing app (or reinstall and sign back in).
+                  </div>
+                </details>
+
+                <details>
+                  <summary>Does this IPA work with AltStore or SideStore?</summary>
+                  <div class="faq-body">
+                    Yes — <code>OmniMedia-iOS.ipa</code> is a standard unsigned IPA compatible with <strong>AltStore</strong> and <strong>SideStore</strong> as well.
+                  </div>
+                </details>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== ANDROID PANEL ========== -->
+          <div id="panelAndroid" class="panel" role="tabpanel">
+            <div class="lang-block lang-uk">
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-index">01</span>
+                  <h3>Завантажте OmniMedia-Android.apk</h3>
+                  <p>Натисніть <strong>«Завантажити APK»</strong> у верхній частині сторінки прямо зі свого смартфона (підтримується Android 7.0 і вище).</p>
+                </li>
+                <li class="step">
+                  <span class="step-index">02</span>
+                  <h3>Дозвольте встановлення з браузера</h3>
+                  <p>Відкрийте завантажений файл <code>OmniMedia-Android.apk</code>. Якщо система попросить дозвіл — відкрийте <strong>Налаштування › Дозволити з цього джерела</strong> і поверніться назад.</p>
+                </li>
+                <li class="step">
+                  <span class="step-index">03</span>
+                  <h3>Встановіть додаток</h3>
+                  <p>Натисніть <strong>«Встановити»</strong>. Для оновлення до новіших версій просто завантажте свіжий APK і встановіть поверх — усі дані залишаться на місці.</p>
+                </li>
+              </ol>
+            </div>
+
+            <div class="lang-block lang-en" style="display:none;">
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-index">01</span>
+                  <h3>Download OmniMedia-Android.apk</h3>
+                  <p>Tap <strong>Download APK</strong> at the top of this page on your phone (Android 7.0 / API 24+).</p>
+                </li>
+                <li class="step">
+                  <span class="step-index">02</span>
+                  <h3>Allow installing unknown apps</h3>
+                  <p>Open the downloaded <code>OmniMedia-Android.apk</code>. If Android prompts you, enable <strong>Allow from this source</strong> for your browser or file manager.</p>
+                </li>
+                <li class="step">
+                  <span class="step-index">03</span>
+                  <h3>Install</h3>
+                  <p>Tap <strong>Install</strong>. To update later, download the newer APK and install it directly over the existing app.</p>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEATURES -->
+      <section class="section" id="features">
+        <div class="wrap">
+          <div class="section-header">
+            <h2 data-i18n="feat_title">Що вміє OmniMedia</h2>
+            <p data-i18n="feat_sub">Написано на Kotlin Multiplatform та Compose Multiplatform — єдиний функціонал і синхронізація між Android та iOS.</p>
+          </div>
+
+          <div class="feature-list">
+            <div class="feature-item">
+              <h3 data-i18n="f1_title">Кіновечірка з друзями</h3>
+              <p data-i18n="f1_desc">Створюйте кімнату за 6-значним кодом, запрошуйте до 8 друзів і свайпайте одну добірку в реальному часі, поки не знайдете спільний вибір.</p>
+            </div>
+            <div class="feature-item">
+              <h3 data-i18n="f2_title">Свайп-режим «Відкривай»</h3>
+              <p data-i18n="f2_desc">Налаштуйте настрій, жанри та роки виходу, відберіть кілька варіантів і довірте фінальний вибір функції «Здивуй мене».</p>
+            </div>
+            <div class="feature-item">
+              <h3 data-i18n="f3_title">Імпорт списків і оцінок</h3>
+              <p data-i18n="f3_desc">Переносьте історію переглядів з AniList, MyAnimeList, Shikimori, Letterboxd, IMDb (файли CSV/XML/JSON або нікнейм) чи звичайного тексту.</p>
+            </div>
+            <div class="feature-item">
+              <h3 data-i18n="f4_title">Фільмографія акторів і глибокий пошук</h3>
+              <p data-i18n="f4_desc">Відкривайте сторінку будь-якого актора з усіма його роботами та фільтруйте каталог за жанрами, десятиліттями, точним роком і віковим рейтингом.</p>
+            </div>
+            <div class="feature-item">
+              <h3 data-i18n="f5_title">Списки, оцінки та відгуки</h3>
+              <p data-i18n="f5_desc">Організуйте «Улюблені», «У планах», «Переглянуто» й «Покинуто», ставте оцінки 1–10, ховайте спойлери та діліться тайтлами з друзями.</p>
+            </div>
+            <div class="feature-item">
+              <h3 data-i18n="f6_title">Відкритий код і жодної реклами</h3>
+              <p data-i18n="f6_desc">Ліцензія MIT, українська та англійська локалізації, світла й темна теми, видалення акаунту в будь-який момент прямо з налаштувань.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <div class="footer-row">
+          <div>OmniMedia · MIT License</div>
+          <div class="footer-links">
+            <a href="https://github.com/sander-212/OmniMedia" target="_blank" rel="noopener">GitHub</a>
+            <a href="https://github.com/sander-212/OmniMedia/releases" target="_blank" rel="noopener" data-i18n="footer_releases">Релізи</a>
+            <a href="/privacy.html" data-i18n="footer_privacy">Політика конфіденційності</a>
+            <a href="/terms.html" data-i18n="footer_terms">Умови використання</a>
+          </div>
+        </div>
+        <p data-i18n="footer_tmdb">
+          Дані про фільми, серіали, аніме та акторів надає TMDb. OmniMedia використовує TMDb API, але не є офіційним продуктом TMDb і не транслює відеофайли.
+        </p>
+      </div>
+    </footer>
   </div>
 
   <script>
     (function () {
+      const REPO = 'sander-212/OmniMedia';
+      const RELEASES_URL = 'https://github.com/' + REPO + '/releases';
       const path = window.location.pathname;
       const params = new URLSearchParams(window.location.search);
       const segments = path.split('/').filter(Boolean);
-      const titleEl = document.getElementById('title');
-      const subtitleEl = document.getElementById('subtitle');
-      const openBtn = document.getElementById('openAppBtn');
-      const fallbackBtn = document.getElementById('webFallbackBtn');
-      const avatarImg = document.getElementById('avatarImg');
-      const posterImg = document.getElementById('posterImg');
-      const logoBox = document.getElementById('logoBox');
 
-      const isAndroid = /Android/i.test(navigator.userAgent);
-      const lang = (navigator.language || 'en').toLowerCase();
-      const isUk = lang.startsWith('uk') || lang.startsWith('ru');
-
-      const i18n = {
-        opening: isUk ? 'Відкриваємо в додатку OmniMedia...' : 'Opening in OmniMedia...',
-        openInApp: isUk ? 'Відкрити в додатку OmniMedia' : 'Open in OmniMedia',
-        openInTmdb: isUk ? 'Відкрити в браузері (TMDb)' : 'Open in Browser (TMDb)',
-        profileOnOmni: isUk ? 'Профіль у OmniMedia' : 'Profile on OmniMedia',
-        mediaDefaultTitle: isUk ? 'Тайтл у OmniMedia' : 'Title on OmniMedia',
-        mediaSubtitle: isUk ? 'Дивіться оцінки, рецензії та списки в OmniMedia' : 'Watch ratings, reviews & lists in OmniMedia'
-      };
-
-      subtitleEl.textContent = i18n.opening;
-      openBtn.textContent = i18n.openInApp;
-      fallbackBtn.textContent = i18n.openInTmdb;
-
+      // ========== 1. DEEP LINK HANDOFF ==========
       let typeParam = params.get('type');
       let uid = params.get('uid');
       let mediaType = params.get('mediaType') || 'MOVIE';
@@ -147,95 +1431,371 @@
         }
       }
 
-      if (typeParam === 'user' && uid) {
-        titleEl.textContent = username;
-        subtitleEl.textContent = '@' + username.toLowerCase().replace(/\s+/g, '_') + ' • ' + i18n.profileOnOmni;
+      const isDeepLink =
+        (typeParam === 'user' && !!uid) ||
+        (typeParam === 'media' && !!mediaId) ||
+        (typeParam === 'party' && !!partyCode);
 
-        fetch('https://firestore.googleapis.com/v1/projects/omnimedia-8d0bf/databases/(default)/documents/users/' + encodeURIComponent(uid))
-          .then(function(r) { return r.ok ? r.json() : null; })
-          .then(function(doc) {
-            if (!doc || !doc.fields) return;
-            const dbName = doc.fields.username && doc.fields.username.stringValue;
-            const dbBio = doc.fields.bio && doc.fields.bio.stringValue;
-            const dbAvatar = doc.fields.avatarUrl && doc.fields.avatarUrl.stringValue;
-            if (dbName) titleEl.textContent = dbName;
-            if (dbBio) subtitleEl.textContent = dbBio;
-            if (dbAvatar) {
-              avatarImg.src = dbAvatar;
-              avatarImg.style.display = 'inline-block';
+      const isAndroid = /Android/i.test(navigator.userAgent);
+      const browserLang = (navigator.language || 'en').toLowerCase();
+      const defaultIsUk = browserLang.startsWith('uk') || browserLang.startsWith('ru');
+
+      if (isDeepLink) {
+        document.getElementById('landingView').style.display = 'none';
+        document.getElementById('deepLinkView').style.display = 'flex';
+
+        const titleEl = document.getElementById('dlTitle');
+        const subtitleEl = document.getElementById('dlSubtitle');
+        const openBtn = document.getElementById('dlOpenAppBtn');
+        const fallbackBtn = document.getElementById('dlWebFallbackBtn');
+        const downloadAppBtn = document.getElementById('dlDownloadAppBtn');
+        const avatarImg = document.getElementById('dlAvatarImg');
+        const posterImg = document.getElementById('dlPosterImg');
+        const logoBox = document.getElementById('dlLogoBox');
+
+        const dlText = {
+          opening: defaultIsUk ? 'Відкриваємо в додатку OmniMedia...' : 'Opening in OmniMedia...',
+          openInApp: defaultIsUk ? 'Відкрити в OmniMedia' : 'Open in OmniMedia',
+          openInTmdb: defaultIsUk ? 'Відкрити на TMDb' : 'Open on TMDb',
+          downloadApp: defaultIsUk ? 'Завантажити OmniMedia' : 'Download OmniMedia',
+          profileOnOmni: defaultIsUk ? 'Профіль у OmniMedia' : 'Profile on OmniMedia',
+          mediaDefaultTitle: defaultIsUk ? 'Тайтл у OmniMedia' : 'Title on OmniMedia',
+          mediaSubtitle: defaultIsUk ? 'Оцінки, відгуки та списки в OmniMedia' : 'Ratings, reviews & lists in OmniMedia'
+        };
+
+        subtitleEl.textContent = dlText.opening;
+        openBtn.textContent = dlText.openInApp;
+        fallbackBtn.textContent = dlText.openInTmdb;
+        downloadAppBtn.textContent = dlText.downloadApp;
+
+        const currentWebUrl = window.location.href.split('#')[0];
+
+        if (typeParam === 'user' && uid) {
+          titleEl.textContent = username;
+          subtitleEl.textContent = '@' + username.toLowerCase().replace(/\s+/g, '_') + ' · ' + dlText.profileOnOmni;
+
+          fetch('https://firestore.googleapis.com/v1/projects/omnimedia-8d0bf/databases/(default)/documents/users/' + encodeURIComponent(uid))
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (doc) {
+              if (!doc || !doc.fields) return;
+              const dbName = doc.fields.username && doc.fields.username.stringValue;
+              const dbBio = doc.fields.bio && doc.fields.bio.stringValue;
+              const dbAvatar = doc.fields.avatarUrl && doc.fields.avatarUrl.stringValue;
+              if (dbName) titleEl.textContent = dbName;
+              if (dbBio) subtitleEl.textContent = dbBio;
+              if (dbAvatar && dbAvatar.startsWith('https://')) {
+                avatarImg.src = dbAvatar;
+                avatarImg.style.display = 'inline-block';
+                logoBox.style.display = 'none';
+              }
+            }).catch(function () {});
+
+          const customUrl = 'omnimedia://user/' + encodeURIComponent(uid) + '?username=' + encodeURIComponent(username);
+          const intentUrl = 'intent://user/' + encodeURIComponent(uid) + '?username=' + encodeURIComponent(username) +
+            '#Intent;scheme=omnimedia;package=dev.sander212.omnimedia;S.browser_fallback_url=' + encodeURIComponent(currentWebUrl + '#web') + ';end';
+
+          openBtn.href = isAndroid ? intentUrl : customUrl;
+          if (window.location.hash !== '#web') {
+            window.location.replace(isAndroid ? intentUrl : customUrl);
+          }
+        } else if (typeParam === 'media' && mediaId) {
+          const tmdbPath = mediaType === 'MOVIE' ? 'movie' : 'tv';
+          const tmdbUrl = 'https://www.themoviedb.org/' + tmdbPath + '/' + encodeURIComponent(mediaId);
+          const mediaTitle = params.get('title') || dlText.mediaDefaultTitle;
+          const posterParam = params.get('poster') || '';
+          const ratingParam = params.get('rating') || '';
+          const yearParam = params.get('year') || '';
+
+          titleEl.textContent = yearParam ? (mediaTitle + ' (' + yearParam + ')') : mediaTitle;
+
+          const metaParts = [];
+          if (ratingParam && ratingParam !== '0.0') metaParts.push(ratingParam + '/10');
+          metaParts.push(dlText.mediaSubtitle);
+          subtitleEl.textContent = metaParts.join(' · ');
+
+          if (posterParam && !posterParam.includes('..')) {
+            let fullPosterUrl = '';
+            if (posterParam.startsWith('https://image.tmdb.org/')) {
+              fullPosterUrl = posterParam;
+            } else if (!posterParam.includes('://') && /^[A-Za-z0-9_./-]+$/.test(posterParam)) {
+              fullPosterUrl = 'https://image.tmdb.org/t/p/w500/' + posterParam.replace(/^\//, '');
+            }
+            if (fullPosterUrl) {
+              posterImg.src = fullPosterUrl;
+              posterImg.style.display = 'inline-block';
               logoBox.style.display = 'none';
             }
-          }).catch(function() {});
-
-        const customUrl = 'omnimedia://user/' + encodeURIComponent(uid) + '?username=' + encodeURIComponent(username);
-        const currentWebUrl = window.location.href.split('#')[0];
-        const intentUrl = 'intent://user/' + encodeURIComponent(uid) + '?username=' + encodeURIComponent(username) +
-          '#Intent;scheme=omnimedia;package=dev.sander212.omnimedia;S.browser_fallback_url=' + encodeURIComponent(currentWebUrl + '#web') + ';end';
-
-        openBtn.href = isAndroid ? intentUrl : customUrl;
-        if (window.location.hash !== '#web') {
-          window.location.replace(isAndroid ? intentUrl : customUrl);
-        }
-      } else if (typeParam === 'media' && mediaId) {
-        const tmdbPath = mediaType === 'MOVIE' ? 'movie' : 'tv';
-        const tmdbUrl = 'https://www.themoviedb.org/' + tmdbPath + '/' + encodeURIComponent(mediaId);
-        const mediaTitle = params.get('title') || i18n.mediaDefaultTitle;
-        const posterParam = params.get('poster') || '';
-        const ratingParam = params.get('rating') || '';
-        const yearParam = params.get('year') || '';
-
-        titleEl.textContent = yearParam ? (mediaTitle + ' (' + yearParam + ')') : mediaTitle;
-
-        const metaParts = [];
-        if (ratingParam && ratingParam !== '0.0') metaParts.push('⭐ ' + ratingParam + '/10');
-        metaParts.push(i18n.mediaSubtitle);
-        subtitleEl.textContent = metaParts.join(' • ');
-
-        if (posterParam && !posterParam.includes('..')) {
-          let fullPosterUrl = '';
-          if (posterParam.startsWith('https://image.tmdb.org/')) {
-            fullPosterUrl = posterParam;
-          } else if (!posterParam.includes('://') && /^[A-Za-z0-9_./-]+$/.test(posterParam)) {
-            fullPosterUrl = 'https://image.tmdb.org/t/p/w500/' + posterParam.replace(/^\//, '');
           }
-          if (fullPosterUrl) {
-            posterImg.src = fullPosterUrl;
-            posterImg.style.display = 'inline-block';
-            logoBox.style.display = 'none';
+
+          fallbackBtn.style.display = 'block';
+          fallbackBtn.href = tmdbUrl;
+
+          const querySuffix = window.location.search || '';
+          const customUrl = 'omnimedia://media/' + encodeURIComponent(mediaType) + '/' + encodeURIComponent(mediaId) + querySuffix;
+          const intentUrl = 'intent://media/' + encodeURIComponent(mediaType) + '/' + encodeURIComponent(mediaId) + querySuffix +
+            '#Intent;scheme=omnimedia;package=dev.sander212.omnimedia;S.browser_fallback_url=' + encodeURIComponent(currentWebUrl + '#web') + ';end';
+
+          openBtn.href = isAndroid ? intentUrl : customUrl;
+          if (window.location.hash !== '#web') {
+            window.location.replace(isAndroid ? intentUrl : customUrl);
+          }
+        } else if (typeParam === 'party' && partyCode) {
+          const cleanCode = partyCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+          const displayCode = cleanCode.length > 3 ? (cleanCode.slice(0, 3) + '-' + cleanCode.slice(3)) : cleanCode;
+          titleEl.textContent = (defaultIsUk ? 'Кіновечірка · ' : 'Party Mode · ') + displayCode;
+          subtitleEl.textContent = defaultIsUk
+            ? 'Вас запрошено до Кіновечірки у OmniMedia. Приєднуйтесь та свайпайте разом!'
+            : 'You are invited to a Party Mode room on OmniMedia. Join and swipe together!';
+
+          const customUrl = 'omnimedia://party/' + encodeURIComponent(cleanCode);
+          const intentUrl = 'intent://party/' + encodeURIComponent(cleanCode) +
+            '#Intent;scheme=omnimedia;package=dev.sander212.omnimedia;S.browser_fallback_url=' + encodeURIComponent(currentWebUrl + '#web') + ';end';
+
+          openBtn.href = isAndroid ? intentUrl : customUrl;
+          if (window.location.hash !== '#web') {
+            window.location.replace(isAndroid ? intentUrl : customUrl);
           }
         }
+        return;
+      }
 
-        fallbackBtn.style.display = 'block';
-        fallbackBtn.href = tmdbUrl;
-
-        const querySuffix = window.location.search || '';
-        const customUrl = 'omnimedia://media/' + encodeURIComponent(mediaType) + '/' + encodeURIComponent(mediaId) + querySuffix;
-        const currentWebUrl = window.location.href.split('#')[0];
-        const intentUrl = 'intent://media/' + encodeURIComponent(mediaType) + '/' + encodeURIComponent(mediaId) + querySuffix +
-          '#Intent;scheme=omnimedia;package=dev.sander212.omnimedia;S.browser_fallback_url=' + encodeURIComponent(currentWebUrl + '#web') + ';end';
-
-        openBtn.href = isAndroid ? intentUrl : customUrl;
-        if (window.location.hash !== '#web') {
-          window.location.replace(isAndroid ? intentUrl : customUrl);
+      // ========== 2. I18N ==========
+      const translations = {
+        uk: {
+          page_title: 'OmniMedia — Завантажити для Android та iOS',
+          nav_guide: 'Встановлення',
+          nav_features: 'Можливості',
+          nav_releases: 'Релізи',
+          hero_title: 'Трекер фільмів, серіалів та аніме для Android і iOS',
+          hero_lead: 'Безкоштовний open-source додаток без реклами. Зберігайте власну бібліотеку, обирайте кіно на вечір свайпами з друзями у Кіновечірці, читайте й пишіть відгуки та переносьте списки з AniList, MyAnimeList, Shikimori, Letterboxd або IMDb.',
+          link_repo: 'Код на GitHub ↗',
+          link_releases: 'Усі версії ↗',
+          link_ios_jump: 'Інструкція для iOS ↓',
+          release_loading: 'Перевірка останнього релізу…',
+          release_ready: 'Оновлено {date}',
+          release_pending: 'Збірки з GitHub Releases',
+          btn_apk: 'Завантажити APK',
+          btn_ipa: 'Завантажити IPA',
+          row_android_guide: 'Як встановити',
+          row_ios_guide: 'Інструкція Sideloadly',
+          guide_title: 'Встановлення',
+          guide_sub: 'На Android достатньо відкрити APK. На iPhone додаток встановлюється безкоштовно через Sideloadly — без App Store і без джейлбрейку.',
+          tab_ios: 'iOS · Sideloadly',
+          tab_android: 'Android · APK',
+          feat_title: 'Що вміє OmniMedia',
+          feat_sub: 'Написано на Kotlin Multiplatform та Compose Multiplatform — єдиний функціонал і синхронізація між Android та iOS.',
+          f1_title: 'Кіновечірка з друзями',
+          f1_desc: 'Створюйте кімнату за 6-значним кодом, запрошуйте до 8 друзів і свайпайте одну добірку в реальному часі, поки не знайдете спільний вибір.',
+          f2_title: 'Свайп-режим «Відкривай»',
+          f2_desc: 'Налаштуйте настрій, жанри та роки виходу, відберіть кілька варіантів і довірте фінальний вибір функції «Здивуй мене».',
+          f3_title: 'Імпорт списків і оцінок',
+          f3_desc: 'Переносьте історію переглядів з AniList, MyAnimeList, Shikimori, Letterboxd, IMDb (файли CSV/XML/JSON або нікнейм) чи звичайного тексту.',
+          f4_title: 'Фільмографія акторів і глибокий пошук',
+          f4_desc: 'Відкривайте сторінку будь-якого актора з усіма його роботами та фільтруйте каталог за жанрами, десятиліттями, точним роком і віковим рейтингом.',
+          f5_title: 'Списки, оцінки та відгуки',
+          f5_desc: 'Організуйте «Улюблені», «У планах», «Переглянуто» й «Покинуто», ставте оцінки 1–10, ховайте спойлери та діліться тайтлами з друзями.',
+          f6_title: 'Відкритий код і жодної реклами',
+          f6_desc: 'Ліцензія MIT, українська та англійська локалізації, світла й темна теми, видалення акаунту в будь-який момент прямо з налаштувань.',
+          footer_releases: 'Релізи',
+          footer_privacy: 'Політика конфіденційності',
+          footer_terms: 'Умови використання',
+          footer_tmdb: 'Дані про фільми, серіали, аніме та акторів надає TMDb. OmniMedia використовує TMDb API, але не є офіційним продуктом TMDb і не транслює відеофайли.'
+        },
+        en: {
+          page_title: 'OmniMedia — Download for Android & iOS',
+          nav_guide: 'Install',
+          nav_features: 'Features',
+          nav_releases: 'Releases',
+          hero_title: 'Movie, TV & anime tracker for Android and iOS',
+          hero_lead: 'Free, ad-free, open-source companion app. Sync your library across devices, swipe to pick tonight’s watch solo or with friends in Party Mode, write spoiler-guarded reviews, and import from AniList, MyAnimeList, Shikimori, Letterboxd, or IMDb.',
+          link_repo: 'Source on GitHub ↗',
+          link_releases: 'All releases ↗',
+          link_ios_jump: 'iOS Sideloadly guide ↓',
+          release_loading: 'Checking latest release…',
+          release_ready: 'Updated {date}',
+          release_pending: 'Builds from GitHub Releases',
+          btn_apk: 'Download APK',
+          btn_ipa: 'Download IPA',
+          row_android_guide: 'Install steps',
+          row_ios_guide: 'Sideloadly guide',
+          guide_title: 'Installation',
+          guide_sub: 'On Android, simply open the APK. On iPhone, install the IPA for free with Sideloadly — no App Store or jailbreak needed.',
+          tab_ios: 'iOS · Sideloadly',
+          tab_android: 'Android · APK',
+          feat_title: 'What’s inside OmniMedia',
+          feat_sub: 'Built with Kotlin Multiplatform & Compose Multiplatform — shared experience and real-time sync across Android and iOS.',
+          f1_title: 'Party Mode with friends',
+          f1_desc: 'Create a 6-character room code, invite up to 8 friends, and swipe the same deck in real time until you hit a unanimous match.',
+          f2_title: 'Discover swipe mode',
+          f2_desc: 'Set your mood, genres, and era, shortlist your favorites, and let Surprise Me pick the winner.',
+          f3_title: 'Watchlist & rating importer',
+          f3_desc: 'Bring your history from AniList, MyAnimeList, Shikimori, Letterboxd, IMDb (CSV/XML/JSON or username), or plain text.',
+          f4_title: 'Actor filmographies & deep filters',
+          f4_desc: 'Tap any actor to browse all their movies, series, and anime, or search by genres, decades, exact year, and age rating.',
+          f5_title: 'Lists, ratings & reviews',
+          f5_desc: 'Organize Favorites, Plan to Watch, Watched, and Dropped, rate titles 1–10, guard spoilers, and share titles with friends.',
+          f6_title: 'Open source, zero ads',
+          f6_desc: 'MIT-licensed, full English and Ukrainian support, Light & Dark themes, and full account deletion anytime in Settings.',
+          footer_releases: 'Releases',
+          footer_privacy: 'Privacy Policy',
+          footer_terms: 'Terms of Service',
+          footer_tmdb: 'Metadata and images are provided by TMDb. OmniMedia uses the TMDb API but is not endorsed or certified by TMDb, and does not host or stream video.'
         }
-      } else if (typeParam === 'party' && partyCode) {
-        const cleanCode = partyCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-        const displayCode = cleanCode.length > 3 ? (cleanCode.slice(0, 3) + '-' + cleanCode.slice(3)) : cleanCode;
-        titleEl.textContent = (isUk ? 'Кіновечірка • ' : 'Party Mode • ') + displayCode;
-        subtitleEl.textContent = isUk
-          ? 'Вас запрошено до Кіновечірки у OmniMedia. Приєднуйтесь та свайпайте разом!'
-          : 'You are invited to a Party Mode room on OmniMedia. Join and swipe together!';
+      };
 
-        const customUrl = 'omnimedia://party/' + encodeURIComponent(cleanCode);
-        const currentWebUrl = window.location.href.split('#')[0];
-        const intentUrl = 'intent://party/' + encodeURIComponent(cleanCode) +
-          '#Intent;scheme=omnimedia;package=dev.sander212.omnimedia;S.browser_fallback_url=' + encodeURIComponent(currentWebUrl + '#web') + ';end';
+      let currentLang = (function () {
+        try {
+          const saved = localStorage.getItem('omni_site_lang');
+          if (saved === 'uk' || saved === 'en') return saved;
+        } catch (_) {}
+        return defaultIsUk ? 'uk' : 'en';
+      })();
 
-        openBtn.href = isAndroid ? intentUrl : customUrl;
-        if (window.location.hash !== '#web') {
-          window.location.replace(isAndroid ? intentUrl : customUrl);
+      let latestReleaseInfo = null;
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      function formatDate(iso, lang) {
+        if (!iso) return '';
+        try {
+          return new Date(iso).toLocaleDateString(lang === 'uk' ? 'uk-UA' : 'en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric'
+          });
+        } catch (_) {
+          return iso.slice(0, 10);
         }
       }
+
+      function renderReleaseStatus() {
+        const dict = translations[currentLang];
+        const statusEl = document.getElementById('releaseStatusText');
+        const tagEl = document.getElementById('releaseTagBadge');
+        if (!latestReleaseInfo) {
+          statusEl.textContent = dict.release_pending;
+          tagEl.textContent = 'GitHub';
+          return;
+        }
+        statusEl.textContent = dict.release_ready.replace('{date}', formatDate(latestReleaseInfo.published_at, currentLang));
+        tagEl.textContent = latestReleaseInfo.tag_name;
+      }
+
+      function applyLanguage(lang) {
+        currentLang = lang;
+        try { localStorage.setItem('omni_site_lang', lang); } catch (_) {}
+        document.documentElement.lang = lang;
+        const dict = translations[lang];
+        document.title = dict.page_title;
+
+        document.getElementById('btnLangUk').classList.toggle('active', lang === 'uk');
+        document.getElementById('btnLangEn').classList.toggle('active', lang === 'en');
+
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          const key = el.getAttribute('data-i18n');
+          if (dict[key]) el.textContent = dict[key];
+        });
+
+        document.querySelectorAll('.lang-uk').forEach(function (el) {
+          el.style.display = lang === 'uk' ? 'block' : 'none';
+        });
+        document.querySelectorAll('.lang-en').forEach(function (el) {
+          el.style.display = lang === 'en' ? 'block' : 'none';
+        });
+
+        renderReleaseStatus();
+      }
+
+      document.getElementById('btnLangUk').addEventListener('click', function () { applyLanguage('uk'); });
+      document.getElementById('btnLangEn').addEventListener('click', function () { applyLanguage('en'); });
+
+      // ========== 3. TABS ==========
+      const tabIos = document.getElementById('tabIos');
+      const tabAndroid = document.getElementById('tabAndroid');
+      const panelIos = document.getElementById('panelIos');
+      const panelAndroid = document.getElementById('panelAndroid');
+
+      function selectGuideTab(platform) {
+        const showIos = platform !== 'android';
+        tabIos.classList.toggle('active', showIos);
+        tabIos.setAttribute('aria-selected', showIos ? 'true' : 'false');
+        panelIos.classList.toggle('active', showIos);
+
+        tabAndroid.classList.toggle('active', !showIos);
+        tabAndroid.setAttribute('aria-selected', !showIos ? 'true' : 'false');
+        panelAndroid.classList.toggle('active', !showIos);
+      }
+
+      tabIos.addEventListener('click', function () { selectGuideTab('ios'); });
+      tabAndroid.addEventListener('click', function () { selectGuideTab('android'); });
+
+      document.querySelectorAll('[data-open-tab]').forEach(function (link) {
+        link.addEventListener('click', function () {
+          selectGuideTab(link.getAttribute('data-open-tab'));
+        });
+      });
+
+      if (window.location.hash === '#install-android' || (isAndroid && window.location.hash !== '#install-ios')) {
+        selectGuideTab('android');
+      } else {
+        selectGuideTab('ios');
+      }
+
+      applyLanguage(currentLang);
+
+      // ========== 4. GITHUB RELEASES ==========
+      fetch('https://api.github.com/repos/' + REPO + '/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (release) {
+          const apkBtn = document.getElementById('apkDownloadBtn');
+          const ipaBtn = document.getElementById('ipaDownloadBtn');
+          const apkMeta = document.getElementById('apkMeta');
+          const ipaMeta = document.getElementById('ipaMeta');
+          const apkFileName = document.getElementById('apkFileName');
+          const ipaFileName = document.getElementById('ipaFileName');
+
+          if (!release || !release.tag_name) {
+            apkBtn.href = RELEASES_URL;
+            ipaBtn.href = RELEASES_URL;
+            latestReleaseInfo = null;
+            renderReleaseStatus();
+            return;
+          }
+
+          latestReleaseInfo = release;
+          const assets = Array.isArray(release.assets) ? release.assets : [];
+          const apkAsset = assets.find(function (a) { return /\.apk$/i.test(a.name); });
+          const ipaAsset = assets.find(function (a) { return /\.ipa$/i.test(a.name); });
+
+          if (apkAsset && apkAsset.browser_download_url) {
+            apkBtn.href = apkAsset.browser_download_url;
+            apkMeta.textContent = 'Android 7.0+ · ' + formatBytes(apkAsset.size);
+            apkFileName.textContent = apkAsset.name;
+          } else {
+            apkBtn.href = release.html_url || RELEASES_URL;
+          }
+
+          if (ipaAsset && ipaAsset.browser_download_url) {
+            ipaBtn.href = ipaAsset.browser_download_url;
+            ipaMeta.textContent = 'iOS 16+ · ' + formatBytes(ipaAsset.size);
+            ipaFileName.textContent = ipaAsset.name;
+          } else {
+            ipaBtn.href = release.html_url || RELEASES_URL;
+          }
+
+          renderReleaseStatus();
+        })
+        .catch(function () {
+          document.getElementById('apkDownloadBtn').href = RELEASES_URL;
+          document.getElementById('ipaDownloadBtn').href = RELEASES_URL;
+          latestReleaseInfo = null;
+          renderReleaseStatus();
+        });
     })();
   </script>
 </body>
