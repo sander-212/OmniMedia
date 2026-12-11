@@ -4,6 +4,7 @@ import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.DocumentSnapshot
 import dev.gitlive.firebase.firestore.firestore
+import dev.sander212.omnimedia.core.utils.AvatarUrlUtils
 import dev.sander212.omnimedia.features.friends.domain.model.FriendRequestStatus
 import dev.sander212.omnimedia.features.friends.domain.model.FriendUser
 import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
@@ -14,8 +15,12 @@ import dev.sander212.omnimedia.features.library.data.repository.LibraryItemDto
 import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
+import dev.sander212.omnimedia.features.user.data.repository.UserProfileNotFoundException
+import dev.sander212.omnimedia.features.user.domain.model.UserProfile
+import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -23,10 +28,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -70,15 +78,11 @@ data class MailNotificationDto(
     val createdAt: Long = 0L
 )
 
-private data class CachedFriendUserInfo(
-    val exists: Boolean,
-    val username: String?,
-    val avatarUrl: String?,
-    val moviesCount: Int?,
-    val seriesCount: Int?,
-    val animeCount: Int?,
-    val cachedAtMs: Long
-)
+private sealed interface FriendProfileEmission {
+    data object Loading : FriendProfileEmission
+    data object Missing : FriendProfileEmission
+    data class Loaded(val profile: UserProfile) : FriendProfileEmission
+}
 
 private data class CachedWatchedCounts(
     val counts: Triple<Int, Int, Int>,
@@ -100,7 +104,9 @@ private data class CachedSearchDirectoryEntry(
     val animeCount: Int?
 )
 
-class FriendsRepositoryImpl : FriendsRepository {
+class FriendsRepositoryImpl(
+    private val userRepository: UserRepository
+) : FriendsRepository {
     private val firestore = Firebase.firestore
     private val auth = Firebase.auth
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -109,21 +115,31 @@ class FriendsRepositoryImpl : FriendsRepository {
     private val sharedMailFlows = mutableMapOf<String, Flow<List<MailNotification>>>()
     private val activeMailCache = mutableMapOf<String, List<MailNotification>>()
 
-    private val userInfoCache = mutableMapOf<String, CachedFriendUserInfo>()
     private val watchedCountsCache = mutableMapOf<String, CachedWatchedCounts>()
     private val relationSetsCache = mutableMapOf<String, CachedRelationSets>()
     private var fallbackUserDirectory: List<CachedSearchDirectoryEntry>? = null
     private var fallbackUserDirectoryAtMs: Long = 0L
 
     companion object {
-        private const val USER_INFO_TTL_MS = 180_000L
-        private const val COUNTS_TTL_MS = 180_000L
+        private const val COUNTS_TTL_MS = 60_000L
         private const val RELATIONS_TTL_MS = 30_000L
-        private const val DIRECTORY_TTL_MS = 120_000L
+        private const val DIRECTORY_TTL_MS = 30_000L
         private const val SEARCH_LIMIT = 25
         private const val FALLBACK_DIRECTORY_LIMIT = 200
+        private const val MAX_LIVE_FRIEND_PROFILES = 30
     }
 
+    override fun clearLocalCache() {
+        sharedFriendsFlows.clear()
+        sharedMailFlows.clear()
+        activeMailCache.clear()
+        watchedCountsCache.clear()
+        relationSetsCache.clear()
+        fallbackUserDirectory = null
+        fallbackUserDirectoryAtMs = 0L
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeFriends(userId: String?): Flow<List<FriendUser>> {
         val targetUid = userId?.takeIf { it.isNotBlank() } ?: auth.currentUser?.uid ?: return flowOf(emptyList())
 
@@ -132,24 +148,66 @@ class FriendsRepositoryImpl : FriendsRepository {
                 .document(targetUid)
                 .collection("friends")
                 .snapshots()
-                .map { snapshot ->
-                    coroutineScope {
-                        snapshot.documents.map { doc ->
-                            async {
-                                val parsed = parseFriendDoc(doc)
-                                val friendUid = parsed.uid.ifBlank { doc.id }
-                                if (friendUid.isBlank()) {
-                                    null
-                                } else {
-                                    buildFriendUser(
-                                        uid = friendUid,
-                                        fallbackUsername = parsed.username,
-                                        fallbackAvatar = parsed.avatarUrl,
-                                        relationshipStatus = FriendshipStatus.FRIEND
+                .flatMapLatest { snapshot ->
+                    val friendDocs = snapshot.documents.mapNotNull { doc ->
+                        val parsed = parseFriendDoc(doc)
+                        val friendUid = parsed.uid.ifBlank { doc.id }
+                        if (friendUid.isBlank()) null else parsed.copy(uid = friendUid)
+                    }
+                    if (friendDocs.isEmpty()) {
+                        flowOf(emptyList())
+                    } else {
+                        val liveDocs = friendDocs.take(MAX_LIVE_FRIEND_PROFILES)
+                        val overflowDocs = friendDocs.drop(MAX_LIVE_FRIEND_PROFILES)
+
+                        val liveProfileFlows = liveDocs.map { doc ->
+                            val cached = userRepository.getCachedUserProfile(doc.uid)
+                            userRepository.observeUserProfile(doc.uid)
+                                .map<UserProfile?, FriendProfileEmission> { profile ->
+                                    if (profile != null) {
+                                        FriendProfileEmission.Loaded(profile)
+                                    } else {
+                                        FriendProfileEmission.Missing
+                                    }
+                                }
+                                .onStart {
+                                    emit(
+                                        if (cached != null) {
+                                            FriendProfileEmission.Loaded(cached)
+                                        } else {
+                                            FriendProfileEmission.Loading
+                                        }
                                     )
                                 }
+                                .map { emission -> doc to emission }
+                        }
+
+                        combine(liveProfileFlows) { livePairs ->
+                            coroutineScope {
+                                val liveBuilt = livePairs.map { (doc, emission) ->
+                                    async {
+                                        buildFriendUserFromEmission(
+                                            uid = doc.uid,
+                                            emission = emission,
+                                            fallbackUsername = doc.username,
+                                            fallbackAvatar = doc.avatarUrl,
+                                            relationshipStatus = FriendshipStatus.FRIEND
+                                        )
+                                    }
+                                }
+                                val overflowBuilt = overflowDocs.map { doc ->
+                                    async {
+                                        buildFriendUser(
+                                            uid = doc.uid,
+                                            fallbackUsername = doc.username,
+                                            fallbackAvatar = doc.avatarUrl,
+                                            relationshipStatus = FriendshipStatus.FRIEND
+                                        )
+                                    }
+                                }
+                                (liveBuilt + overflowBuilt).awaitAll().filterNotNull()
                             }
-                        }.awaitAll().filterNotNull()
+                        }
                     }
                 }
                 .catch { emit(emptyList<FriendUser>()) }
@@ -316,7 +374,7 @@ class FriendsRepositoryImpl : FriendsRepository {
                 candidatesByUid.values.take(SEARCH_LIMIT).map { entry ->
                     async {
                         val avatarUrl = entry.avatarUrl?.takeIf { it.isNotBlank() }
-                            ?: "https://ui-avatars.com/api/?name=${entry.username}&background=5A75B3&color=fff&size=256"
+                            ?: AvatarUrlUtils.buildFallbackAvatarUrl(entry.username)
 
                         val status = when {
                             entry.uid in relations.friendIds -> FriendshipStatus.FRIEND
@@ -439,15 +497,20 @@ class FriendsRepositoryImpl : FriendsRepository {
         val moviesCount = readOptionalInt(doc, "moviesCount")
         val seriesCount = readOptionalInt(doc, "seriesCount")
         val animeCount = readOptionalInt(doc, "animeCount")
+        val updatedAt = runCatching { doc.get<Long>("updatedAt") }.getOrDefault(0L)
 
-        userInfoCache[doc.id] = CachedFriendUserInfo(
-            exists = true,
-            username = username,
-            avatarUrl = avatarUrl,
-            moviesCount = moviesCount,
-            seriesCount = seriesCount,
-            animeCount = animeCount,
-            cachedAtMs = Clock.System.now().toEpochMilliseconds()
+        userRepository.seedCachedProfile(
+            UserProfile(
+                uid = doc.id,
+                username = username,
+                email = runCatching { doc.get<String>("email") }.getOrNull().orEmpty(),
+                bio = runCatching { doc.get<String>("bio") }.getOrNull()?.takeIf { it.isNotBlank() },
+                avatarUrl = avatarUrl,
+                moviesCount = moviesCount,
+                seriesCount = seriesCount,
+                animeCount = animeCount,
+                updatedAt = updatedAt
+            )
         )
 
         return CachedSearchDirectoryEntry(
@@ -794,9 +857,21 @@ class FriendsRepositoryImpl : FriendsRepository {
                 .collection("notifications")
                 .snapshots()
                 .map { snapshot ->
+                    val rawDtos = snapshot.documents.mapNotNull { doc -> parseNotificationDoc(doc) }
+                    val userIdsToResolve = buildSet {
+                        rawDtos.forEach { dto ->
+                            if (dto.senderId.isNotBlank()) add(dto.senderId)
+                            dto.sharedProfileUserId?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        }
+                    }
+                    val liveProfiles = coroutineScope {
+                        userIdsToResolve.map { uid ->
+                            async { uid to userRepository.getUserProfile(uid).getOrNull() }
+                        }.awaitAll().toMap()
+                    }
+
                     val notifications = mutableListOf<MailNotification>()
-                    for (doc in snapshot.documents) {
-                        val dto = parseNotificationDoc(doc) ?: continue
+                    for (dto in rawDtos) {
                         val parsedType = when (dto.type) {
                             "FRIEND_REQUEST" -> MailNotificationType.FRIEND_REQUEST
                             "FRIEND_ACCEPTED" -> MailNotificationType.FRIEND_ACCEPTED
@@ -817,14 +892,22 @@ class FriendsRepositoryImpl : FriendsRepository {
                         val parsedMediaType = dto.targetMediaType?.let {
                             runCatching { MediaType.valueOf(it) }.getOrNull()
                         }
-                        val resolvedName = dto.senderUsername.ifBlank { "User" }
-                        val resolvedAvatar = dto.senderAvatarUrl.ifBlank {
-                            "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
-                        }
+                        val liveSender = liveProfiles[dto.senderId]
+                        val resolvedName = liveSender?.username?.takeIf { it.isNotBlank() }
+                            ?: dto.senderUsername.ifBlank { "User" }
+                        val resolvedAvatar = liveSender?.avatarUrl?.takeIf { it.isNotBlank() }
+                            ?: dto.senderAvatarUrl.takeIf { it.isNotBlank() }
+                            ?: AvatarUrlUtils.buildFallbackAvatarUrl(resolvedName)
+
+                        val liveShared = dto.sharedProfileUserId?.let { liveProfiles[it] }
+                        val resolvedSharedUsername = liveShared?.username?.takeIf { it.isNotBlank() }
+                            ?: dto.sharedProfileUsername
+                        val resolvedSharedAvatar = liveShared?.avatarUrl?.takeIf { it.isNotBlank() }
+                            ?: dto.sharedProfileAvatarUrl
 
                         notifications.add(
                             MailNotification(
-                                id = dto.id.ifBlank { doc.id },
+                                id = dto.id,
                                 type = parsedType,
                                 senderId = dto.senderId,
                                 senderUsername = resolvedName,
@@ -835,8 +918,8 @@ class FriendsRepositoryImpl : FriendsRepository {
                                 targetMediaPosterUrl = dto.targetMediaPosterUrl,
                                 targetMediaRating = dto.targetMediaRating,
                                 sharedProfileUserId = dto.sharedProfileUserId,
-                                sharedProfileUsername = dto.sharedProfileUsername,
-                                sharedProfileAvatarUrl = dto.sharedProfileAvatarUrl,
+                                sharedProfileUsername = resolvedSharedUsername,
+                                sharedProfileAvatarUrl = resolvedSharedAvatar,
                                 partyRoomCode = dto.partyRoomCode,
                                 partyMediaTypeIndex = dto.partyMediaTypeIndex,
                                 partyGenreIds = dto.partyGenreIds,
@@ -985,39 +1068,41 @@ class FriendsRepositoryImpl : FriendsRepository {
         )
     }
 
-    private suspend fun fetchUserInfoCached(uid: String): CachedFriendUserInfo? {
-        if (uid.isBlank()) return null
-        val now = Clock.System.now().toEpochMilliseconds()
-        userInfoCache[uid]?.let { cached ->
-            if ((now - cached.cachedAtMs) < USER_INFO_TTL_MS) return cached
+    private suspend fun buildFriendUserFromEmission(
+        uid: String,
+        emission: FriendProfileEmission,
+        fallbackUsername: String,
+        fallbackAvatar: String,
+        relationshipStatus: FriendshipStatus
+    ): FriendUser? {
+        if (emission is FriendProfileEmission.Missing && fallbackUsername.isBlank()) {
+            return null
         }
-        val userDoc = runCatching {
-            firestore.collection("users").document(uid).get()
-        }.getOrNull() ?: return null
 
-        val info = if (userDoc.exists) {
-            CachedFriendUserInfo(
-                exists = true,
-                username = runCatching { userDoc.get<String>("username") }.getOrNull()?.takeIf { it.isNotBlank() },
-                avatarUrl = runCatching { userDoc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() },
-                moviesCount = readOptionalInt(userDoc, "moviesCount"),
-                seriesCount = readOptionalInt(userDoc, "seriesCount"),
-                animeCount = readOptionalInt(userDoc, "animeCount"),
-                cachedAtMs = now
-            )
+        val profile = (emission as? FriendProfileEmission.Loaded)?.profile
+        val resolvedName = profile?.username?.takeIf { it.isNotBlank() }
+            ?: fallbackUsername.ifBlank { "User" }
+        val resolvedAvatar = profile?.avatarUrl?.takeIf { it.isNotBlank() }
+            ?: fallbackAvatar.takeIf { it.isNotBlank() }
+            ?: AvatarUrlUtils.buildFallbackAvatarUrl(resolvedName)
+
+        val (moviesCount, seriesCount, animeCount) = if (profile?.moviesCount != null) {
+            Triple(profile.moviesCount, profile.seriesCount ?: 0, profile.animeCount ?: 0)
+        } else if (emission is FriendProfileEmission.Loading) {
+            watchedCountsCache[uid]?.counts ?: Triple(0, 0, 0)
         } else {
-            CachedFriendUserInfo(
-                exists = false,
-                username = null,
-                avatarUrl = null,
-                moviesCount = null,
-                seriesCount = null,
-                animeCount = null,
-                cachedAtMs = now
-            )
+            fetchWatchedCountsCached(uid)
         }
-        userInfoCache[uid] = info
-        return info
+
+        return FriendUser(
+            uid = uid,
+            username = resolvedName,
+            avatarUrl = resolvedAvatar,
+            moviesWatched = moviesCount,
+            seriesWatched = seriesCount,
+            animeWatched = animeCount,
+            relationshipStatus = relationshipStatus
+        )
     }
 
     private suspend fun buildFriendUser(
@@ -1026,19 +1111,20 @@ class FriendsRepositoryImpl : FriendsRepository {
         fallbackAvatar: String,
         relationshipStatus: FriendshipStatus
     ): FriendUser? {
-        val userInfo = fetchUserInfoCached(uid)
-
-        if (userInfo != null && !userInfo.exists && fallbackUsername.isBlank()) {
+        val profileResult = userRepository.getUserProfile(uid)
+        if (profileResult.exceptionOrNull() is UserProfileNotFoundException && fallbackUsername.isBlank()) {
             return null
         }
+        val profile = profileResult.getOrNull()
 
-        val resolvedName = userInfo?.username ?: fallbackUsername.ifBlank { "User" }
-        val resolvedAvatar = userInfo?.avatarUrl
+        val resolvedName = profile?.username?.takeIf { it.isNotBlank() }
+            ?: fallbackUsername.ifBlank { "User" }
+        val resolvedAvatar = profile?.avatarUrl?.takeIf { it.isNotBlank() }
             ?: fallbackAvatar.takeIf { it.isNotBlank() }
-            ?: "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
+            ?: AvatarUrlUtils.buildFallbackAvatarUrl(resolvedName)
 
-        val (moviesCount, seriesCount, animeCount) = if (userInfo?.moviesCount != null) {
-            Triple(userInfo.moviesCount, userInfo.seriesCount ?: 0, userInfo.animeCount ?: 0)
+        val (moviesCount, seriesCount, animeCount) = if (profile?.moviesCount != null) {
+            Triple(profile.moviesCount, profile.seriesCount ?: 0, profile.animeCount ?: 0)
         } else {
             fetchWatchedCountsCached(uid)
         }
@@ -1102,14 +1188,14 @@ class FriendsRepositoryImpl : FriendsRepository {
         var name = fallbackName?.takeIf { it.isNotBlank() } ?: "User"
         var avatar = fallbackAvatar?.takeIf { it.isNotBlank() } ?: ""
 
-        val cached = fetchUserInfoCached(uid)
-        if (cached != null && cached.exists) {
-            if (!cached.username.isNullOrBlank()) name = cached.username
-            if (!cached.avatarUrl.isNullOrBlank()) avatar = cached.avatarUrl
+        val profile = userRepository.getUserProfile(uid).getOrNull()
+        if (profile != null) {
+            if (profile.username.isNotBlank()) name = profile.username
+            if (!profile.avatarUrl.isNullOrBlank()) avatar = profile.avatarUrl
         }
 
         if (avatar.isBlank()) {
-            avatar = "https://ui-avatars.com/api/?name=$name&background=5A75B3&color=fff&size=256"
+            avatar = AvatarUrlUtils.buildFallbackAvatarUrl(name)
         }
         return name to avatar
     }

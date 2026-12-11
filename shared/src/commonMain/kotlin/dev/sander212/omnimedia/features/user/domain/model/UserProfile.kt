@@ -6,5 +6,15 @@ data class UserProfile(
     val email: String,
     val bio: String?,
     val avatarUrl: String?,
-    val favoriteGenres: List<Int> = emptyList()
+    val favoriteGenres: List<Int> = emptyList(),
+    val avatarStoragePath: String? = null,
+    val moviesCount: Int? = null,
+    val seriesCount: Int? = null,
+    val animeCount: Int? = null,
+    val updatedAt: Long = 0L
+)
+
+data class UploadedAvatar(
+    val downloadUrl: String,
+    val storagePath: String
 )

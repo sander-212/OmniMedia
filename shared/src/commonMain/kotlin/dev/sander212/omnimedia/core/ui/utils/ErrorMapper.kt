@@ -19,6 +19,9 @@ fun mapErrorMessage(rawMessage: String?): String {
         "Current password is incorrect" -> stringResource(Res.string.error_current_password_incorrect)
         "New password must be different" -> stringResource(Res.string.error_same_password)
         "Please verify your email address first." -> stringResource(Res.string.error_verify_email_first)
+        "Avatar decode failed" -> stringResource(Res.string.error_avatar_decode)
+        "Avatar upload failed" -> stringResource(Res.string.error_avatar_upload)
+        "Profile update failed" -> stringResource(Res.string.error_profile_update)
         else -> {
             val lower = rawMessage.lowercase()
             when {
@@ -39,6 +42,14 @@ fun mapErrorMessage(rawMessage: String?): String {
 
                 lower.contains("google sign-in") ->
                     stringResource(Res.string.error_google_sign_in)
+
+                lower.contains("not authorized") || lower.contains("unauthorized") ||
+                        lower.contains("permission_denied") || lower.contains("permission denied") ||
+                        lower.contains("forbidden") ->
+                    stringResource(Res.string.error_avatar_permission)
+
+                lower.contains("storage") || lower.contains("avatar") || lower.contains("upload") ->
+                    stringResource(Res.string.error_avatar_upload)
 
                 lower.contains("network") || lower.contains("timeout") || lower.contains("offline") ->
                     stringResource(Res.string.error_network)

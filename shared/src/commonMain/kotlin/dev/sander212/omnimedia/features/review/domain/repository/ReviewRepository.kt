@@ -45,4 +45,5 @@ interface ReviewRepository {
 
     suspend fun getUserReviews(userId: String): Result<List<MediaReview>>
     fun prefetchUserReviews(userId: String)
+    fun clearLocalCache()
 }

@@ -4,6 +4,7 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import dev.sander212.omnimedia.core.utils.AvatarUrlUtils
 import dev.sander212.omnimedia.features.friends.domain.model.FriendshipStatus
 import dev.sander212.omnimedia.features.friends.domain.usecase.AcceptFriendRequestUseCase
 import dev.sander212.omnimedia.features.friends.domain.usecase.GetFriendshipStatusUseCase
@@ -15,17 +16,18 @@ import dev.sander212.omnimedia.features.library.presentation.LibraryListType
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.review.domain.usecase.GetUserReviewsUseCase
 import dev.sander212.omnimedia.features.review.domain.usecase.ToggleReviewLikeUseCase
-import dev.sander212.omnimedia.features.user.domain.usecase.GetUserProfileUseCase
+import dev.sander212.omnimedia.features.user.domain.usecase.GetCachedUserProfileUseCase
+import dev.sander212.omnimedia.features.user.domain.usecase.ObserveUserProfileUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import omnimedia.shared.generated.resources.*
 
 class UserProfileScreenModel(
-    private val getUserProfileUseCase: GetUserProfileUseCase,
+    private val observeUserProfileUseCase: ObserveUserProfileUseCase,
+    private val getCachedUserProfileUseCase: GetCachedUserProfileUseCase,
     private val getLibraryItemsUseCase: GetLibraryItemsUseCase,
     private val getUserReviewsUseCase: GetUserReviewsUseCase,
     private val toggleReviewLikeUseCase: ToggleReviewLikeUseCase,
@@ -36,32 +38,12 @@ class UserProfileScreenModel(
     private val removeFriendUseCase: RemoveFriendUseCase
 ) : StateScreenModel<UserProfileState>(UserProfileState()) {
 
+    private var profileJob: Job? = null
     private var libraryStatsJob: Job? = null
     private var friendsJob: Job? = null
+    private var observingProfileUid: String? = null
     private var observingLibraryUid: String? = null
     private var observingFriendsUid: String? = null
-
-    private val allGenreOptions = listOf(
-        ProfileGenreOption(28, Res.string.genre_action),
-        ProfileGenreOption(12, Res.string.genre_adventure),
-        ProfileGenreOption(16, Res.string.genre_animation),
-        ProfileGenreOption(35, Res.string.genre_comedy),
-        ProfileGenreOption(80, Res.string.genre_crime),
-        ProfileGenreOption(99, Res.string.genre_documentary),
-        ProfileGenreOption(18, Res.string.genre_drama),
-        ProfileGenreOption(10751, Res.string.genre_family),
-        ProfileGenreOption(14, Res.string.genre_fantasy),
-        ProfileGenreOption(36, Res.string.genre_history),
-        ProfileGenreOption(27, Res.string.genre_horror),
-        ProfileGenreOption(10402, Res.string.genre_music),
-        ProfileGenreOption(9648, Res.string.genre_mystery),
-        ProfileGenreOption(10749, Res.string.genre_romance),
-        ProfileGenreOption(878, Res.string.genre_scifi),
-        ProfileGenreOption(53, Res.string.genre_thriller),
-        ProfileGenreOption(10752, Res.string.genre_war),
-        ProfileGenreOption(37, Res.string.genre_western),
-        ProfileGenreOption(10762, Res.string.genre_kids)
-    )
 
     fun onEvent(event: UserProfileEvent) {
         when (event) {
@@ -126,41 +108,43 @@ class UserProfileScreenModel(
         initialUsername: String,
         initialAvatarUrl: String?
     ) {
-        val fallbackName = initialUsername.ifBlank { "User" }
-        val fallbackAvatar = initialAvatarUrl?.takeIf { it.isNotBlank() }
-            ?: "https://ui-avatars.com/api/?name=$fallbackName&background=5A75B3&color=fff&size=256"
+        val cachedProfile = getCachedUserProfileUseCase(userId)
+        val fallbackName = cachedProfile?.username?.takeIf { it.isNotBlank() }
+            ?: initialUsername.ifBlank { "User" }
+        val fallbackAvatar = cachedProfile?.avatarUrl?.takeIf { it.isNotBlank() }
+            ?: initialAvatarUrl?.takeIf { it.isNotBlank() }
+            ?: AvatarUrlUtils.buildFallbackAvatarUrl(fallbackName)
 
-        val shouldShowLoading = mutableState.value.userId != userId || mutableState.value.username.isBlank()
+        val hasWarmProfile = cachedProfile != null ||
+            (mutableState.value.userId == userId && mutableState.value.username.isNotBlank())
 
-        mutableState.update {
-            it.copy(
-                isLoading = shouldShowLoading,
+        mutableState.update { state ->
+            state.copy(
+                isLoading = !hasWarmProfile,
                 userId = userId,
-                username = it.username.ifBlank { fallbackName },
-                avatarUrl = it.avatarUrl.ifBlank { fallbackAvatar },
-                availableGenres = allGenreOptions
+                username = cachedProfile?.username?.ifBlank { fallbackName }
+                    ?: state.username.ifBlank { fallbackName },
+                bio = cachedProfile?.bio?.orEmpty() ?: if (state.userId == userId) state.bio else "",
+                avatarUrl = fallbackAvatar,
+                favoriteGenreIds = cachedProfile?.favoriteGenres
+                    ?.filter { it in ProfileGenreOptions.VALID_IDS }
+                    ?.distinct()
+                    ?.take(5)
+                    ?: if (state.userId == userId) state.favoriteGenreIds else emptyList(),
+                availableGenres = ProfileGenreOptions.ALL
             )
         }
 
+        observeUserProfile(userId, fallbackName, initialAvatarUrl)
         observeUserLibraryStats(userId)
         observeUserFriends(userId)
 
         screenModelScope.launch {
-            val validGenreIds = allGenreOptions.map { it.id }.toSet()
-
-            val profileDeferred = async { getUserProfileUseCase(userId) }
             val friendshipStatusDeferred = async { getFriendshipStatusUseCase(userId) }
             val reviewsDeferred = async { getUserReviewsUseCase(userId) }
 
-            val profileResult = profileDeferred.await()
             val friendshipStatusResult = friendshipStatusDeferred.await()
             val reviewsResult = reviewsDeferred.await()
-
-            val profile = profileResult.getOrNull()
-            val resolvedName = profile?.username?.ifBlank { fallbackName } ?: fallbackName
-            val resolvedAvatar = profile?.avatarUrl?.takeIf { it.isNotBlank() }
-                ?: initialAvatarUrl?.takeIf { it.isNotBlank() }
-                ?: "https://ui-avatars.com/api/?name=$resolvedName&background=5A75B3&color=fff&size=256"
 
             val currentUid = Firebase.auth.currentUser?.uid
             val isFriendFromState = currentUid != null && mutableState.value.friends.any { it.uid == currentUid }
@@ -198,16 +182,49 @@ class UserProfileScreenModel(
             mutableState.update { state ->
                 state.copy(
                     isLoading = false,
-                    username = resolvedName,
-                    bio = profile?.bio ?: state.bio,
-                    avatarUrl = resolvedAvatar,
-                    favoriteGenreIds = profile?.favoriteGenres?.filter { it in validGenreIds }?.take(5)
-                        ?: state.favoriteGenreIds,
                     friendshipStatus = resolvedFriendshipStatus,
                     incomingNotificationId = notifId,
                     reviews = reviewItems ?: state.reviews
                 )
             }
+        }
+    }
+
+    private fun observeUserProfile(
+        userId: String,
+        fallbackName: String,
+        initialAvatarUrl: String?
+    ) {
+        if (observingProfileUid == userId && profileJob?.isActive == true) return
+        observingProfileUid = userId
+        profileJob?.cancel()
+        profileJob = screenModelScope.launch {
+            observeUserProfileUseCase(userId)
+                .catch {
+                    mutableState.update { it.copy(isLoading = false) }
+                }
+                .collectLatest { profile ->
+                    if (profile != null) {
+                        val resolvedName = profile.username.ifBlank { fallbackName }
+                        val resolvedAvatar = profile.avatarUrl?.takeIf { it.isNotBlank() }
+                            ?: initialAvatarUrl?.takeIf { it.isNotBlank() }
+                            ?: AvatarUrlUtils.buildFallbackAvatarUrl(resolvedName)
+                        mutableState.update { state ->
+                            state.copy(
+                                isLoading = false,
+                                username = resolvedName,
+                                bio = profile.bio.orEmpty(),
+                                avatarUrl = resolvedAvatar,
+                                favoriteGenreIds = profile.favoriteGenres
+                                    .filter { it in ProfileGenreOptions.VALID_IDS }
+                                    .distinct()
+                                    .take(5)
+                            )
+                        }
+                    } else {
+                        mutableState.update { it.copy(isLoading = false) }
+                    }
+                }
         }
     }
 

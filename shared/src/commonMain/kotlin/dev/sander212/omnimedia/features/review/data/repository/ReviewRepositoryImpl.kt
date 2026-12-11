@@ -8,6 +8,8 @@ import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.review.domain.model.MediaReview
 import dev.sander212.omnimedia.features.review.domain.model.OmniRatingSummary
 import dev.sander212.omnimedia.features.review.domain.repository.ReviewRepository
+import dev.sander212.omnimedia.features.user.data.repository.UserProfileNotFoundException
+import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -56,11 +58,10 @@ data class ReviewDto(
     val updatedAt: Long = 0L
 )
 
-private data class CachedUserSnippet(
+private data class ResolvedUserSnippet(
     val exists: Boolean,
     val username: String?,
-    val avatarUrl: String?,
-    val cachedAtMs: Long
+    val avatarUrl: String?
 )
 
 private data class CachedUserReviews(
@@ -69,7 +70,9 @@ private data class CachedUserReviews(
     val cachedAtMs: Long
 )
 
-class ReviewRepositoryImpl : ReviewRepository {
+class ReviewRepositoryImpl(
+    private val userRepository: UserRepository
+) : ReviewRepository {
     private val firestore = Firebase.firestore
     private val auth = Firebase.auth
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -82,15 +85,19 @@ class ReviewRepositoryImpl : ReviewRepository {
 
     private var hasLoadedInitialRatings = false
     private var lastRatingsRefreshMs = 0L
-    private val userSnippetCache = mutableMapOf<String, CachedUserSnippet>()
     private val userReviewsCache = mutableMapOf<String, CachedUserReviews>()
     private val inFlightUserReviews = mutableMapOf<String, Deferred<Result<List<MediaReview>>>>()
 
     companion object {
         private const val RATINGS_REFRESH_COOLDOWN_MS = 120_000L
-        private const val USER_CACHE_TTL_MS = 300_000L
         private const val USER_REVIEWS_CACHE_TTL_MS = 180_000L
         private const val MEDIA_STATS_INITIAL_LIMIT = 500
+    }
+
+    override fun clearLocalCache() {
+        userReviewsCache.clear()
+        inFlightUserReviews.values.forEach { it.cancel() }
+        inFlightUserReviews.clear()
     }
 
     override fun prefetchUserReviews(userId: String) {
@@ -364,7 +371,6 @@ class ReviewRepositoryImpl : ReviewRepository {
             }
 
             userReviewsCache.remove(uid)
-            userSnippetCache.remove(uid)
             inFlightUserReviews.remove(uid)
             _reviewsVersion.update { it + 1L }
             Result.success(Unit)
@@ -472,31 +478,25 @@ class ReviewRepositoryImpl : ReviewRepository {
         }
     }
 
-    private suspend fun fetchUserSnippetCached(userId: String): CachedUserSnippet? {
+    private suspend fun fetchUserSnippetCached(userId: String): ResolvedUserSnippet? {
         if (userId.isBlank()) return null
-        val now = Clock.System.now().toEpochMilliseconds()
-        userSnippetCache[userId]?.let { cached ->
-            if ((now - cached.cachedAtMs) < USER_CACHE_TTL_MS) {
-                return cached
-            }
+        val result = userRepository.getUserProfile(userId)
+        val profile = result.getOrNull()
+        if (profile != null) {
+            return ResolvedUserSnippet(
+                exists = true,
+                username = profile.username.takeIf { it.isNotBlank() },
+                avatarUrl = profile.avatarUrl?.takeIf { it.isNotBlank() }
+            )
         }
-        val doc = runCatching { firestore.collection("users").document(userId).get() }.getOrNull()
-            ?: return null
-        val snippet = CachedUserSnippet(
-            exists = doc.exists,
-            username = if (doc.exists) {
-                runCatching { doc.get<String>("username") }.getOrNull()?.takeIf { it.isNotBlank() }
-            } else null,
-            avatarUrl = if (doc.exists) {
-                runCatching { doc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
-            } else null,
-            cachedAtMs = now
-        )
-        userSnippetCache[userId] = snippet
-        return snippet
+        return if (result.exceptionOrNull() is UserProfileNotFoundException) {
+            ResolvedUserSnippet(exists = false, username = null, avatarUrl = null)
+        } else {
+            null
+        }
     }
 
-    private fun ReviewDto.overlayUserSnippet(snippet: CachedUserSnippet?): ReviewDto {
+    private fun ReviewDto.overlayUserSnippet(snippet: ResolvedUserSnippet?): ReviewDto {
         if (snippet == null || !snippet.exists) return this
         return copy(
             username = snippet.username ?: username,
@@ -601,7 +601,18 @@ class ReviewRepositoryImpl : ReviewRepository {
         val currentVersion = _reviewsVersion.value
         userReviewsCache[userId]?.let { cached ->
             if (cached.version == currentVersion && (now - cached.cachedAtMs) < USER_REVIEWS_CACHE_TTL_MS) {
-                return Result.success(cached.reviews)
+                val liveProfile = userRepository.getCachedUserProfile(userId)
+                val hydrated = if (liveProfile != null) {
+                    cached.reviews.map { rev ->
+                        rev.copy(
+                            username = liveProfile.username.ifBlank { rev.username },
+                            userAvatarUrl = liveProfile.avatarUrl ?: rev.userAvatarUrl
+                        )
+                    }
+                } else {
+                    cached.reviews
+                }
+                return Result.success(hydrated)
             }
         }
         inFlightUserReviews[userId]?.let { existing ->

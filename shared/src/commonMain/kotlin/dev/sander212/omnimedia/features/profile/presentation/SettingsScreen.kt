@@ -40,13 +40,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.koin.getScreenModel
+import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.sander212.omnimedia.core.ui.utils.mapErrorMessage
 import dev.sander212.omnimedia.features.auth.presentation.welcome.WelcomeScreen
 import dev.sander212.omnimedia.features.auth.presentation.welcome.rememberPlatformGoogleSignInLauncher
 import dev.sander212.omnimedia.features.importer.presentation.ImportScreen
+import dev.sander212.omnimedia.features.profile.presentation.components.EditProfileDialog
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -54,7 +55,7 @@ class SettingsScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val screenModel = getScreenModel<ProfileScreenModel>()
+        val screenModel = koinScreenModel<SettingsScreenModel>()
         val state by screenModel.state.collectAsState()
 
         LaunchedEffect(state.isLoggedOut) {
@@ -86,7 +87,7 @@ class SettingsScreen : Screen {
 
         if (state.isPasswordChangedSuccess) {
             AlertDialog(
-                onDismissRequest = { screenModel.onEvent(ProfileEvent.OnDismissPasswordSuccess) },
+                onDismissRequest = { screenModel.onEvent(SettingsEvent.OnDismissPasswordSuccess) },
                 containerColor = cardColor,
                 titleContentColor = onBgColor,
                 textContentColor = secondaryTextColor,
@@ -100,7 +101,7 @@ class SettingsScreen : Screen {
                     Text(text = stringResource(Res.string.settings_password_changed_success))
                 },
                 confirmButton = {
-                    TextButton(onClick = { screenModel.onEvent(ProfileEvent.OnDismissPasswordSuccess) }) {
+                    TextButton(onClick = { screenModel.onEvent(SettingsEvent.OnDismissPasswordSuccess) }) {
                         Text(
                             text = "OK",
                             color = primaryBlue,
@@ -158,7 +159,7 @@ class SettingsScreen : Screen {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { screenModel.onEvent(ProfileEvent.OnEditProfileClicked) }
+                        .clickable { screenModel.onEvent(SettingsEvent.OnEditProfileClicked) }
                         .padding(horizontal = 18.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -194,7 +195,7 @@ class SettingsScreen : Screen {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { screenModel.onEvent(ProfileEvent.OnChangePasswordClicked) }
+                            .clickable { screenModel.onEvent(SettingsEvent.OnChangePasswordClicked) }
                             .padding(horizontal = 18.dp, vertical = 18.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -271,7 +272,7 @@ class SettingsScreen : Screen {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { screenModel.onEvent(ProfileEvent.OnSignOutClicked) }
+                        .clickable { screenModel.onEvent(SettingsEvent.OnSignOutClicked) }
                         .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -298,7 +299,7 @@ class SettingsScreen : Screen {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { screenModel.onEvent(ProfileEvent.OnDeleteAccountClicked) }
+                        .clickable { screenModel.onEvent(SettingsEvent.OnDeleteAccountClicked) }
                         .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -340,8 +341,8 @@ private fun SettingsSectionHeader(
 
 @Composable
 fun ChangePasswordDialog(
-    state: ProfileState,
-    onEvent: (ProfileEvent) -> Unit
+    state: SettingsState,
+    onEvent: (SettingsEvent) -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val primaryBlue = Color(0xFF5A75B3)
@@ -358,8 +359,14 @@ fun ChangePasswordDialog(
     val interactionSource = remember { MutableInteractionSource() }
 
     Dialog(
-        onDismissRequest = { onEvent(ProfileEvent.OnDismissPasswordDialog) },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        onDismissRequest = {
+            if (!state.isSavingPassword) onEvent(SettingsEvent.OnDismissPasswordDialog)
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !state.isSavingPassword,
+            dismissOnClickOutside = !state.isSavingPassword
+        )
     ) {
         val keyboardController = LocalSoftwareKeyboardController.current
         val focusManager = LocalFocusManager.current
@@ -403,7 +410,7 @@ fun ChangePasswordDialog(
                 )
                 PasswordField(
                     value = state.currentPassword,
-                    onValueChange = { onEvent(ProfileEvent.OnCurrentPasswordChanged(it)) },
+                    onValueChange = { onEvent(SettingsEvent.OnCurrentPasswordChanged(it)) },
                     isVisible = showCurrentPassword,
                     onToggleVisibility = { showCurrentPassword = !showCurrentPassword },
                     fieldBgColor = fieldBgColor,
@@ -426,7 +433,7 @@ fun ChangePasswordDialog(
                 )
                 PasswordField(
                     value = state.newPassword,
-                    onValueChange = { onEvent(ProfileEvent.OnNewPasswordChanged(it)) },
+                    onValueChange = { onEvent(SettingsEvent.OnNewPasswordChanged(it)) },
                     isVisible = showNewPassword,
                     onToggleVisibility = { showNewPassword = !showNewPassword },
                     fieldBgColor = fieldBgColor,
@@ -449,7 +456,7 @@ fun ChangePasswordDialog(
                 )
                 PasswordField(
                     value = state.confirmNewPassword,
-                    onValueChange = { onEvent(ProfileEvent.OnConfirmNewPasswordChanged(it)) },
+                    onValueChange = { onEvent(SettingsEvent.OnConfirmNewPasswordChanged(it)) },
                     isVisible = showConfirmPassword,
                     onToggleVisibility = { showConfirmPassword = !showConfirmPassword },
                     fieldBgColor = fieldBgColor,
@@ -480,7 +487,7 @@ fun ChangePasswordDialog(
                     TextButton(
                         onClick = {
                             hideKeyboard()
-                            onEvent(ProfileEvent.OnDismissPasswordDialog)
+                            onEvent(SettingsEvent.OnDismissPasswordDialog)
                         },
                         enabled = !state.isSavingPassword,
                         colors = ButtonDefaults.textButtonColors(
@@ -500,7 +507,7 @@ fun ChangePasswordDialog(
                     Button(
                         onClick = {
                             hideKeyboard()
-                            onEvent(ProfileEvent.OnSubmitChangePasswordClicked)
+                            onEvent(SettingsEvent.OnSubmitChangePasswordClicked)
                         },
                         enabled = !state.isSavingPassword,
                         colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
@@ -577,8 +584,8 @@ private fun PasswordField(
 
 @Composable
 private fun DeleteAccountDialog(
-    state: ProfileState,
-    onEvent: (ProfileEvent) -> Unit
+    state: SettingsState,
+    onEvent: (SettingsEvent) -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val dialogBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
@@ -593,10 +600,10 @@ private fun DeleteAccountDialog(
     val googleReauthLauncher = rememberPlatformGoogleSignInLauncher(
         serverClientId = "739436355210-98m1aoj32ejbq9vif46ad8n0u3m4hg6l.apps.googleusercontent.com",
         onSuccess = { account ->
-            onEvent(ProfileEvent.OnConfirmDeleteAccountWithGoogle(account.idToken, account.accessToken))
+            onEvent(SettingsEvent.OnConfirmDeleteAccountWithGoogle(account.idToken, account.accessToken))
         },
         onError = { errorMsg ->
-            onEvent(ProfileEvent.OnDeleteAccountReauthError(errorMsg))
+            onEvent(SettingsEvent.OnDeleteAccountReauthError(errorMsg))
         },
         onCancel = {
             // User cancelled Google confirmation — keep dialog open safely without deleting anything.
@@ -606,7 +613,7 @@ private fun DeleteAccountDialog(
     Dialog(
         onDismissRequest = {
             if (!state.isDeletingAccount) {
-                onEvent(ProfileEvent.OnDismissDeleteAccountDialog)
+                onEvent(SettingsEvent.OnDismissDeleteAccountDialog)
             }
         },
         properties = DialogProperties(
@@ -685,7 +692,7 @@ private fun DeleteAccountDialog(
                     )
                     PasswordField(
                         value = state.deleteAccountPassword,
-                        onValueChange = { onEvent(ProfileEvent.OnDeleteAccountPasswordChanged(it)) },
+                        onValueChange = { onEvent(SettingsEvent.OnDeleteAccountPasswordChanged(it)) },
                         isVisible = showPassword,
                         onToggleVisibility = { showPassword = !showPassword },
                         fieldBgColor = fieldBgColor,
@@ -725,7 +732,7 @@ private fun DeleteAccountDialog(
                     TextButton(
                         onClick = {
                             hideKeyboard()
-                            onEvent(ProfileEvent.OnDismissDeleteAccountDialog)
+                            onEvent(SettingsEvent.OnDismissDeleteAccountDialog)
                         },
                         enabled = !state.isDeletingAccount,
                         colors = ButtonDefaults.textButtonColors(contentColor = secondaryText),
@@ -744,7 +751,7 @@ private fun DeleteAccountDialog(
                         onClick = {
                             hideKeyboard()
                             if (state.isEmailPasswordUser) {
-                                onEvent(ProfileEvent.OnConfirmDeleteAccountWithPassword)
+                                onEvent(SettingsEvent.OnConfirmDeleteAccountWithPassword)
                             } else {
                                 googleReauthLauncher.launch()
                             }

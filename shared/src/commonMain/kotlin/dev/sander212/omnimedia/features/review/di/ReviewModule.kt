@@ -11,7 +11,7 @@ import dev.sander212.omnimedia.features.review.presentation.WriteReviewScreenMod
 import org.koin.dsl.module
 
 val reviewModule = module {
-    single<ReviewRepository> { ReviewRepositoryImpl() }
+    single<ReviewRepository> { ReviewRepositoryImpl(get()) }
     factory { SubmitReviewUseCase(get()) }
     factory { RemoveUserReviewUseCase(get()) }
     factory { ToggleReviewLikeUseCase(get()) }

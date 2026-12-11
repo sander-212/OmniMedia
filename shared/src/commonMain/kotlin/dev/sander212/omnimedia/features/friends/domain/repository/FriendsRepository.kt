@@ -31,4 +31,5 @@ interface FriendsRepository {
     fun observeMailNotifications(): Flow<List<MailNotification>>
     suspend fun markAllNotificationsRead(): Result<Unit>
     suspend fun deleteNotification(notificationId: String): Result<Unit>
+    fun clearLocalCache()
 }

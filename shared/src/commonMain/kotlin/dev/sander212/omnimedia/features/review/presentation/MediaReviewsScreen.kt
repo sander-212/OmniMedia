@@ -1,6 +1,7 @@
 package dev.sander212.omnimedia.features.review.presentation
 
 import dev.sander212.omnimedia.core.ui.components.OmniBackButton
+import dev.sander212.omnimedia.core.utils.AvatarUrlUtils
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -331,8 +332,8 @@ fun MediaReviewItemCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
             ) {
-                val avatarModel = review.userAvatarUrl
-                    ?: "https://ui-avatars.com/api/?name=${review.username}&background=5A75B3&color=fff&size=128"
+                val avatarModel = review.userAvatarUrl?.takeIf { it.isNotBlank() }
+                    ?: AvatarUrlUtils.buildFallbackAvatarUrl(review.username)
                 AsyncImage(
                     model = avatarModel,
                     contentDescription = review.username,

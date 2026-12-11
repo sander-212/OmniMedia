@@ -494,4 +494,15 @@
     <string name="settings_delete_account_password_label">Enter your current password to confirm</string>
     <string name="settings_delete_account_google_note">For your security, you will be asked to confirm your Google account before permanent deletion.</string>
     <string name="settings_delete_account_confirm">Delete Forever</string>
+    <!-- Avatar Cropper & Profile Errors -->
+    <string name="profile_center_avatar_button">Center</string>
+    <string name="profile_crop_avatar_title">Position Avatar</string>
+    <string name="profile_crop_avatar_hint">Drag and pinch to center your photo inside the circle</string>
+    <string name="profile_crop_center_button">Center</string>
+    <string name="profile_crop_other_photo_button">Other Photo</string>
+    <string name="profile_crop_apply_button">Apply</string>
+    <string name="error_avatar_decode">Could not open this image. Try selecting a different photo.</string>
+    <string name="error_avatar_upload">Failed to upload avatar. Please check your connection and try again.</string>
+    <string name="error_avatar_permission">Upload permission denied. Please sign in again or check storage rules.</string>
+    <string name="error_profile_update">Failed to save profile changes. Please try again.</string>
 </resources>

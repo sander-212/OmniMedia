@@ -2,20 +2,15 @@
 
 package dev.sander212.omnimedia.features.profile.presentation
 
-import dev.sander212.omnimedia.core.ui.components.OmniOutlinedTextField
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
@@ -32,27 +27,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.koin.getScreenModel
+import cafe.adriel.voyager.koin.koinScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
@@ -65,10 +53,6 @@ import dev.sander212.omnimedia.features.friends.presentation.share.ShareTarget
 import dev.sander212.omnimedia.features.media.domain.model.MediaPreview
 import dev.sander212.omnimedia.features.media.domain.model.MediaType
 import dev.sander212.omnimedia.features.review.presentation.WriteReviewScreen
-import io.github.vinceglb.filekit.compose.rememberFilePickerLauncher
-import io.github.vinceglb.filekit.core.PickerMode
-import io.github.vinceglb.filekit.core.PickerType
-import kotlinx.coroutines.launch
 import omnimedia.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -76,7 +60,7 @@ class ProfileScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val screenModel = getScreenModel<ProfileScreenModel>()
+        val screenModel = koinScreenModel<ProfileScreenModel>()
         val state by screenModel.state.collectAsState()
 
         LaunchedEffect(Unit) {
@@ -756,270 +740,6 @@ private fun ReviewCard(
                         color = secondaryTextColor,
                         fontSize = 12.sp
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun EditProfileDialog(state: ProfileState, onEvent: (ProfileEvent) -> Unit) {
-    val coroutineScope = rememberCoroutineScope()
-    val isDark = isSystemInDarkTheme()
-    val primaryBlue = Color(0xFF5A75B3)
-    val dialogBg = if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
-    val textColor = if (isDark) Color.White else Color.Black
-    val fieldBgColor = if (isDark) Color(0xFF2A2A2A) else Color(0xFFF5F5F5)
-    val secondaryText = if (isDark) Color(0xFFAAAAAA) else Color(0xFF888888)
-
-    val interactionSource = remember { MutableInteractionSource() }
-
-    val imagePicker = rememberFilePickerLauncher(
-        type = PickerType.Image,
-        mode = PickerMode.Single,
-        title = stringResource(Res.string.profile_edit_avatar_title)
-    ) { file ->
-        file?.let {
-            coroutineScope.launch {
-                val bytes = it.readBytes()
-                onEvent(ProfileEvent.OnAvatarSelected(bytes))
-            }
-        }
-    }
-
-    Dialog(
-        onDismissRequest = { onEvent(ProfileEvent.OnDismissEditDialog) },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        val keyboardController = LocalSoftwareKeyboardController.current
-        val focusManager = LocalFocusManager.current
-
-        val hideKeyboard: () -> Unit = {
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
-        }
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .heightIn(max = 720.dp)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null
-                ) {
-                    hideKeyboard()
-                },
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = dialogBg)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp)
-            ) {
-                Text(
-                    text = stringResource(Res.string.profile_edit_title),
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 24.sp,
-                    color = textColor,
-                    modifier = Modifier.padding(bottom = 20.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .size(120.dp)
-                        .clip(CircleShape)
-                        .clickable { imagePicker.launch() }
-                        .align(Alignment.CenterHorizontally),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AsyncImage(
-                        model = state.selectedAvatarBytes ?: state.avatarUrl,
-                        contentDescription = stringResource(Res.string.profile_avatar_preview_cd),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.5f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = stringResource(Res.string.profile_change_photo_cd),
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = stringResource(Res.string.profile_nickname_label),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = textColor,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                )
-                OmniOutlinedTextField(
-                    value = state.editUsername,
-                    onValueChange = { onEvent(ProfileEvent.OnUsernameChanged(it)) },
-                    valueFilter = { it.take(20) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            hideKeyboard()
-                        }
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = fieldBgColor,
-                        unfocusedContainerColor = fieldBgColor,
-                        disabledContainerColor = fieldBgColor,
-                        focusedBorderColor = primaryBlue,
-                        unfocusedBorderColor = Color.Transparent,
-                        disabledBorderColor = Color.Transparent,
-                        focusedTextColor = textColor,
-                        unfocusedTextColor = textColor,
-                        cursorColor = primaryBlue
-                    )
-                )
-                Text(
-                    text = "${state.editUsername.length} / 20",
-                    color = secondaryText,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, end = 4.dp),
-                    textAlign = TextAlign.End
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = stringResource(Res.string.profile_bio_label),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = textColor,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                )
-                OmniOutlinedTextField(
-                    value = state.editBio,
-                    onValueChange = { onEvent(ProfileEvent.OnBioChanged(it)) },
-                    valueFilter = { it.take(300) },
-                    placeholder = {
-                        Text(
-                            text = stringResource(Res.string.profile_bio_empty),
-                            color = secondaryText.copy(alpha = 0.6f),
-                            fontSize = 14.sp
-                        )
-                    },
-                    singleLine = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(110.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = fieldBgColor,
-                        unfocusedContainerColor = fieldBgColor,
-                        disabledContainerColor = fieldBgColor,
-                        focusedBorderColor = primaryBlue,
-                        unfocusedBorderColor = Color.Transparent,
-                        disabledBorderColor = Color.Transparent,
-                        focusedTextColor = textColor,
-                        unfocusedTextColor = textColor,
-                        cursorColor = primaryBlue
-                    )
-                )
-                Text(
-                    text = "${state.editBio.length} / 300",
-                    color = secondaryText,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, end = 4.dp),
-                    textAlign = TextAlign.End
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = stringResource(Res.string.profile_edit_genres_label, state.editFavoriteGenreIds.size),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = textColor,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
-                )
-
-                val isMaxReached = state.editFavoriteGenreIds.size >= 5
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    state.availableGenres.forEach { genreOption ->
-                        val isSelected = state.editFavoriteGenreIds.contains(genreOption.id)
-                        val isEnabled = isSelected || !isMaxReached
-
-                        Box(
-                            modifier = Modifier
-                                .alpha(if (isEnabled) 1f else 0.45f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isSelected) primaryBlue else fieldBgColor)
-                                .clickable(enabled = isEnabled) {
-                                    hideKeyboard()
-                                    onEvent(ProfileEvent.OnToggleFavoriteGenre(genreOption.id))
-                                }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(genreOption.nameRes),
-                                color = if (isSelected) Color.White else textColor,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        onClick = {
-                            hideKeyboard()
-                            onEvent(ProfileEvent.OnDismissEditDialog)
-                        },
-                        enabled = !state.isSavingChanges,
-                        colors = ButtonDefaults.textButtonColors(contentColor = if (isDark) Color(0xFFAAAAAA) else Color(0xFF666666)),
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
-                    ) {
-                        Text(stringResource(Res.string.profile_cancel_button), fontWeight = FontWeight.Medium, fontSize = 16.sp)
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Button(
-                        onClick = {
-                            hideKeyboard()
-                            onEvent(ProfileEvent.OnSaveChangesClicked)
-                        },
-                        enabled = !state.isSavingChanges && state.editUsername.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
-                    ) {
-                        if (state.isSavingChanges) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                        } else {
-                            Text(stringResource(Res.string.profile_save_button), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        }
-                    }
                 }
             }
         }

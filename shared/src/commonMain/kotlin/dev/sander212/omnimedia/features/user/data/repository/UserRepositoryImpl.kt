@@ -1,19 +1,49 @@
 package dev.sander212.omnimedia.features.user.data.repository
 
-import dev.gitlive.firebase.auth.auth
-
 import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
+import dev.gitlive.firebase.firestore.DocumentSnapshot
 import dev.gitlive.firebase.firestore.FieldValue
+import dev.gitlive.firebase.firestore.Source
 import dev.gitlive.firebase.firestore.firestore
 import dev.gitlive.firebase.storage.storage
-import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
+import dev.gitlive.firebase.storage.storageMetadata
+import dev.sander212.omnimedia.core.network.createPlatformHttpClient
+import dev.sander212.omnimedia.core.utils.AvatarUrlUtils
+import dev.sander212.omnimedia.features.user.domain.model.UploadedAvatar
 import dev.sander212.omnimedia.features.user.domain.model.UserProfile
+import dev.sander212.omnimedia.features.user.domain.repository.UserRepository
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 private data class CachedUserProfile(
@@ -22,20 +52,104 @@ private data class CachedUserProfile(
 )
 
 class UserRepositoryImpl : UserRepository {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val profileCache = mutableMapOf<String, CachedUserProfile>()
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val _profilesState = MutableStateFlow<Map<String, CachedUserProfile>>(emptyMap())
+    private val _missingProfilesState = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val _sharedFlows = MutableStateFlow<Map<String, SharedFlow<UserProfile?>>>(emptyMap())
+    private val _activeListenerUids = MutableStateFlow<Set<String>>(emptySet())
+
+    private val inFlightMutex = Mutex()
     private val inFlightProfiles = mutableMapOf<String, Deferred<Result<UserProfile>>>()
 
+    private val avatarHttpClient: HttpClient by lazy {
+        createPlatformHttpClient {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 15_000
+                requestTimeoutMillis = 20_000
+            }
+        }
+    }
+
     companion object {
-        private const val PROFILE_CACHE_TTL_MS = 180_000L
+        private const val PROFILE_CACHE_TTL_MS = 30_000L
+        private const val MISSING_PROFILE_TTL_MS = 30_000L
+        private const val LISTENER_STOP_TIMEOUT_MS = 30_000L
+        private const val MAX_AVATAR_DOWNLOAD_BYTES = 15 * 1024 * 1024
+        private const val FANOUT_CHUNK_SIZE = 8
+    }
+
+    override fun getCachedUserProfile(uid: String): UserProfile? {
+        if (uid.isBlank()) return null
+        return _profilesState.value[uid]?.profile
+    }
+
+    override fun observeUserProfile(uid: String): Flow<UserProfile?> {
+        if (uid.isBlank()) return flowOf(null)
+        val liveFlow = getOrCreateSharedProfileFlow(uid)
+        val localCacheFlow = _profilesState
+            .map { it[uid]?.profile }
+            .distinctUntilChanged()
+
+        return combine(liveFlow, localCacheFlow) { liveProfile, cachedProfile ->
+            when {
+                liveProfile == null -> cachedProfile
+                cachedProfile == null -> liveProfile
+                cachedProfile.updatedAt > liveProfile.updatedAt -> cachedProfile
+                else -> liveProfile
+            }
+        }.distinctUntilChanged()
     }
 
     override fun prefetchUserProfile(uid: String) {
         if (uid.isBlank()) return
-        scope.launch {
+        backgroundScope.launch {
             getUserProfile(uid)
         }
     }
+
+    override fun seedCachedProfile(profile: UserProfile) {
+        if (profile.uid.isBlank()) return
+        val now = Clock.System.now().toEpochMilliseconds()
+        _profilesState.update { current ->
+            val existing = current[profile.uid]?.profile
+            // Never overwrite a richer / newer local profile with partial directory data.
+            val merged = if (existing != null && existing.updatedAt > profile.updatedAt) {
+                existing
+            } else if (existing != null) {
+                existing.copy(
+                    username = profile.username.ifBlank { existing.username },
+                    avatarUrl = profile.avatarUrl ?: existing.avatarUrl,
+                    moviesCount = profile.moviesCount ?: existing.moviesCount,
+                    seriesCount = profile.seriesCount ?: existing.seriesCount,
+                    animeCount = profile.animeCount ?: existing.animeCount,
+                    bio = profile.bio ?: existing.bio,
+                    favoriteGenres = profile.favoriteGenres.ifEmpty { existing.favoriteGenres },
+                    avatarStoragePath = profile.avatarStoragePath ?: existing.avatarStoragePath,
+                    updatedAt = maxOf(existing.updatedAt, profile.updatedAt)
+                )
+            } else {
+                profile
+            }
+            current + (profile.uid to CachedUserProfile(merged, now))
+        }
+        _missingProfilesState.update { it - profile.uid }
+    }
+
+    override fun clearLocalCache() {
+        _profilesState.value = emptyMap()
+        _missingProfilesState.value = emptyMap()
+        _sharedFlows.value = emptyMap()
+        _activeListenerUids.value = emptySet()
+        backgroundScope.launch {
+            inFlightMutex.withLock {
+                inFlightProfiles.values.forEach { it.cancel() }
+                inFlightProfiles.clear()
+            }
+        }
+    }
+
     override suspend fun createUserProfile(uid: String, username: String, email: String): Result<Unit> {
         return try {
             val docRef = Firebase.firestore.collection("users").document(uid)
@@ -44,17 +158,22 @@ class UserRepositoryImpl : UserRepository {
             if (!snapshot.exists) {
                 runCatching {
                     val staleReviews = docRef.collection("reviews").get()
-                    for (doc in staleReviews.documents) {
-                        runCatching { doc.reference.delete() }
+                    staleReviews.documents.chunked(400).forEach { chunk ->
+                        val batch = Firebase.firestore.batch()
+                        chunk.forEach { doc -> batch.delete(doc.reference) }
+                        batch.commit()
                     }
                 }
                 runCatching {
                     val staleLibrary = docRef.collection("library").get()
-                    for (doc in staleLibrary.documents) {
-                        runCatching { doc.reference.delete() }
+                    staleLibrary.documents.chunked(400).forEach { chunk ->
+                        val batch = Firebase.firestore.batch()
+                        chunk.forEach { doc -> batch.delete(doc.reference) }
+                        batch.commit()
                     }
                 }
 
+                val now = Clock.System.now().toEpochMilliseconds()
                 val userData = mapOf(
                     "uid" to uid,
                     "username" to username,
@@ -64,15 +183,86 @@ class UserRepositoryImpl : UserRepository {
                     "moviesCount" to 0,
                     "seriesCount" to 0,
                     "animeCount" to 0,
+                    "updatedAt" to now,
                     "createdAt" to FieldValue.serverTimestamp
                 )
                 docRef.set(userData, merge = true)
-                profileCache.remove(uid)
+                putInCache(
+                    UserProfile(
+                        uid = uid,
+                        username = username,
+                        email = email,
+                        bio = null,
+                        avatarUrl = null,
+                        favoriteGenres = emptyList(),
+                        moviesCount = 0,
+                        seriesCount = 0,
+                        animeCount = 0,
+                        updatedAt = now
+                    ),
+                    now
+                )
             }
 
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    override suspend fun uploadAvatar(uid: String, imageBytes: ByteArray): Result<UploadedAvatar> {
+        if (uid.isBlank()) return Result.failure(IllegalArgumentException("User ID is empty"))
+        if (imageBytes.isEmpty()) return Result.failure(IllegalArgumentException("Avatar image is empty"))
+
+        return withContext(Dispatchers.Default) {
+            try {
+                val metadata = storageMetadata {
+                    contentType = "image/jpeg"
+                    cacheControl = "public, max-age=31536000"
+                }
+                val now = Clock.System.now().toEpochMilliseconds()
+                val versionedPath = "avatars/${uid}_$now.jpg"
+                val firebaseData = imageBytes.toFirebaseData()
+
+                val uploaded = try {
+                    uploadToPath(versionedPath, firebaseData, metadata)
+                } catch (primaryError: Exception) {
+                    if (isStorageAuthorizationError(primaryError)) {
+                        // Graceful fallback if Firebase Storage rules restrict filenames to avatars/{uid}.jpg.
+                        val legacyPath = "avatars/$uid.jpg"
+                        println("OMNIMEDIA_AVATAR_UPLOAD_FALLBACK: versioned path rejected (${primaryError.message}), trying $legacyPath")
+                        uploadToPath(legacyPath, firebaseData, metadata)
+                    } else {
+                        throw primaryError
+                    }
+                }
+
+                Result.success(uploaded)
+            } catch (e: Exception) {
+                println("OMNIMEDIA_AVATAR_UPLOAD_ERROR: ${e.message}")
+                Result.failure(e)
+            }
+        }
+    }
+
+    override suspend fun fetchAvatarBytes(url: String): Result<ByteArray> {
+        if (url.isBlank() || AvatarUrlUtils.isFallbackAvatarUrl(url)) {
+            return Result.failure(IllegalArgumentException("No custom avatar available"))
+        }
+        return withContext(Dispatchers.Default) {
+            try {
+                val response = avatarHttpClient.get(url)
+                if (!response.status.isSuccess()) {
+                    return@withContext Result.failure(Exception("Failed to download avatar (HTTP ${response.status.value})"))
+                }
+                val bytes = response.bodyAsBytes()
+                if (bytes.isEmpty() || bytes.size > MAX_AVATAR_DOWNLOAD_BYTES) {
+                    return@withContext Result.failure(Exception("Invalid avatar image size"))
+                }
+                Result.success(bytes)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
         }
     }
 
@@ -81,114 +271,108 @@ class UserRepositoryImpl : UserRepository {
         username: String,
         bio: String,
         avatarUrl: String?,
+        avatarStoragePath: String?,
         favoriteGenres: List<Int>
-    ): Result<Unit> {
-        return try {
-            val updates = mutableMapOf<String, Any>(
-                "username" to username,
-                "usernameLowercase" to username.trim().lowercase(),
-                "bio" to bio,
-                "favoriteGenres" to favoriteGenres.take(5)
+    ): Result<UserProfile> {
+        if (uid.isBlank()) return Result.failure(IllegalArgumentException("User ID is empty"))
+        val cleanUsername = username.trim()
+        if (cleanUsername.isBlank()) return Result.failure(IllegalArgumentException("Fields cannot be empty"))
+        val cleanBio = bio.trim()
+        val cleanGenres = favoriteGenres.distinct().take(5)
+
+        val userDocRef = Firebase.firestore.collection("users").document(uid)
+
+        // Resolve previous state from cache first (0ms); only read Firestore when replacing avatar on a cold cache.
+        var existingProfile = _profilesState.value[uid]?.profile
+        if (avatarUrl != null && (existingProfile == null || existingProfile.avatarStoragePath == null)) {
+            val snap = runCatching { userDocRef.get() }.getOrNull()
+            if (snap != null && snap.exists) {
+                existingProfile = parseUserProfile(uid, snap)
+            }
+        }
+
+        val previousAvatarPath = existingProfile?.avatarStoragePath
+        val previousAvatarUrl = existingProfile?.avatarUrl
+
+        val now = Clock.System.now().toEpochMilliseconds()
+        val updates = mutableMapOf<String, Any>(
+            "username" to cleanUsername,
+            "usernameLowercase" to cleanUsername.lowercase(),
+            "bio" to cleanBio,
+            "favoriteGenres" to cleanGenres,
+            "updatedAt" to now
+        )
+        if (avatarUrl != null) {
+            updates["avatarUrl"] = avatarUrl
+        }
+        if (avatarStoragePath != null) {
+            updates["avatarStoragePath"] = avatarStoragePath
+        }
+
+        try {
+            userDocRef.set(updates, merge = true)
+        } catch (e: Exception) {
+            // Roll back newly uploaded Storage object so a failed profile save never leaks orphans.
+            if (avatarStoragePath != null &&
+                avatarStoragePath != previousAvatarPath &&
+                AvatarUrlUtils.isOwnAvatarPath(uid, avatarStoragePath)
+            ) {
+                backgroundScope.launch {
+                    runCatching { Firebase.storage.reference.child(avatarStoragePath).delete() }
+                }
+            }
+            return Result.failure(e)
+        }
+
+        val resolvedAvatarUrl = avatarUrl ?: existingProfile?.avatarUrl
+        val resolvedStoragePath = avatarStoragePath ?: existingProfile?.avatarStoragePath
+        val updatedProfile = UserProfile(
+            uid = uid,
+            username = cleanUsername,
+            email = existingProfile?.email ?: Firebase.auth.currentUser?.email.orEmpty(),
+            bio = cleanBio.ifBlank { null },
+            avatarUrl = resolvedAvatarUrl,
+            favoriteGenres = cleanGenres,
+            avatarStoragePath = resolvedStoragePath,
+            moviesCount = existingProfile?.moviesCount,
+            seriesCount = existingProfile?.seriesCount,
+            animeCount = existingProfile?.animeCount,
+            updatedAt = now
+        )
+
+        // Immediately publish into unified reactive cache so all UI screens update in 0ms.
+        putInCache(updatedProfile, now)
+
+        val usernameChanged = existingProfile == null || existingProfile.username != cleanUsername
+        val avatarChanged = avatarUrl != null && avatarUrl != previousAvatarUrl
+
+        // Run secondary storage cleanup & denormalized sync off the critical path so Save finishes fast.
+        if (avatarUrl != null) {
+            val pathsToDelete = collectOldAvatarPathsToDelete(
+                uid = uid,
+                previousAvatarPath = previousAvatarPath,
+                previousAvatarUrl = previousAvatarUrl,
+                currentStoragePath = avatarStoragePath,
+                currentAvatarUrl = avatarUrl
             )
-            if (avatarUrl != null) {
-                updates["avatarUrl"] = avatarUrl
-            }
-
-            Firebase.firestore
-                .collection("users")
-                .document(uid)
-                .set(updates, merge = true)
-
-            runCatching {
-                val currentAuthUser = Firebase.auth.currentUser
-                if (currentAuthUser?.uid == uid) {
-                    currentAuthUser.updateProfile(
-                        displayName = username,
-                        photoUrl = avatarUrl ?: currentAuthUser.photoURL
-                    )
+            if (pathsToDelete.isNotEmpty()) {
+                backgroundScope.launch {
+                    deleteStoragePathsSafely(pathsToDelete)
                 }
             }
+        }
 
-            runCatching {
-                val reviewUpdates = mutableMapOf<String, Any>(
-                    "username" to username
+        if (usernameChanged || avatarChanged) {
+            backgroundScope.launch {
+                syncSecondaryProfileCopies(
+                    uid = uid,
+                    username = cleanUsername,
+                    avatarUrl = resolvedAvatarUrl
                 )
-                if (avatarUrl != null) {
-                    reviewUpdates["userAvatarUrl"] = avatarUrl
-                }
-                val userReviewsSnap = Firebase.firestore
-                    .collection("users")
-                    .document(uid)
-                    .collection("reviews")
-                    .get()
-                for (doc in userReviewsSnap.documents) {
-                    runCatching { doc.reference.set(reviewUpdates, merge = true) }
-                    val mediaKey = runCatching { doc.get<String>("mediaKey") }
-                        .getOrNull()
-                        ?.takeIf { it.isNotBlank() }
-                        ?: doc.id
-                    if (mediaKey.isNotBlank()) {
-                        runCatching {
-                            val mediaReviewRef = Firebase.firestore
-                                .collection("media_stats")
-                                .document(mediaKey)
-                                .collection("reviews")
-                                .document(uid)
-                            if (mediaReviewRef.get().exists) {
-                                mediaReviewRef.set(reviewUpdates, merge = true)
-                            }
-                        }
-                    }
-                }
             }
-
-            profileCache.remove(uid)
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
-    }
 
-    override suspend fun uploadAvatar(uid: String, imageBytes: ByteArray): Result<String> {
-        return try {
-            val userDocRef = Firebase.firestore.collection("users").document(uid)
-            val existingSnap = runCatching { userDocRef.get() }.getOrNull()
-            val previousAvatarPath = existingSnap?.let { doc ->
-                runCatching { doc.get<String>("avatarStoragePath") }.getOrNull()?.takeIf { it.isNotBlank() }
-            }
-            val previousAvatarUrl = existingSnap?.let { doc ->
-                runCatching { doc.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
-            } ?: profileCache[uid]?.profile?.avatarUrl
-
-            val now = Clock.System.now().toEpochMilliseconds()
-            val newStoragePath = "avatars/${uid}_$now.jpg"
-            val newStorageRef = Firebase.storage.reference.child(newStoragePath)
-
-            newStorageRef.putData(imageBytes.toFirebaseData())
-            val downloadUrl = newStorageRef.getDownloadUrl()
-
-            // Persist the new storage path right away so subsequent uploads or account deletion know exact path.
-            runCatching {
-                userDocRef.set(mapOf("avatarStoragePath" to newStoragePath), merge = true)
-            }
-
-            // Delete old avatar files from Firebase Storage so storage never accumulates orphaned avatars.
-            val pathsToDelete = buildSet {
-                previousAvatarPath?.let { add(it) }
-                extractOwnAvatarStoragePath(uid, previousAvatarUrl)?.let { add(it) }
-                add("avatars/$uid.jpg") // Legacy fixed-name avatar path
-            }.filter { it != newStoragePath }
-
-            for (oldPath in pathsToDelete) {
-                runCatching {
-                    Firebase.storage.reference.child(oldPath).delete()
-                }
-            }
-
-            Result.success(downloadUrl)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        return Result.success(updatedProfile)
     }
 
     override suspend fun deleteUserAccountData(uid: String): Result<Unit> {
@@ -201,19 +385,17 @@ class UserRepositoryImpl : UserRepository {
             // 1. Delete avatar(s) from Firebase Storage.
             val storedAvatarPath = userSnap?.let {
                 runCatching { it.get<String>("avatarStoragePath") }.getOrNull()?.takeIf { p -> p.isNotBlank() }
-            }
+            } ?: _profilesState.value[uid]?.profile?.avatarStoragePath
             val storedAvatarUrl = userSnap?.let {
                 runCatching { it.get<String>("avatarUrl") }.getOrNull()?.takeIf { u -> u.isNotBlank() }
-            } ?: profileCache[uid]?.profile?.avatarUrl
+            } ?: _profilesState.value[uid]?.profile?.avatarUrl
 
             val avatarPathsToDelete = buildSet {
-                storedAvatarPath?.let { add(it) }
-                extractOwnAvatarStoragePath(uid, storedAvatarUrl)?.let { add(it) }
+                storedAvatarPath?.takeIf { AvatarUrlUtils.isOwnAvatarPath(uid, it) }?.let { add(it) }
+                AvatarUrlUtils.extractOwnAvatarStoragePath(uid, storedAvatarUrl)?.let { add(it) }
                 add("avatars/$uid.jpg")
             }
-            for (path in avatarPathsToDelete) {
-                runCatching { Firebase.storage.reference.child(path).delete() }
-            }
+            deleteStoragePathsSafely(avatarPathsToDelete)
 
             // 2. Delete user's library items in Firestore batches (400 per batch).
             runCatching {
@@ -228,16 +410,22 @@ class UserRepositoryImpl : UserRepository {
             // 3. Remove friendship links from friends AND delete user's friends subcollection.
             runCatching {
                 val friendsSnap = userDocRef.collection("friends").get()
-                for (friendDoc in friendsSnap.documents) {
-                    val friendUid = friendDoc.id
-                    if (friendUid.isNotBlank()) {
-                        runCatching {
-                            firestore.collection("users")
-                                .document(friendUid)
-                                .collection("friends")
-                                .document(uid)
-                                .delete()
-                        }
+                friendsSnap.documents.chunked(FANOUT_CHUNK_SIZE).forEach { chunk ->
+                    coroutineScope {
+                        chunk.map { friendDoc ->
+                            async {
+                                val friendUid = friendDoc.id
+                                if (friendUid.isNotBlank()) {
+                                    runCatching {
+                                        firestore.collection("users")
+                                            .document(friendUid)
+                                            .collection("friends")
+                                            .document(uid)
+                                            .delete()
+                                    }
+                                }
+                            }
+                        }.awaitAll()
                     }
                 }
                 friendsSnap.documents.chunked(400).forEach { chunk ->
@@ -250,16 +438,22 @@ class UserRepositoryImpl : UserRepository {
             // 4. Clean up outgoing friend requests on recipient users AND delete sent_requests subcollection.
             runCatching {
                 val sentSnap = userDocRef.collection("sent_requests").get()
-                for (sentDoc in sentSnap.documents) {
-                    val targetUid = sentDoc.id
-                    if (targetUid.isNotBlank()) {
-                        runCatching {
-                            firestore.collection("users")
-                                .document(targetUid)
-                                .collection("notifications")
-                                .document("friend_req_$uid")
-                                .delete()
-                        }
+                sentSnap.documents.chunked(FANOUT_CHUNK_SIZE).forEach { chunk ->
+                    coroutineScope {
+                        chunk.map { sentDoc ->
+                            async {
+                                val targetUid = sentDoc.id
+                                if (targetUid.isNotBlank()) {
+                                    runCatching {
+                                        firestore.collection("users")
+                                            .document(targetUid)
+                                            .collection("notifications")
+                                            .document("friend_req_$uid")
+                                            .delete()
+                                    }
+                                }
+                            }
+                        }.awaitAll()
                     }
                 }
                 sentSnap.documents.chunked(400).forEach { chunk ->
@@ -289,10 +483,9 @@ class UserRepositoryImpl : UserRepository {
                 }
             }
 
-            // 7. Delete the root user profile document.
+            // 7. Delete the root user profile document and clear caches.
             userDocRef.delete()
-            profileCache.remove(uid)
-            inFlightProfiles.remove(uid)
+            clearLocalCache()
 
             Result.success(Unit)
         } catch (e: Exception) {
@@ -300,95 +493,361 @@ class UserRepositoryImpl : UserRepository {
         }
     }
 
-    private fun extractOwnAvatarStoragePath(uid: String, avatarUrl: String?): String? {
-        if (avatarUrl.isNullOrBlank()) return null
-        if (!avatarUrl.contains("firebasestorage.googleapis.com") && !avatarUrl.contains("storage.googleapis.com")) {
-            return null
-        }
-        val marker = "/o/"
-        val idx = avatarUrl.indexOf(marker)
-        if (idx < 0) return null
-        val encoded = avatarUrl.substring(idx + marker.length).substringBefore("?")
-        val decoded = decodePercentPath(encoded)
-        return decoded.takeIf { it.startsWith("avatars/$uid") }
-    }
-
-    private fun decodePercentPath(encoded: String): String {
-        val sb = StringBuilder(encoded.length)
-        var i = 0
-        while (i < encoded.length) {
-            if (encoded[i] == '%' && i + 2 < encoded.length) {
-                val hex = encoded.substring(i + 1, i + 3).toIntOrNull(16)
-                if (hex != null) {
-                    sb.append(hex.toChar())
-                    i += 3
-                    continue
-                }
-            }
-            sb.append(encoded[i])
-            i++
-        }
-        return sb.toString()
-    }
-
-    override suspend fun getUserProfile(uid: String): Result<UserProfile> {
+    override suspend fun getUserProfile(uid: String, forceRefresh: Boolean): Result<UserProfile> {
         if (uid.isBlank()) return Result.failure(Exception("User ID is empty"))
         val now = Clock.System.now().toEpochMilliseconds()
-        profileCache[uid]?.let { cached ->
-            if ((now - cached.cachedAtMs) < PROFILE_CACHE_TTL_MS) {
-                return Result.success(cached.profile)
+
+        if (!forceRefresh) {
+            val cached = _profilesState.value[uid]
+            if (cached != null) {
+                val isLiveObserved = uid in _activeListenerUids.value
+                val isWithinTtl = (now - cached.cachedAtMs) < PROFILE_CACHE_TTL_MS
+                if (isLiveObserved || isWithinTtl) {
+                    return Result.success(cached.profile)
+                }
+            } else {
+                val missingAt = _missingProfilesState.value[uid]
+                if (missingAt != null && (now - missingAt) < MISSING_PROFILE_TTL_MS) {
+                    return Result.failure(UserProfileNotFoundException())
+                }
             }
         }
-        inFlightProfiles[uid]?.let { existing ->
-            if (existing.isActive) {
-                return existing.await()
-            }
-        }
 
-        val deferred = scope.async {
-            try {
-                val snapshot = Firebase.firestore.collection("users").document(uid).get()
+        val deferred = inFlightMutex.withLock {
+            val existing = inFlightProfiles[uid]
+            if (!forceRefresh && existing != null && existing.isActive) {
+                existing
+            } else {
+                backgroundScope.async {
+                    try {
+                        val docRef = Firebase.firestore.collection("users").document(uid)
+                        val snapshot = if (forceRefresh) {
+                            runCatching { docRef.get(Source.SERVER) }
+                                .getOrElse { docRef.get(Source.DEFAULT) }
+                        } else {
+                            docRef.get()
+                        }
 
-                if (snapshot.exists) {
-                    val username = try { snapshot.get<String>("username") } catch (e: Exception) { "" }
-                    val email = try { snapshot.get<String>("email") } catch (e: Exception) { "" }
-
-                    val bio = try { snapshot.get<String>("bio") } catch (e: Exception) { null }
-                    val avatarUrl = try { snapshot.get<String>("avatarUrl") } catch (e: Exception) { null }
-
-                    val favoriteGenres = try {
-                        snapshot.get<List<Int>>("favoriteGenres")
+                        if (snapshot.exists) {
+                            val userProfile = parseUserProfile(uid, snapshot)
+                            putInCache(userProfile, Clock.System.now().toEpochMilliseconds())
+                            Result.success(userProfile)
+                        } else {
+                            markProfileMissing(uid)
+                            Result.failure(UserProfileNotFoundException())
+                        }
                     } catch (e: Exception) {
-                        try {
-                            snapshot.get<List<Long>>("favoriteGenres").map { it.toInt() }
-                        } catch (e2: Exception) {
-                            emptyList()
+                        _profilesState.value[uid]?.let { stale ->
+                            Result.success(stale.profile)
+                        } ?: Result.failure(e)
+                    } finally {
+                        inFlightMutex.withLock {
+                            inFlightProfiles.remove(uid)
                         }
                     }
-
-                    val userProfile = UserProfile(
-                        uid = uid,
-                        username = username,
-                        email = email,
-                        bio = if (bio.isNullOrBlank()) null else bio,
-                        avatarUrl = if (avatarUrl.isNullOrBlank()) null else avatarUrl,
-                        favoriteGenres = favoriteGenres
-                    )
-                    profileCache[uid] = CachedUserProfile(
-                        profile = userProfile,
-                        cachedAtMs = Clock.System.now().toEpochMilliseconds()
-                    )
-                    Result.success(userProfile)
-                } else {
-                    Result.failure(Exception("Користувача не знайдено в базі даних"))
+                }.also { created ->
+                    inFlightProfiles[uid] = created
                 }
-            } catch (e: Exception) {
-                Result.failure(e)
-            } finally {
-                inFlightProfiles.remove(uid)
             }
         }
-        inFlightProfiles[uid] = deferred
+
         return deferred.await()
     }
+
+    private suspend fun uploadToPath(
+        storagePath: String,
+        data: dev.gitlive.firebase.storage.Data,
+        metadata: dev.gitlive.firebase.storage.FirebaseStorageMetadata
+    ): UploadedAvatar {
+        val ref = Firebase.storage.reference.child(storagePath)
+        ref.putData(data, metadata)
+        val downloadUrl = ref.getDownloadUrl()
+        return UploadedAvatar(
+            downloadUrl = downloadUrl,
+            storagePath = storagePath
+        )
+    }
+
+    private fun isStorageAuthorizationError(error: Throwable): Boolean {
+        val msg = error.message?.lowercase().orEmpty()
+        return msg.contains("permission") ||
+            msg.contains("unauthorized") ||
+            msg.contains("not authorized") ||
+            msg.contains("forbidden") ||
+            msg.contains("403")
+    }
+
+    private fun collectOldAvatarPathsToDelete(
+        uid: String,
+        previousAvatarPath: String?,
+        previousAvatarUrl: String?,
+        currentStoragePath: String?,
+        currentAvatarUrl: String?
+    ): Set<String> {
+        val currentExtractedPath = AvatarUrlUtils.extractOwnAvatarStoragePath(uid, currentAvatarUrl)
+        return buildSet {
+            previousAvatarPath?.takeIf { AvatarUrlUtils.isOwnAvatarPath(uid, it) }?.let { add(it) }
+            AvatarUrlUtils.extractOwnAvatarStoragePath(uid, previousAvatarUrl)?.let { add(it) }
+            if (previousAvatarPath == null &&
+                previousAvatarUrl != null &&
+                previousAvatarUrl.contains("firebase", ignoreCase = true)
+            ) {
+                add("avatars/$uid.jpg")
+            }
+        }.filterNot { path ->
+            path == currentStoragePath || path == currentExtractedPath
+        }.toSet()
+    }
+
+    private suspend fun deleteStoragePathsSafely(paths: Collection<String>) {
+        if (paths.isEmpty()) return
+        coroutineScope {
+            paths.map { path ->
+                async {
+                    val firstAttempt = runCatching {
+                        Firebase.storage.reference.child(path).delete()
+                    }
+                    firstAttempt.onFailure { error ->
+                        val msg = error.message?.lowercase().orEmpty()
+                        val isNotFound = msg.contains("not found") ||
+                            msg.contains("does not exist") ||
+                            msg.contains("404") ||
+                            msg.contains("object_not_found")
+                        if (!isNotFound) {
+                            delay(1_500L)
+                            runCatching {
+                                Firebase.storage.reference.child(path).delete()
+                            }.onFailure { retryError ->
+                                println("OMNIMEDIA_AVATAR_DELETE_WARN: failed to delete $path: ${retryError.message}")
+                            }
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    private suspend fun syncSecondaryProfileCopies(
+        uid: String,
+        username: String,
+        avatarUrl: String?
+    ) {
+        coroutineScope {
+            // 1. Sync Firebase Auth user profile.
+            launch {
+                runCatching {
+                    val currentAuthUser = Firebase.auth.currentUser
+                    if (currentAuthUser?.uid == uid) {
+                        currentAuthUser.updateProfile(
+                            displayName = username,
+                            photoUrl = avatarUrl ?: currentAuthUser.photoURL
+                        )
+                    }
+                }
+            }
+
+            // 2. Sync denormalized review docs (batched for user's own reviews + parallel for media_stats).
+            launch {
+                runCatching {
+                    val firestore = Firebase.firestore
+                    val reviewUpdates = mutableMapOf<String, Any>("username" to username)
+                    if (avatarUrl != null) {
+                        reviewUpdates["userAvatarUrl"] = avatarUrl
+                    }
+                    val userReviewsSnap = firestore
+                        .collection("users")
+                        .document(uid)
+                        .collection("reviews")
+                        .get()
+
+                    if (userReviewsSnap.documents.isNotEmpty()) {
+                        userReviewsSnap.documents.chunked(400).forEach { chunk ->
+                            val batch = firestore.batch()
+                            chunk.forEach { doc -> batch.set(doc.reference, reviewUpdates, merge = true) }
+                            runCatching { batch.commit() }
+                        }
+
+                        val mediaKeys = userReviewsSnap.documents.mapNotNull { doc ->
+                            runCatching { doc.get<String>("mediaKey") }
+                                .getOrNull()
+                                ?.takeIf { it.isNotBlank() }
+                                ?: doc.id.takeIf { it.isNotBlank() }
+                        }.distinct()
+
+                        mediaKeys.chunked(FANOUT_CHUNK_SIZE).forEach { chunk ->
+                            coroutineScope {
+                                chunk.map { mediaKey ->
+                                    async {
+                                        runCatching {
+                                            val mediaReviewRef = firestore
+                                                .collection("media_stats")
+                                                .document(mediaKey)
+                                                .collection("reviews")
+                                                .document(uid)
+                                            if (mediaReviewRef.get().exists) {
+                                                mediaReviewRef.set(reviewUpdates, merge = true)
+                                            }
+                                        }
+                                    }
+                                }.awaitAll()
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Sync denormalized fallback fields on friends' subcollection docs (only if still friends).
+            launch {
+                runCatching {
+                    val firestore = Firebase.firestore
+                    val friendsSnap = firestore
+                        .collection("users")
+                        .document(uid)
+                        .collection("friends")
+                        .get()
+
+                    if (friendsSnap.documents.isNotEmpty()) {
+                        val friendUpdates = mutableMapOf<String, Any>("username" to username)
+                        if (avatarUrl != null) {
+                            friendUpdates["avatarUrl"] = avatarUrl
+                        }
+                        friendsSnap.documents.chunked(FANOUT_CHUNK_SIZE).forEach { chunk ->
+                            coroutineScope {
+                                chunk.map { doc ->
+                                    async {
+                                        val friendUid = doc.id
+                                        if (friendUid.isNotBlank()) {
+                                            runCatching {
+                                                val reverseRef = firestore
+                                                    .collection("users")
+                                                    .document(friendUid)
+                                                    .collection("friends")
+                                                    .document(uid)
+                                                if (reverseRef.get().exists) {
+                                                    reverseRef.set(friendUpdates, merge = true)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }.awaitAll()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun getOrCreateSharedProfileFlow(uid: String): SharedFlow<UserProfile?> {
+        _sharedFlows.value[uid]?.let { return it }
+        val created = createSharedProfileFlow(uid)
+        var winner: SharedFlow<UserProfile?> = created
+        _sharedFlows.update { current ->
+            val existing = current[uid]
+            if (existing != null) {
+                winner = existing
+                current
+            } else {
+                winner = created
+                current + (uid to created)
+            }
+        }
+        return winner
+    }
+
+    private fun createSharedProfileFlow(uid: String): SharedFlow<UserProfile?> {
+        return Firebase.firestore
+            .collection("users")
+            .document(uid)
+            .snapshots
+            .map { snapshot ->
+                if (snapshot.exists) {
+                    val parsed = parseUserProfile(uid, snapshot)
+                    val now = Clock.System.now().toEpochMilliseconds()
+                    val existing = _profilesState.value[uid]?.profile
+                    if (existing == null || parsed.updatedAt >= existing.updatedAt) {
+                        putInCache(parsed, now)
+                        parsed
+                    } else {
+                        existing
+                    }
+                } else {
+                    markProfileMissing(uid)
+                    null
+                }
+            }
+            .onStart {
+                _activeListenerUids.update { it + uid }
+                _profilesState.value[uid]?.profile?.let { emit(it) }
+            }
+            .catch {
+                emit(_profilesState.value[uid]?.profile)
+            }
+            .onCompletion {
+                _activeListenerUids.update { it - uid }
+            }
+            .shareIn(
+                scope = backgroundScope,
+                started = SharingStarted.WhileSubscribed(
+                    stopTimeoutMillis = LISTENER_STOP_TIMEOUT_MS,
+                    replayExpirationMillis = LISTENER_STOP_TIMEOUT_MS
+                ),
+                replay = 1
+            )
+    }
+
+    private fun putInCache(profile: UserProfile, timestampMs: Long) {
+        _profilesState.update { current ->
+            current + (profile.uid to CachedUserProfile(profile, timestampMs))
+        }
+        _missingProfilesState.update { it - profile.uid }
+    }
+
+    private fun markProfileMissing(uid: String) {
+        val now = Clock.System.now().toEpochMilliseconds()
+        _profilesState.update { it - uid }
+        _missingProfilesState.update { it + (uid to now) }
+    }
+
+    private fun parseUserProfile(uid: String, snapshot: DocumentSnapshot): UserProfile {
+        val username = runCatching { snapshot.get<String>("username") }.getOrNull().orEmpty()
+        val email = runCatching { snapshot.get<String>("email") }.getOrNull().orEmpty()
+        val bio = runCatching { snapshot.get<String>("bio") }.getOrNull()?.takeIf { it.isNotBlank() }
+        val avatarUrl = runCatching { snapshot.get<String>("avatarUrl") }.getOrNull()?.takeIf { it.isNotBlank() }
+        val avatarStoragePath = runCatching { snapshot.get<String>("avatarStoragePath") }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+        val favoriteGenres = runCatching {
+            snapshot.get<List<Int>>("favoriteGenres")
+        }.getOrElse {
+            runCatching {
+                snapshot.get<List<Long>>("favoriteGenres").map { it.toInt() }
+            }.getOrDefault(emptyList())
+        }
+        val moviesCount = readOptionalInt(snapshot, "moviesCount")
+        val seriesCount = readOptionalInt(snapshot, "seriesCount")
+        val animeCount = readOptionalInt(snapshot, "animeCount")
+        val updatedAt = runCatching { snapshot.get<Long>("updatedAt") }.getOrDefault(0L)
+
+        return UserProfile(
+            uid = uid,
+            username = username,
+            email = email,
+            bio = bio,
+            avatarUrl = avatarUrl,
+            favoriteGenres = favoriteGenres,
+            avatarStoragePath = avatarStoragePath,
+            moviesCount = moviesCount,
+            seriesCount = seriesCount,
+            animeCount = animeCount,
+            updatedAt = updatedAt
+        )
+    }
+
+    private fun readOptionalInt(doc: DocumentSnapshot, field: String): Int? {
+        return runCatching { doc.get<Int>(field) }.getOrNull()
+            ?: runCatching { doc.get<Long>(field).toInt() }.getOrNull()
+    }
 }
+
+class UserProfileNotFoundException : Exception("Користувача не знайдено в базі даних")

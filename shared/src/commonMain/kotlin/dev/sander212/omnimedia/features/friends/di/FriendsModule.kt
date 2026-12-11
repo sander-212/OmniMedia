@@ -21,7 +21,7 @@ import dev.sander212.omnimedia.features.friends.presentation.mail.MailScreenMode
 import org.koin.dsl.module
 
 val friendsModule = module {
-    single<FriendsRepository> { FriendsRepositoryImpl() }
+    single<FriendsRepository> { FriendsRepositoryImpl(get()) }
 
     factory { ObserveFriendsUseCase(get()) }
     factory { GetUserFriendsUseCase(get()) }
